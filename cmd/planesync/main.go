@@ -72,6 +72,8 @@ func newPlane() (*Plane, error) {
 			key = strings.TrimSpace(string(b))
 		}
 	}
+	// Windows PowerShell 5 quvuri sirga UTF-8 BOM qo'shadi (TrimSpace uni olmaydi).
+	key = strings.TrimSpace(strings.TrimPrefix(key, "\ufeff"))
 	if key == "" {
 		return nil, errors.New("PLANE_API_KEY yoki PLANE_API_KEY_FILE kerak")
 	}
