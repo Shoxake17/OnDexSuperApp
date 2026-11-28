@@ -10,7 +10,7 @@ import 'printing/receipt_printer.dart';
 import 'screens/login_screen.dart';
 import 'screens/shell.dart';
 import 'merchant_route.dart';
-import 'shop/store_shell.dart';
+import 'merchant_session.dart';
 import 'theme.dart';
 
 void main() async {
@@ -120,9 +120,9 @@ class _Root extends StatefulWidget {
 class _RootState extends State<_Root> {
   bool _loading = true;
   bool _loggedIn = false;
-  bool _isStore = false;
-  String _storeName = '';
-  String _storePhone = '';
+
+  /// Biznes sessiyasi ochildi (`MerchantSession.instance.home()`).
+  bool _session = false;
 
   @override
   void initState() {
@@ -149,20 +149,14 @@ class _RootState extends State<_Root> {
     // beradi), lekin panel tushunarsiz xatolar bilan to'lardi.
     // └───────────────────────────────────────────────────────────────┘
     try {
+      api.businessId =
+          null; // `/me` — akkauntning o'zi (saqlangan biznes eskirgan bo'lishi mumkin)
       final user = await api.me();
-      final home = merchantHomeFor(user);
-      if (home == MerchantHome.restaurant) {
-        final entityId = user['entity_id'] as String;
-        api.rid = entityId;
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('rest_rid', entityId);
-        _loggedIn = true;
-      } else if (home == MerchantHome.store) {
-        // Do'kon egasi: restoran paneli o'rniga do'kon bosh ekrani.
-        _storeName = user['name'] as String? ?? '';
-        _storePhone = user['phone'] as String? ?? '';
-        _isStore = true;
-      } else {
+      // ONDEXECOSY-507: egasining bizneslari (restoran, do'kon...) — faoli
+      // oxirgi tanlangani. Katalog javob bermasa — akkaunt roli (merchantHomeFor).
+      if (await MerchantSession.instance.start(api, user)) {
+        _session = true;
+      } else if (merchantHomeFor(user) == MerchantHome.none) {
         await api.clearSession();
       }
     } on ApiException catch (e) {
@@ -197,8 +191,8 @@ class _RootState extends State<_Root> {
     if (_loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (_isStore) {
-      return StoreShell(name: _storeName, phone: _storePhone);
+    if (_session) {
+      return MerchantSession.instance.home();
     }
     return _loggedIn ? const RestaurantShell() : const RestaurantLoginScreen();
   }

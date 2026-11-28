@@ -2,20 +2,18 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../widgets/password_field.dart';
-import 'shell.dart';
-import '../merchant_route.dart';
-import '../shop/store_shell.dart';
+import '../merchant_session.dart';
 
 /// OnDex Merchant ilovasining klient identifikatori (server `DefaultClients`).
 /// Web'da (merchant.ondex.uz/r/) — BFF klienti: token brauzerga tushmaydi,
 /// sessiya HttpOnly cookie'da (server baribir shu qiymatni majburlaydi).
 const _clientId = kIsWeb ? 'merchant-panel-web' : 'merchant-desktop';
-const _deviceName = kIsWeb ? 'Merchant panel (Web)' : 'Merchant panel (Windows)';
+const _deviceName =
+    kIsWeb ? 'Merchant panel (Web)' : 'Merchant panel (Windows)';
 
 /// Kirish bosqichlari (A4b — markaziy sessiya, egasi uchun TOTP majburiy).
 ///
@@ -215,22 +213,14 @@ class _RestaurantLoginScreenState extends State<RestaurantLoginScreen> {
     }
   }
 
-  /// Sessiya ochildi: rolni tekshiradi va mos ekranni ochadi.
-  /// Restoran -> panel; do'kon -> do'kon bosh ekrani; boshqalar rad etiladi.
+  /// Sessiya ochildi: egasining bizneslarini yuklaydi va faolini ochadi
+  /// (ONDEXECOSY-507: restoran, do'kon — bitta akkaunt). Biznesi yo'q
+  /// akkaunt (mijoz, kuryer...) rad etiladi.
   Future<void> _afterSession() async {
+    api.businessId = null;
     final user = await api.me();
-    final home = merchantHomeFor(user);
-    if (home == MerchantHome.store) {
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(MaterialPageRoute(
-        builder: (_) => StoreShell(
-          name: (user['name'] as String?) ?? '',
-          phone: (user['phone'] as String?) ?? '',
-        ),
-      ));
-      return;
-    }
-    if (home != MerchantHome.restaurant) {
+    final ok = await MerchantSession.instance.start(api, user);
+    if (!ok) {
       await api.logout(); // markazda ochilgan sessiya ochiq qolmasin
       await api.clearSession();
       setState(() {
@@ -240,12 +230,9 @@ class _RestaurantLoginScreenState extends State<RestaurantLoginScreen> {
       });
       return;
     }
-    api.rid = user['entity_id'] as String;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('rest_rid', api.rid);
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const RestaurantShell()),
+      MaterialPageRoute(builder: (_) => MerchantSession.instance.home()),
     );
   }
 

@@ -125,18 +125,18 @@ func (r *PgAuthzStore) CreateBusiness(ctx context.Context, b *authz.Business) er
 	if b.Status == "" {
 		b.Status = authz.BusinessActive
 	}
-	err := r.pool.QueryRow(ctx, `INSERT INTO businesses (id, org_id, type, legacy_entity_id, name, status)
-		VALUES ($1,$2,$3,$4,$5,$6) RETURNING created_at`,
-		b.ID, b.OrgID, string(b.Type), b.LegacyEntityID, b.Name, b.Status).Scan(&b.CreatedAt)
+	err := r.pool.QueryRow(ctx, `INSERT INTO businesses (id, org_id, type, legacy_entity_id, name, status, category)
+		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING created_at`,
+		b.ID, b.OrgID, string(b.Type), b.LegacyEntityID, b.Name, b.Status, b.Category).Scan(&b.CreatedAt)
 	return authzErr(err)
 }
 
-const businessCols = `b.id, b.org_id, b.type, b.legacy_entity_id, b.name, b.status, b.created_at`
+const businessCols = `b.id, b.org_id, b.type, b.legacy_entity_id, b.name, b.status, b.category, b.created_at`
 
 func scanBusiness(row pgx.Row, extra ...any) (*authz.Business, error) {
 	var b authz.Business
 	var typ string
-	dst := append([]any{&b.ID, &b.OrgID, &typ, &b.LegacyEntityID, &b.Name, &b.Status, &b.CreatedAt}, extra...)
+	dst := append([]any{&b.ID, &b.OrgID, &typ, &b.LegacyEntityID, &b.Name, &b.Status, &b.Category, &b.CreatedAt}, extra...)
 	if err := row.Scan(dst...); err != nil {
 		return nil, err
 	}
@@ -150,6 +150,63 @@ func (r *PgAuthzStore) GetBusiness(ctx context.Context, id string) (*authz.Busin
 		return nil, authz.ErrNotFound
 	}
 	return b, err
+}
+
+func (r *PgAuthzStore) BusinessByLegacy(ctx context.Context, t authz.BusinessType, legacyID string) (*authz.Business, error) {
+	if legacyID == "" {
+		return nil, authz.ErrNotFound
+	}
+	b, err := scanBusiness(r.pool.QueryRow(ctx, `SELECT `+businessCols+` FROM businesses b
+		WHERE b.type = $1 AND b.legacy_entity_id = $2`, string(t), legacyID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, authz.ErrNotFound
+	}
+	return b, err
+}
+
+func (r *PgAuthzStore) ListBusinesses(ctx context.Context, t authz.BusinessType) ([]*authz.Business, error) {
+	rows, err := r.pool.Query(ctx, `SELECT `+businessCols+` FROM businesses b
+		WHERE b.type = $1 ORDER BY b.created_at, b.id LIMIT 5000`, string(t))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*authz.Business
+	for rows.Next() {
+		b, err := scanBusiness(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+func (r *PgAuthzStore) UpdateBusiness(ctx context.Context, id, name, category, status string) error {
+	tag, err := r.pool.Exec(ctx, `UPDATE businesses SET
+		name = COALESCE(NULLIF($2, ''), name),
+		category = COALESCE(NULLIF($3, ''), category),
+		status = COALESCE(NULLIF($4, ''), status),
+		updated_at = now()
+		WHERE id = $1`, id, name, category, status)
+	if err != nil {
+		return authzErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return authz.ErrNotFound
+	}
+	return nil
+}
+
+func (r *PgAuthzStore) OwnedOrg(ctx context.Context, userID string) (*authz.Organization, error) {
+	o, err := scanOrg(r.pool.QueryRow(ctx, `SELECT `+orgColumns+` FROM organizations
+		WHERE id = (SELECT m.org_id FROM memberships m JOIN organizations x ON x.id = m.org_id
+		            WHERE m.user_id = $1 AND m.is_owner AND m.status = 'active'
+		            ORDER BY x.created_at, x.id LIMIT 1)`, userID))
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, authz.ErrNotFound) {
+		return nil, authz.ErrNotFound
+	}
+	return o, err
 }
 
 // UpsertTemplates — bitta tranzaksiyada; shablon ID barqaror (`tpl_<tur>_<kalit>`).

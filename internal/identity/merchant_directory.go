@@ -208,16 +208,19 @@ type MeUser struct {
 }
 
 type BusinessView struct {
-	ID          string             `json:"id"`
-	OrgID       string             `json:"org_id"`
-	OrgStatus   string             `json:"org_status"`
-	Type        authz.BusinessType `json:"type"`
-	Name        string             `json:"name"`
-	Status      string             `json:"status"`
-	IsOwner     bool               `json:"is_owner"`
-	Role        string             `json:"role"`
-	Apps        []string           `json:"apps"`
-	Permissions []authz.Permission `json:"permissions"`
+	ID        string             `json:"id"`
+	OrgID     string             `json:"org_id"`
+	OrgStatus string             `json:"org_status"`
+	Type      authz.BusinessType `json:"type"`
+	Name      string             `json:"name"`
+	Status    string             `json:"status"`
+	Category  string             `json:"category,omitempty"` // do'kon: qurt|store|pharmacy
+	// LegacyEntityID — restoran/do'kon obyekti ID'si (panel eski marshrutlarda ishlatadi).
+	LegacyEntityID string             `json:"legacy_entity_id,omitempty"`
+	IsOwner        bool               `json:"is_owner"`
+	Role           string             `json:"role"`
+	Apps           []string           `json:"apps"`
+	Permissions    []authz.Permission `json:"permissions"`
 }
 
 type MeView struct {
@@ -243,7 +246,7 @@ func (m *MerchantAuth) Me(ctx context.Context, userID string) (*MeView, error) {
 	}
 	for _, a := range list {
 		out.Businesses = append(out.Businesses, BusinessView{ID: a.Business.ID, OrgID: a.Business.OrgID,
-			OrgStatus: a.OrgStatus, Type: a.Business.Type, Name: a.Business.Name, Status: a.Business.Status,
+			OrgStatus: a.OrgStatus, Type: a.Business.Type, Name: a.Business.Name, Status: a.Business.Status, Category: a.Business.Category, LegacyEntityID: a.Business.LegacyEntityID,
 			IsOwner: a.IsOwner, Role: a.RoleKey, Apps: a.Apps(), Permissions: a.Permissions()})
 	}
 	return out, nil

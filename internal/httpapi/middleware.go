@@ -407,7 +407,7 @@ func withCORS(next http.Handler, allowedOrigins []string, devMode bool) http.Han
 		// (`devices.go`). Bu ro'yxatda BO'LMASA brauzerdagi panellar
 		// va mini-app umuman so'rov yubora olmaydi: preflight (OPTIONS)
 		// javobida ruxsat etilmagan sarlavha butun so'rovni bloklaydi.
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, "+clientHeader)
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, "+clientHeader+", "+businessHeader)
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -506,6 +506,12 @@ func (s *Server) auth(roles []users.Role, next http.HandlerFunc) http.HandlerFun
 		claims, err := s.verifyBearer(r.Context(), strings.TrimPrefix(h, "Bearer "))
 		if err != nil {
 			httpError(w, http.StatusUnauthorized, err)
+			return
+		}
+		// ONDEXECOSY-507: tanlangan biznes (X-Business-ID) — rol tekshiruvidan OLDIN.
+		claims, code, err := s.withBusiness(r.Context(), r, claims)
+		if err != nil {
+			httpError(w, code, err)
 			return
 		}
 		if len(roles) > 0 && !slices.Contains(roles, claims.Role) {

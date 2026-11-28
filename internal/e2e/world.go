@@ -762,6 +762,19 @@ func (a *Actor) WithReason(reason string) *Actor {
 	return &c
 }
 
+// WithBusiness — Merchant panelda tanlangan biznes (X-Business-ID) bilan
+// aktyor nusxasi (ONDEXECOSY-507).
+func (a *Actor) WithBusiness(id string) *Actor {
+	c := *a
+	c.Headers = map[string]string{"X-Business-ID": id}
+	for k, v := range a.Headers {
+		if _, ok := c.Headers[k]; !ok {
+			c.Headers[k] = v
+		}
+	}
+	return &c
+}
+
 // LoginAs —telefon bo'yicha mavjud akkaunt uchun token (xodim akkauntlari).
 func (w *World) LoginAs(t *testing.T, name, phone string) *Actor {
 	t.Helper()

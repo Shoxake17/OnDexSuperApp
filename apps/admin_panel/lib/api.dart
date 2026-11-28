@@ -294,7 +294,8 @@ class AdminApi extends ApiClient {
 
   /// Do'kon akkauntlari: [{entity_id, user_id, name, phone}].
   Future<List<dynamic>> storeAccounts() async =>
-      (await send('GET', '/admin/accounts?role=store')) as List<dynamic>? ?? [];
+      // ONDEXECOSY-507: katalogdan — restoran egasiga qo'shilgan do'konlar ham.
+      (await send('GET', '/admin/stores')) as List<dynamic>? ?? [];
 
   Future<void> setRestaurantOpen(String id, bool open) =>
       send('POST', '/admin/restaurants/$id/open', {'open': open});

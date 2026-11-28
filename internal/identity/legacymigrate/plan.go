@@ -173,6 +173,12 @@ func (b *builder) owner(u *users.User) {
 	org := &authz.Organization{ID: b.in.NewID(), Name: name, Status: authz.OrgActive, OwnerUserID: u.ID, CreatedAt: now}
 	bz := &authz.Business{ID: b.in.NewID(), OrgID: org.ID, Type: t, LegacyEntityID: u.EntityID, Name: name,
 		Status: authz.BusinessActive, CreatedAt: now}
+	if t == authz.TypeStore {
+		bz.Category = string(u.StoreCategory)
+		if bz.Category == "" {
+			bz.Category = string(users.StoreCategoryStore)
+		}
+	}
 	m := &authz.Membership{ID: b.in.NewID(), UserID: u.ID, OrgID: org.ID, IsOwner: true,
 		Status: authz.MemberActive, CreatedAt: now}
 	b.p.Orgs, b.p.Businesses, b.p.Memberships = append(b.p.Orgs, org), append(b.p.Businesses, bz), append(b.p.Memberships, m)

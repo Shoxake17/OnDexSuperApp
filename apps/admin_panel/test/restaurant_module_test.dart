@@ -87,7 +87,7 @@ Future<void> _run(WidgetTester tester, Widget home,
             _restaurant('rest-a', 'Book Cafe'),
             _restaurant('rest-b', 'Osh Markazi', open: false),
           ]);
-        case '/admin/accounts' when q['role'] == 'store':
+        case '/admin/stores':
           return _json([
             {'entity_id': 's-1', 'name': 'Korzinka Mini', 'phone': '+998901000001', 'category': 'store'},
             {'entity_id': 's-2', 'name': 'Chust Qurt', 'phone': '+998901000002', 'category': 'qurt'},

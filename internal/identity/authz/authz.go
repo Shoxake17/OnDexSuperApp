@@ -64,7 +64,9 @@ type Business struct {
 	LegacyEntityID string
 	Name           string
 	Status         string
-	CreatedAt      time.Time
+	// Category — faqat do'kon (type store): qurt | store | pharmacy (0082).
+	Category  string
+	CreatedAt time.Time
 }
 
 type Role struct {
@@ -126,6 +128,14 @@ type Store interface {
 	UpdateOrganizationStatus(ctx context.Context, id, status, reason, byUserID string) error
 	CreateBusiness(ctx context.Context, b *Business) error
 	GetBusiness(ctx context.Context, id string) (*Business, error)
+	// BusinessByLegacy — eski obyekt ID'si (restoran/do'kon) bo'yicha. Yo'q — ErrNotFound.
+	BusinessByLegacy(ctx context.Context, t BusinessType, legacyID string) (*Business, error)
+	// ListBusinesses — shu turdagi barcha bizneslar (yopilganlari ham), eskilari oldin.
+	ListBusinesses(ctx context.Context, t BusinessType) ([]*Business, error)
+	// UpdateBusiness — nom/tur/holat; bo'sh qiymat = o'zgarmaydi. Yo'q — ErrNotFound.
+	UpdateBusiness(ctx context.Context, id, name, category, status string) error
+	// OwnedOrg — foydalanuvchi FAOL egasi bo'lgan tashkilot (eng eskisi). Yo'q — ErrNotFound.
+	OwnedOrg(ctx context.Context, userID string) (*Organization, error)
 
 	// UpsertTemplates — tizim shablonlarini (org_id NULL) yozadi/yangilaydi.
 	UpsertTemplates(ctx context.Context, roles []*Role) error

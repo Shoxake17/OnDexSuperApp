@@ -157,9 +157,9 @@ func ApplyLegacyPlan(ctx context.Context, pool *pgxpool.Pool, p *legacymigrate.P
 		res.Orgs += int(tag.RowsAffected())
 	}
 	for _, b := range p.Businesses {
-		tag, err := tx.Exec(ctx, `INSERT INTO businesses (id, org_id, type, legacy_entity_id, name, status, created_at)
-			VALUES ($1, $2, $3, $4, $5, 'active', $6)
-			ON CONFLICT DO NOTHING`, b.ID, b.OrgID, string(b.Type), b.LegacyEntityID, b.Name, now)
+		tag, err := tx.Exec(ctx, `INSERT INTO businesses (id, org_id, type, legacy_entity_id, name, status, created_at, category)
+			VALUES ($1, $2, $3, $4, $5, 'active', $6, $7)
+			ON CONFLICT DO NOTHING`, b.ID, b.OrgID, string(b.Type), b.LegacyEntityID, b.Name, now, b.Category)
 		if err != nil {
 			return nil, fmt.Errorf("biznes %s: %w", b.ID, err)
 		}

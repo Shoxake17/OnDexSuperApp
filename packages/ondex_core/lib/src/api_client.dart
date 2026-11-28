@@ -136,6 +136,11 @@ class ApiClient {
 
   String? token;
 
+  /// Merchant panelda tanlangan biznes (`X-Business-ID`, ONDEXECOSY-507).
+  /// `null` — akkauntning o'z biznesi (eski xatti-harakat). Server egalikni
+  /// har so'rovda tekshiradi; bu qiymat huquq bermaydi, faqat tanlaydi.
+  String? businessId;
+
   /// Sessiya yaroqsiz bo'lganda (401) chaqiriladi — ilova login ekraniga
   /// qaytarishi uchun. Har bir ilova o'zi ulaydi.
   void Function()? onUnauthorized;
@@ -243,6 +248,7 @@ class ApiClient {
   Future<void> clearSession() async {
     token = null;
     refreshToken = null;
+    businessId = null;
     await _store?.clear();
   }
 
@@ -528,6 +534,7 @@ class ApiClient {
     // server hech qanday huquqni bu qiymatga bog'lamaydi.
     'X-Ondex-Client': clientHeaderValue,
     if (wantCentralSession) 'X-Ondex-Session': 'v2',
+    if (businessId != null && businessId!.isNotEmpty) 'X-Business-ID': businessId!,
   };
 
   Future<dynamic> send(
@@ -849,6 +856,7 @@ class ApiClient {
         http.MultipartFile.fromBytes(field, bytes, filename: filename),
       );
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
+    if (businessId != null && businessId!.isNotEmpty) req.headers['X-Business-ID'] = businessId!;
 
     http.Response resp;
     try {

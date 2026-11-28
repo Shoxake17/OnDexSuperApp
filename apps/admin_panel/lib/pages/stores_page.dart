@@ -167,8 +167,17 @@ class _StoresPageState extends State<StoresPage> {
         category: category!,
         password: password.text,
       );
-      final acc = res['account'] as Map;
-      _snack('Yaratildi! Kirish uchun: ${acc['phone']}');
+      // ONDEXECOSY-507: raqam mavjud biznes egasiniki bo'lsa yangi akkaunt
+      // ochilmaydi — do'kon o'sha egasiga qo'shiladi (Merchant panelda almashtiradi).
+      if (res['attached'] == true) {
+        final owner = res['owner'] as Map? ?? const {};
+        _snack('Do\'kon mavjud egaga qo\'shildi: ${owner['name'] ?? ''}. '
+            'U Merchant panelda pastki kartadan Do\'konga o\'tadi'
+            '${res['password_ignored'] == true ? ' (kiritilgan parol ishlatilmadi — egasi o\'z paroli bilan kiradi)' : ''}.');
+      } else {
+        final acc = res['account'] as Map? ?? const {};
+        _snack('Yaratildi! Kirish uchun: ${acc['phone']}');
+      }
       _load();
     } catch (e) {
       _snack('Xato: $e');
@@ -250,8 +259,11 @@ class _StoresPageState extends State<StoresPage> {
       builder: (ctx) => AlertDialog(
         title: const Text('Do\'konni o\'chirish'),
         content: Text(
-            '"${row['name']}" akkaunti o\'chiriladi va u hamma qurilmadan chiqariladi. '
-            'Veb paneldagi do\'kon ma\'lumotlari saqlanib qoladi.'),
+            row['owner_role'] == 'restaurant'
+                ? '"${row['name']}" do\'koni yopiladi. Egasining restoran akkaunti '
+                    '(${row['owner_name']}) o\'chirilmaydi.'
+                : '"${row['name']}" akkaunti o\'chiriladi va u hamma qurilmadan chiqariladi. '
+                    'Veb paneldagi do\'kon ma\'lumotlari saqlanib qoladi.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -339,7 +351,8 @@ class _StoresPageState extends State<StoresPage> {
                               leading: const Icon(Icons.store_outlined),
                               title: Text('${r['name']}'),
                               subtitle: Text(
-                                  '${r['phone']} · ${storeCategoryTitle(r['category'] as String?)}'),
+                                  '${r['phone']} · ${storeCategoryTitle(r['category'] as String?)}'
+                      '${r['owner_role'] == 'restaurant' ? ' · restoran egasi: ${r['owner_name']}' : ''}'),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [

@@ -129,7 +129,8 @@ func (s *MemStore) SetOrganizationStatus(id, status string) {
 func (s *MemStore) CreateBusiness(_ context.Context, b *Business) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if b.ID == "" || b.Name == "" || len([]rune(b.Name)) > 200 || !b.Type.Valid() {
+	if b.ID == "" || b.Name == "" || len([]rune(b.Name)) > 200 || !b.Type.Valid() ||
+		!slices.Contains(storeCategories, b.Category) {
 		return ErrInvalid
 	}
 	if b.Status == "" {
@@ -162,6 +163,84 @@ func (s *MemStore) GetBusiness(_ context.Context, id string) (*Business, error) 
 		return nil, ErrNotFound
 	}
 	c := *b
+	return &c, nil
+}
+
+var storeCategories = []string{"", "qurt", "store", "pharmacy"}
+
+func (s *MemStore) BusinessByLegacy(_ context.Context, t BusinessType, legacyID string) (*Business, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if legacyID == "" {
+		return nil, ErrNotFound
+	}
+	for _, b := range s.biz {
+		if b.Type == t && b.LegacyEntityID == legacyID {
+			c := *b
+			return &c, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (s *MemStore) ListBusinesses(_ context.Context, t BusinessType) ([]*Business, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []*Business
+	for _, b := range s.biz {
+		if b.Type == t {
+			c := *b
+			out = append(out, &c)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.Before(out[j].CreatedAt)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out, nil
+}
+
+func (s *MemStore) UpdateBusiness(_ context.Context, id, name, category, status string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, ok := s.biz[id]
+	if !ok {
+		return ErrNotFound
+	}
+	if len([]rune(name)) > 200 || !slices.Contains(storeCategories, category) ||
+		(status != "" && !slices.Contains([]string{BusinessActive, BusinessSuspended, BusinessClosed}, status)) {
+		return ErrInvalid
+	}
+	if name != "" {
+		b.Name = name
+	}
+	if category != "" {
+		b.Category = category
+	}
+	if status != "" {
+		b.Status = status
+	}
+	return nil
+}
+
+func (s *MemStore) OwnedOrg(_ context.Context, userID string) (*Organization, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var best *Organization
+	for _, m := range s.members {
+		if m.UserID != userID || !m.IsOwner || m.Status != MemberActive {
+			continue
+		}
+		if o, ok := s.orgs[m.OrgID]; ok && (best == nil || o.CreatedAt.Before(best.CreatedAt)) {
+			best = o
+		}
+	}
+	if best == nil {
+		return nil, ErrNotFound
+	}
+	c := *best
 	return &c, nil
 }
 

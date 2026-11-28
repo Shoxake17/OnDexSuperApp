@@ -18,6 +18,12 @@ type Claims struct {
 	// egalikni kamida parol darajasida isbotlaydi. Boshqa hech qanday
 	// imtiyoz bermaydi.
 	PhoneProven bool `json:"pv,omitempty"`
+	// BusinessID — so'rov `X-Business-ID` bilan TANLANGAN biznes (ONDEXECOSY-507).
+	// To'ldirilgan bo'lsa Role/EntityID shu biznesdan (egasi a'zoligi tekshirilgan),
+	// akkauntning o'z rolidan emas. Tokenga yozilmaydi — faqat so'rov ichida.
+	BusinessID string `json:"-"`
+	// StoreCategory — tanlangan biznes do'kon bo'lsa uning turi (qurt|store|pharmacy).
+	StoreCategory string `json:"-"`
 	jwt.RegisteredClaims
 }
 

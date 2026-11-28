@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../merchant_session.dart';
 import '../screens/login_screen.dart';
 import '../theme.dart';
 import '../widgets/service_switcher.dart';
@@ -108,6 +109,7 @@ class _StoreShellState extends State<StoreShell> {
       await api.logout();
     } catch (_) {}
     await api.clearSession();
+    await MerchantSession.instance.reset();
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const RestaurantLoginScreen()),
@@ -313,8 +315,8 @@ class _StoreSidebar extends StatelessWidget {
               tooltip: 'Xizmat va chiqish',
               offset: const Offset(0, -8),
               // Admin paneldagi kabi: xizmatni almashtirish (Restoran | Do'kon) va Chiqish.
-              onSelected: (v) => handleMerchantMenu(context, v, active: MerchantService.store, onLogout: onLogout),
-              itemBuilder: (_) => merchantMenuItems(active: MerchantService.store, storeLabel: storeLabel),
+              onSelected: (v) => handleMerchantMenu(context, v, onLogout: onLogout),
+              itemBuilder: (_) => sessionMenuItems(),
               child: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(

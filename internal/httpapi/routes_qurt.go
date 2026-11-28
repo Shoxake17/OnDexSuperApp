@@ -28,20 +28,7 @@ var (
 // kategoriyaga o'tkazsa yoki o'chirsa, mahsulotlar darhol yashirinadi
 // (ularni o'chirish shart emas — qaytsa, o'z joyida).
 func (s *Server) qurtStores(ctx context.Context) (map[string]string, error) {
-	list, err := s.UserRepo.ListByRole(ctx, users.RoleStore)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
-	for _, u := range list {
-		if u == nil || u.EntityID == "" || u.DeletedAt != nil {
-			continue
-		}
-		if u.StoreCategory == users.StoreCategoryQurt {
-			out[u.EntityID] = u.Name
-		}
-	}
-	return out, nil
+	return s.storeNames(ctx, users.StoreCategoryQurt)
 }
 
 func qurtIDs(m map[string]string) []string {
@@ -88,18 +75,18 @@ func (s *Server) merchantQurtStore(w http.ResponseWriter, r *http.Request) (*qur
 		httpError(w, http.StatusUnauthorized, err)
 		return nil, false
 	}
-	if claims.Role != users.RoleStore {
-		httpError(w, http.StatusForbidden, errors.New("bu akkaunt qurt do'koni emas"))
+	claims, code, err := s.withBusiness(r.Context(), r, claims)
+	if err != nil {
+		httpError(w, code, err)
 		return nil, false
 	}
-	u, err := s.UserRepo.GetByID(r.Context(), claims.Subject)
-	if err != nil || u.DeletedAt != nil || u.Role != users.RoleStore ||
-		u.StoreCategory != users.StoreCategoryQurt || u.EntityID == "" {
+	u, ok := s.activeStoreAccount(r.Context(), claims)
+	if !ok || s.storeCategoryOf(r.Context(), claims, u) != users.StoreCategoryQurt {
 		httpError(w, http.StatusForbidden, errors.New("bu akkaunt qurt do'koni emas"))
 		return nil, false
 	}
 	s.recordDevice(r, claims.Subject)
-	return &qurtStore{UserID: u.ID, EntityID: u.EntityID}, true
+	return &qurtStore{UserID: u.ID, EntityID: claims.EntityID}, true
 }
 func (s *Server) registerQurtRoutes(mux *http.ServeMux) {
 	const maxUploadSize = 5 << 20 // 5MB

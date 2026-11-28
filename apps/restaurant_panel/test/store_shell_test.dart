@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:chust_restaurant/merchant_session.dart';
 import 'package:chust_restaurant/shop/store_shell.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,8 +13,8 @@ import 'package:http/testing.dart';
 //  1. Menyu ShoxPos bilan 1:1 kategoriya bo'yicha: qurtda kassa va
 //     boshqaruv paneli YO'Q, Buyurtmalar/Logistika FAQAT qurtda,
 //     dorixona menyusi alohida;
-//  2. Xizmat almashtirish (Restoran | Do'kon) pastki profil kartasi menyusida
-//     (admin paneldagi kabi); ulanmagan xizmat qulf; Chiqish shu menyuda;
+//  2. Pastki profil kartasi menyusida FAQAT egasining mavjud bizneslari
+//     (ONDEXECOSY-507) va Chiqish; ulanmagan xizmat ko'rsatilmaydi;
 //  3. Kategoriya serverdan (`/merchant/shop/me`) olinadi.
 // └────────────────────────────────────────────────────────────────────┘
 
@@ -77,20 +78,36 @@ void main() {
     });
   });
 
-  testWidgets('xizmat almashtirish pastki kartada: Do\'kon faol, Restoran qulf, Chiqish', (tester) async {
+  testWidgets('pastki karta menyusi: faqat mavjud bizneslar, ulanmagan xizmat yo\'q, Chiqish', (tester) async {
+    // Do'kon + restoran egasi (ONDEXECOSY-507): ikkalasi menyuda, faoli belgili.
+    MerchantSession.instance.setForTest(const [
+      MerchantBusiness(id: 'b-store', type: 'store', name: 'Baraka market', legacyId: 's1', category: 'store'),
+      MerchantBusiness(id: 'b-rest', type: 'restaurant', name: 'Book Cafe', legacyId: 'r1'),
+    ]);
+    addTearDown(() => MerchantSession.instance.setForTest(const []));
     await _open(tester, 'store', () async {
-      // Tepada blok yo'q — faqat pastki karta menyusida.
-      expect(find.byKey(const ValueKey('service-restaurant')), findsNothing);
+      expect(find.byKey(const ValueKey('business-b-rest')), findsNothing); // tepada blok yo'q
       await tester.tap(find.byKey(const ValueKey('account-menu')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('service-restaurant')), findsOneWidget);
-      expect(find.byKey(const ValueKey('service-store')), findsOneWidget);
+      expect(find.byKey(const ValueKey('business-b-store')), findsOneWidget);
+      expect(find.byKey(const ValueKey('business-b-rest')), findsOneWidget);
       expect(find.byKey(const ValueKey('menu-logout')), findsOneWidget);
-      expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
-      expect(find.text('Ulanmagan'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('service-restaurant')));
+      expect(find.byIcon(Icons.lock_outline_rounded), findsNothing);
+      expect(find.text('Ulanmagan'), findsNothing);
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    });
+  });
+
+  testWidgets('faqat do\'konli egasi: restoran menyuda KO\'RINMAYDI', (tester) async {
+    MerchantSession.instance.setForTest(const [
+      MerchantBusiness(id: 'b-store', type: 'store', name: 'Baraka market', legacyId: 's1', category: 'store'),
+    ]);
+    addTearDown(() => MerchantSession.instance.setForTest(const []));
+    await _open(tester, 'store', () async {
+      await tester.tap(find.byKey(const ValueKey('account-menu')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('restoran ulanmagan'), findsWidgets);
+      expect(find.byKey(const ValueKey('business-b-store')), findsOneWidget);
+      expect(find.text('Restoran'), findsNothing);
     });
   });
   testWidgets('bo\'limlar orasida o\'tish', (tester) async {

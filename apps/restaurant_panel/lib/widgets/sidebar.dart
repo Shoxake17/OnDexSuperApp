@@ -286,10 +286,8 @@ class _RestaurantCard extends StatelessWidget {
         color: OnDexColors.cardBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         // Admin paneldagi kabi: xizmatni almashtirish (Restoran | Do'kon) va Chiqish.
-        onSelected: (v) => handleMerchantMenu(context, v,
-            active: MerchantService.restaurant, onLogout: onLogout),
-        itemBuilder: (context) =>
-            merchantMenuItems(active: MerchantService.restaurant),
+        onSelected: (v) => handleMerchantMenu(context, v, onLogout: onLogout),
+        itemBuilder: (context) => sessionMenuItems(),
         child: Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(

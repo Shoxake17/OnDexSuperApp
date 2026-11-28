@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
+import '../merchant_session.dart';
 import '../live.dart';
 import '../notification_center.dart';
 import '../pages/dashboard_page.dart';
@@ -214,6 +215,7 @@ class _RestaurantShellState extends State<RestaurantShell> {
       await api.logout();
     } catch (_) {}
     await api.clearSession();
+    await MerchantSession.instance.reset();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('rest_rid');
     api.rid = '';

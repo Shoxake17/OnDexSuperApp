@@ -68,17 +68,17 @@ func (s *Server) shopStore(w http.ResponseWriter, r *http.Request) (shop.Store, 
 	if rateLimited(w, shopLimiter, c.Subject) {
 		return shop.Store{}, false
 	}
-	u, err := s.UserRepo.GetByID(r.Context(), c.Subject)
-	if err != nil || u.DeletedAt != nil || u.Role != users.RoleStore || u.EntityID == "" {
+	u, ok := s.activeStoreAccount(r.Context(), c)
+	if !ok {
 		httpError(w, http.StatusForbidden, errors.New("bu akkaunt do'konga bog'lanmagan"))
 		return shop.Store{}, false
 	}
-	cat, err := users.ParseStoreCategory(string(u.StoreCategory))
+	cat, err := users.ParseStoreCategory(string(s.storeCategoryOf(r.Context(), c, u)))
 	if err != nil {
 		httpError(w, http.StatusForbidden, errors.New("do'kon turi belgilanmagan — administratorga murojaat qiling"))
 		return shop.Store{}, false
 	}
-	return shop.Store{ID: u.EntityID, Category: string(cat)}, true
+	return shop.Store{ID: c.EntityID, Category: string(cat)}, true
 }
 
 // shopRoute — `auth(store)` + do'konni aniqlash.

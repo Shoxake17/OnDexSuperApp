@@ -41,6 +41,65 @@ func RunStoreContract(t *testing.T, newEnv func(t *testing.T) *Env) {
 	t.Run("Grants: egalik xodimlikdan ustun, takrorsiz", c.grants)
 	t.Run("taklif: faqat muddati o'tmagani faollashadi, qayta taklif yangilaydi", c.invites)
 	t.Run("KYC: navbat, tasdiq kim/qachon, rad sababi", c.kyc)
+	t.Run("bir egasi ko'p biznes: eski ID, ro'yxat, tahrir, tashkilot", c.multiBusiness)
+}
+
+// multiBusiness — ONDEXECOSY-507: do'kon turi, eski ID bo'yicha qidiruv,
+// turdagi ro'yxat, yopish va egasining tashkiloti.
+func (c *contract) multiBusiness(t *testing.T) {
+	e := c.seed(t)
+	s := e.Store
+	must(t, s.CreateBusiness(c.ctx, &authz.Business{ID: "ctz_s2", OrgID: "ctz_org", Type: authz.TypeStore,
+		LegacyEntityID: "ctz_legacy_s2", Name: "Dorixona", Category: "pharmacy"}))
+	if err := s.CreateBusiness(c.ctx, &authz.Business{ID: "ctz_s3", OrgID: "ctz_org", Type: authz.TypeStore,
+		Name: "X", Category: "supermarket"}); err == nil {
+		t.Fatal("noma'lum do'kon turi qabul qilindi")
+	}
+	b, err := s.BusinessByLegacy(c.ctx, authz.TypeStore, "ctz_legacy_s2")
+	must(t, err)
+	if b.ID != "ctz_s2" || b.Category != "pharmacy" || b.Status != authz.BusinessActive {
+		t.Fatalf("eski ID bo'yicha: %+v", b)
+	}
+	if _, err := s.BusinessByLegacy(c.ctx, authz.TypeRestaurant, "ctz_legacy_s2"); !errors.Is(err, authz.ErrNotFound) {
+		t.Fatalf("boshqa tur topildi: %v", err)
+	}
+	if _, err := s.BusinessByLegacy(c.ctx, authz.TypeStore, ""); !errors.Is(err, authz.ErrNotFound) {
+		t.Fatalf("bo'sh ID: %v", err)
+	}
+	list, err := s.ListBusinesses(c.ctx, authz.TypeStore)
+	must(t, err)
+	ids := []string{}
+	for _, x := range list {
+		if x.OrgID == "ctz_org" {
+			ids = append(ids, x.ID)
+		}
+	}
+	if !slices.Contains(ids, "ctz_s1") || !slices.Contains(ids, "ctz_s2") || slices.Contains(ids, "ctz_r1") {
+		t.Fatalf("do'konlar ro'yxati: %v", ids)
+	}
+	must(t, s.UpdateBusiness(c.ctx, "ctz_s2", "Dorixona 2", "store", ""))
+	b, _ = s.GetBusiness(c.ctx, "ctz_s2")
+	if b.Name != "Dorixona 2" || b.Category != "store" || b.Status != authz.BusinessActive {
+		t.Fatalf("tahrir: %+v", b)
+	}
+	must(t, s.UpdateBusiness(c.ctx, "ctz_s2", "", "", authz.BusinessClosed))
+	if b, _ = s.GetBusiness(c.ctx, "ctz_s2"); b.Status != authz.BusinessClosed || b.Name != "Dorixona 2" {
+		t.Fatalf("yopish: %+v", b)
+	}
+	if err := s.UpdateBusiness(c.ctx, "ctz_yoq", "x", "", ""); !errors.Is(err, authz.ErrNotFound) {
+		t.Fatalf("yo'q biznes: %v", err)
+	}
+	if err := s.UpdateBusiness(c.ctx, "ctz_s2", "", "supermarket", ""); err == nil {
+		t.Fatal("noma'lum tur bilan tahrir qabul qilindi")
+	}
+	o, err := s.OwnedOrg(c.ctx, e.Owner)
+	must(t, err)
+	if o.ID != "ctz_org" {
+		t.Fatalf("egasining tashkiloti: %+v", o)
+	}
+	if _, err := s.OwnedOrg(c.ctx, e.Staff); !errors.Is(err, authz.ErrNotFound) {
+		t.Fatalf("xodimda tashkilot bo'lmasligi kerak: %v", err)
+	}
 }
 
 func (c *contract) kyc(t *testing.T) {
