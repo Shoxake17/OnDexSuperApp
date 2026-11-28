@@ -147,6 +147,9 @@ var Registry = []Var{
 	// Faqat cmd/migrateshop (ShoxPos Mongo -> shop, bir martalik ko'chirish).
 	{Name: "SHOXPOS_MONGO_URI", Effect: "migrateshop ishlamaydi (ShoxPos Mongo manzili)", ToolOnly: true},
 	{Name: "SHOXPOS_MONGO_DB", Effect: "migrateshop ishlamaydi (ShoxPos baza nomi)", ToolOnly: true},
+	// Faqat cmd/planesync (Plane avtomatikasi, ONDEXECOSY-505): CI va server cron.
+	{Name: "PLANE_API_KEY", Effect: "planesync ishlamaydi (Plane API kaliti)", ToolOnly: true},
+	{Name: "PLANE_API_KEY_FILE", Effect: "planesync kalitni fayldan o'qiy olmaydi", ToolOnly: true},
 
 	// ---------- Media (R2) ----------
 	{Name: "R2_BUCKET", Effect: "server ishga tushmaydi (media ombori yo'q)", ProdRequired: true, DeployRequired: true},
