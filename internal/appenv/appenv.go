@@ -228,6 +228,8 @@ var Registry = []Var{
 	{Name: "QA_PHONES", Effect: "QA agenti kirishi o'chiq — xavfsiz standart", DeployRequired: true},
 	{Name: "QA_KEY_SHA256", Effect: "QA qutisi endpointi (GET /v2/qa/otp) o'chiq", DeployRequired: true},
 	{Name: "QA_RESTAURANTS", Effect: "QA sandbox o'chiq — test restoranlari hammaga ko'rinadi", DeployRequired: true},
+	// ONDEXECOSY-521: Shaddiy admin akkaunti (QA_PHONES ichida, faqat o'qiydi).
+	{Name: "QA_ADMIN_PHONE", Effect: "Shaddiy admin panelni sinay olmaydi (QA admin yo'q)", DeployRequired: true},
 
 	// ---------- To'lov (Octo) ----------
 	{Name: "OCTO_SHOP_ID", Effect: "karta orqali to'lov O'CHIQ — faqat naqd", DeployRequired: true},

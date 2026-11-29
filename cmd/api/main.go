@@ -936,6 +936,10 @@ func main() {
 			qaRestaurants[id] = true
 		}
 		slog.Warn("rejim: QA sandbox YOQIQ - test restoranlari faqat QA akkauntlariga", "soni", len(ids))
+		authSvc = authSvc.WithQABusinesses(ids)
+	}
+	if qaKeyHash != nil {
+		promoteQAAdmin(pgPool, authSvc, os.Getenv("QA_ADMIN_PHONE"))
 	}
 	// Dev rejimda SMTP bo'lmasa ham email oqimini SINASH mumkin bo'lsin:
 	// kod logga chiqadi va `dev_code` javobda qaytadi. Production'da

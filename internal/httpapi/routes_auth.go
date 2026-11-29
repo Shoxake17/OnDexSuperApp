@@ -191,13 +191,21 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		// SMS — HAQIQIY pul. Per-telefon 60s pauza `users.Service`da bor,
 		// lekin u skriptni turli raqamlarni aylanib chiqishdan
 		// to'xtatmaydi. Shu sabab IP bo'yicha ham, global ham cheklov.
-		if rateLimitedBoth(w, otpIPLimiter, clientIP(r), otpGlobalLimiter, "global") {
-			return
-		}
 		var req struct {
 			Phone string `json:"phone"`
 		}
 		if !decodeJSON(w, r, &req) {
+			return
+		}
+		// QA akkaunti (ONDEXECOSY-521): IP cheklovi YO'Q — kod SMS emas (pul
+		// ketmaydi), QA qutisiga tushadi; Shaddiy bitta yugurishda 5+ ilovaga
+		// kiradi va IP'ga 5 ta chegarada qotib qolardi. Telefon bo'yicha 60 s
+		// pauza, sutkalik 10 ta kod va global cheklov saqlanadi.
+		if s.AuthSvc.QALoginActive(r.Context(), req.Phone) {
+			if rateLimited(w, otpGlobalLimiter, "global") {
+				return
+			}
+		} else if rateLimitedBoth(w, otpIPLimiter, clientIP(r), otpGlobalLimiter, "global") {
 			return
 		}
 		phone, code, err := s.AuthSvc.RequestCode(r.Context(), req.Phone)

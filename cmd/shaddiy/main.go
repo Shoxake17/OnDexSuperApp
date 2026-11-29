@@ -30,6 +30,8 @@ import (
 )
 
 const usage = `foydalanish:
+  shaddiy kalit                          (bir marta: QA kaliti + raqamlar config.json'ga)
+  shaddiy tayyorla                       (QA akkauntlari, test restoran xodimlari, menyu)
   shaddiy run [-faqat ondex,go,pro,web,merchant,admin,tma] [-sekin|-tez] [-qadam 400]
   shaddiy ssenariy [-yangi 3] [-sekin|-tez]
   shaddiy maqsad -ilova ondex "o'zbekcha maqsad" [-sekin|-tez]`
@@ -48,6 +50,20 @@ func main() {
 	newDays := fs.Int("yangi", 3, "ssenariy: Plane'da so'nggi N kunda Done bo'lgan funksiyalar (0 — yo'q)")
 	app := fs.String("ilova", "ondex", "maqsad: boshlanadigan ilova")
 	_ = fs.Parse(os.Args[2:])
+
+	// Telefonsiz buyruqlar (ONDEXECOSY-521).
+	switch cmd {
+	case "kalit":
+		if err := runKalit(); err != nil {
+			fail(err)
+		}
+		return
+	case "tayyorla":
+		if err := runTayyorla(); err != nil {
+			fail(err)
+		}
+		return
+	}
 
 	s, err := newSession(pace(*slow, *fast))
 	if err != nil {

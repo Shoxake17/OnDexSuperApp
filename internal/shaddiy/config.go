@@ -70,6 +70,21 @@ func LoadConfig() (*Config, string, error) {
 	return &c, path, nil
 }
 
+// SaveConfig — sozlamani faqat egasi o'qiy oladigan qilib yozadi (0600).
+// Avval vaqtinchalik faylga, keyin almashtirish: yarim yozilgan fayl
+// QA kalitlarini yo'qotmasin.
+func SaveConfig(c *Config, path string) error {
+	out, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, out, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
 // Target — sinov rejasidagi bitta ilova.
 type Target struct {
 	Key     string // --faqat qiymati

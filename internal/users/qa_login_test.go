@@ -52,7 +52,7 @@ func TestQALoginCodeGoesToInbox(t *testing.T) {
 	}
 }
 
-// Restoran egasi, akkauntsiz raqam va o'chirilgan akkaunt QA kodi bilan OCHILMAYDI.
+// Begona restoran egasi va o'chirilgan akkaunt QA kodi bilan OCHILMAYDI.
 func TestQALoginRejectsPrivilegedAndDeleted(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -60,7 +60,7 @@ func TestQALoginRejectsPrivilegedAndDeleted(t *testing.T) {
 		deleted bool
 	}{
 		{"restoran", RoleRestaurant, false},
-		{"yo'q akkaunt", "", false},
+		{"do'kon", RoleStore, false},
 		{"o'chirilgan", RoleCourier, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -74,6 +74,48 @@ func TestQALoginRejectsPrivilegedAndDeleted(t *testing.T) {
 				t.Fatal("qutiga kod tushmasligi kerak")
 			}
 		})
+	}
+}
+
+// ONDEXECOSY-521: akkauntsiz QA raqami — mijoz sifatida ro'yxatdan o'tadi.
+func TestQALoginSignupNewCustomer(t *testing.T) {
+	s := qaService(t, "", false)
+	ctx := context.Background()
+	if _, _, err := s.RequestCode(ctx, qaPhone); err != nil {
+		t.Fatal(err)
+	}
+	code, ok := s.TakeQACode(qaPhone)
+	if !ok {
+		t.Fatal("yangi QA raqamining kodi qutiga tushishi kerak")
+	}
+	_, u, err := s.Verify(ctx, qaPhone, code)
+	if err != nil || u.Role != RoleCustomer {
+		t.Fatalf("mijoz ochilishi kerak edi: %+v %v", u, err)
+	}
+}
+
+// ONDEXECOSY-521: restoran egasi FAQAT biznesi QA_RESTAURANTS'da bo'lsa.
+func TestQALoginTestRestaurantOwner(t *testing.T) {
+	sms := &countingSms{}
+	s := newServiceWithSms(sms).WithoutSms()
+	repo := s.users.(*fakeUserRepo)
+	_ = repo.Create(context.Background(), &User{ID: "qa-owner", Phone: qaPhone, Role: RoleRestaurant,
+		EntityID: "rest-qa", PhoneVerified: true, CreatedAt: time.Now()})
+	s, err := s.WithQALogin([]string{qaPhone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if s.QALoginActive(ctx, qaPhone) {
+		t.Fatal("QA biznesi berilmagan — egasi ochilmasligi kerak")
+	}
+	s.WithQABusinesses([]string{"rest-other"})
+	if s.QALoginActive(ctx, qaPhone) {
+		t.Fatal("begona biznes — egasi ochilmasligi kerak")
+	}
+	s.WithQABusinesses([]string{"rest-qa"})
+	if !s.QALoginActive(ctx, qaPhone) {
+		t.Fatal("test restoran egasi QA kodi bilan kirishi kerak")
 	}
 }
 

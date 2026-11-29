@@ -54,8 +54,9 @@ type Service struct {
 	testCode  string
 	// qaPhones/qaBox — QA agenti akkauntlari (`qa_login.go`): kod
 	// Telegram o'rniga QA qutisiga. Bo'sh — o'chiq (standart).
-	qaPhones map[string]bool
-	qaBox    *qaInbox
+	qaPhones     map[string]bool
+	qaBox        *qaInbox
+	qaBusinesses map[string]bool
 }
 
 // NewService — `codeSecret` (JWT_SECRET) faqat OTP pepper'ini hosil qilish

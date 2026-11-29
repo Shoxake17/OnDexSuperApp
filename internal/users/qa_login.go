@@ -27,12 +27,20 @@ import (
 //     so'raladi, QA admin esa serverda FAQAT O'QIYDI (httpapi/qa_sandbox.go,
 //     ONDEXECOSY-510). Shuning uchun QA_PHONES'ga HAQIQIY admin raqamini
 //     yozmang — u ham faqat o'qiydigan bo'lib qoladi.
-//  5. Akkaunt YARATILMAYDI va o'chirilgan akkaunt tiklanmaydi.
+//  5. O'chirilgan akkaunt tiklanmaydi. Raqamda HECH QANDAY akkaunt bo'lmasa
+//     kod qutiga tushadi — bu oddiy mijoz ro'yxatdan o'tishi (QA raqami
+//     operatorsiz "+998 00", ya'ni tirik odamniki emas; ONDEXECOSY-521).
 //  6. Kalit faqat egasining kompyuterida; serverda faqat SHA-256 izi.
+//  7. Test restoran EGASI (rol restaurant/store) faqat uning biznesi
+//     `QA_RESTAURANTS` da bo'lsa (`WithQABusinesses`): haqiqiy restoran
+//     egasining raqami ro'yxatga tushib qolsa ham kod qutiga TUSHMAYDI.
 // └───────────────────────────────────────────────────────────────────────┘
 
 // qaRoles — QA kodi ochishi mumkin bo'lgan rollar.
 var qaRoles = map[Role]bool{RoleCustomer: true, RoleCourier: true, RoleWaiter: true, RoleAdmin: true}
+
+// qaOwnerRoles — faqat QA biznesiga bog'langan bo'lsa ruxsat.
+var qaOwnerRoles = map[Role]bool{RoleRestaurant: true, RoleStore: true}
 
 type qaCode struct {
 	code    string
@@ -65,19 +73,43 @@ func (s *Service) WithQALogin(rawPhones []string) (*Service, error) {
 	return s, nil
 }
 
-// qaAccount — `phone` hozir QA kodi bilan ochiladigan akkauntmi.
+// WithQABusinesses — QA test bizneslari (`QA_RESTAURANTS`): ularning egasi
+// ham QA kodi bilan kiradi (7-qoida). `WithQALogin` dan keyin chaqiriladi.
+func (s *Service) WithQABusinesses(ids []string) *Service {
+	m := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if id != "" {
+			m[id] = true
+		}
+	}
+	s.qaBusinesses = m
+	return s
+}
+
+// qaAccount — `phone` hozir QA kodi bilan ochiladigan akkauntmi. Raqamning
+// HAR realmdagi akkaunti tekshiriladi (0069: bitta raqamda mijoz va merchant
+// akkaunti bo'lishi mumkin) — bittasi ham ruxsatsiz bo'lsa, rad.
 func (s *Service) qaAccount(ctx context.Context, phone string) bool {
 	if !s.qaPhones[phone] {
 		return false
 	}
-	u, err := s.users.GetByPhone(ctx, phone)
-	if err != nil {
-		if !errors.Is(err, ErrUserNotFound) {
-			slog.Warn("qa akkaunt: foydalanuvchini o'qib bo'lmadi", "err", err)
+	for _, realm := range []Realm{RealmCustomer, RealmMerchant, RealmPlatform} {
+		u, err := s.users.GetByPhoneRealm(ctx, realm, phone)
+		if errors.Is(err, ErrUserNotFound) {
+			continue
 		}
-		return false
+		if err != nil {
+			slog.Warn("qa akkaunt: foydalanuvchini o'qib bo'lmadi", "err", err)
+			return false
+		}
+		if u.IsDeleted() {
+			return false
+		}
+		if !qaRoles[u.Role] && !(qaOwnerRoles[u.Role] && u.EntityID != "" && s.qaBusinesses[u.EntityID]) {
+			return false
+		}
 	}
-	return qaRoles[u.Role] && !u.IsDeleted()
+	return true
 }
 
 // QAEnabled — QA_PHONES yoqilganmi.
