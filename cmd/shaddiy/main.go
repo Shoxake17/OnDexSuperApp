@@ -1,12 +1,14 @@
-// Command shaddiy — Shaddiy QA agenti (ONDEXECOSY-512/513): bitta buyruq
-// bilan egasining telefonida OnDex ilovalarini odamdek bosib sinaydi.
+// Command shaddiy — Shaddiy QA agenti (ONDEXECOSY-512..517): bitta buyruq
+// bilan egasining telefonida OnDex ilovalarini odamdek sinaydi.
 //
-//	shaddiy run                 — hammasi
-//	shaddiy run -faqat go       — bitta ilova (ondex, go, pro, web, merchant, admin, tma)
-//	shaddiy run -sekin          — kuzatish uchun sekin
+//	shaddiy run [-faqat go] [-sekin|-tez]  — tadqiqotchi: har ilovada HAR tugma
+//	shaddiy ssenariy [-yangi 3]            — AI agent: ilovalar aro ssenariylar +
+//	                                         Plane'da so'nggi N kunda Done bo'lgan funksiyalar
+//	shaddiy maqsad -ilova ondex "matn"     — AI agent: bitta o'zbekcha maqsad
 //
 // Boshqaruv: kompyuterda Enter — pauza/davom, "q"+Enter — to'xtatish;
 // telefonda ovoz PASAYTIRISH — pauza/davom, ovoz KO'TARISH ikki marta — to'xtatish.
+// AI agent ANTHROPIC_API_KEY (yoki `ant auth login` profili) bilan ishlaydi.
 package main
 
 import (
@@ -22,25 +24,60 @@ import (
 	"strings"
 	"time"
 
+	"github.com/anthropics/anthropic-sdk-go/v2"
+
 	"chustapp/internal/shaddiy"
 )
 
+const usage = `foydalanish:
+  shaddiy run [-faqat ondex,go,pro,web,merchant,admin,tma] [-sekin|-tez] [-qadam 400]
+  shaddiy ssenariy [-yangi 3] [-sekin|-tez]
+  shaddiy maqsad -ilova ondex "o'zbekcha maqsad" [-sekin|-tez]`
+
 func main() {
-	if len(os.Args) < 2 || os.Args[1] != "run" {
-		fmt.Println("foydalanish: shaddiy run [-faqat ilova] [-sekin] [-tez]")
+	if len(os.Args) < 2 {
+		fmt.Println(usage)
 		os.Exit(2)
 	}
-	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	only := fs.String("faqat", "", "faqat shu ilovalar (vergul bilan): ondex,go,pro,web,merchant,admin,tma")
+	cmd := os.Args[1]
+	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	only := fs.String("faqat", "", "run: faqat shu ilovalar (vergul bilan)")
 	slow := fs.Bool("sekin", false, "kuzatish uchun sekin")
 	fast := fs.Bool("tez", false, "tez rejim")
-	maxSteps := fs.Int("qadam", 400, "har ilovaga eng ko'p qadam")
+	maxSteps := fs.Int("qadam", 400, "run: har ilovaga eng ko'p qadam")
+	newDays := fs.Int("yangi", 3, "ssenariy: Plane'da so'nggi N kunda Done bo'lgan funksiyalar (0 — yo'q)")
+	app := fs.String("ilova", "ondex", "maqsad: boshlanadigan ilova")
 	_ = fs.Parse(os.Args[2:])
 
-	if err := run(*only, pace(*slow, *fast), *maxSteps); err != nil {
-		fmt.Fprintln(os.Stderr, "\n✖ "+err.Error())
-		os.Exit(1)
+	s, err := newSession(pace(*slow, *fast))
+	if err != nil {
+		fail(err)
 	}
+	defer s.close()
+	switch cmd {
+	case "run":
+		err = s.runExplore(*only, *maxSteps)
+	case "ssenariy":
+		err = s.runScenarios(*newDays)
+	case "maqsad":
+		goal := strings.TrimSpace(strings.Join(fs.Args(), " "))
+		if goal == "" {
+			err = errors.New("maqsad matni kerak")
+			break
+		}
+		err = s.runGoals([]shaddiy.Scenario{{Name: "Maqsad", App: *app, Goal: goal}})
+	default:
+		err = errors.New(usage)
+	}
+	s.finish()
+	if err != nil {
+		fail(err)
+	}
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, "\n✖ "+err.Error())
+	os.Exit(1)
 }
 
 func pace(slow, fast bool) time.Duration {
@@ -54,103 +91,267 @@ func pace(slow, fast bool) time.Duration {
 	}
 }
 
-func run(only string, pace time.Duration, maxSteps int) error {
+// session — bitta sinov yugurishi: telefon, boshqaruv, hisobot, kirilgan ilovalar.
+type session struct {
+	ctx     context.Context
+	cancel  context.CancelFunc
+	cfg     *shaddiy.Config
+	cfgPath string
+	dev     *shaddiy.ADB
+	ctl     *shaddiy.Control
+	codes   shaddiy.Codes
+	rep     *report
+	pace    time.Duration
+	restore func()
+	// ready — shu yugurishda tayyorlangan (tozalangan + QA bilan kirilgan) ilovalar.
+	ready map[string]bool
+}
+
+func newSession(pace time.Duration) (*session, error) {
 	cfg, path, err := shaddiy.LoadConfig()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer cancel()
-
 	serial, err := pickDevice(ctx, cfg)
 	if err != nil {
-		return err
+		cancel()
+		return nil, err
 	}
-	dev := &shaddiy.ADB{Bin: cfg.ADB, Serial: serial}
-	restore := dev.Prepare(ctx)
-	defer restore()
+	s := &session{ctx: ctx, cancel: cancel, cfg: cfg, cfgPath: path, pace: pace, ready: map[string]bool{},
+		dev: &shaddiy.ADB{Bin: cfg.ADB, Serial: serial}, codes: shaddiy.Codes{API: cfg.API, QAKey: cfg.QAKey}}
+	s.restore = s.dev.Prepare(ctx)
 	startMirror(serial)
 
-	ctl := shaddiy.NewControl()
-	ctl.OnState = func(s string) { fmt.Printf("\n   ⏯  %s\n", strings.ToUpper(s)) }
-	go ctl.Keyboard(os.Stdin)
-	go ctl.PhoneKeys(ctx, cfg.ADB, serial)
+	s.ctl = shaddiy.NewControl()
+	s.ctl.OnState = func(st string) { fmt.Printf("\n   ⏯  %s\n", strings.ToUpper(st)) }
+	go s.ctl.Keyboard(os.Stdin)
+	go s.ctl.PhoneKeys(ctx, cfg.ADB, serial)
 
 	out := filepath.Join("logs", "shaddiy", time.Now().Format("2006-01-02_150405"))
 	if err := os.MkdirAll(out, 0o750); err != nil {
-		return err
+		s.close()
+		return nil, err
 	}
-	rep := newReport(out)
-	defer rep.close()
-	codes := shaddiy.Codes{API: cfg.API, QAKey: cfg.QAKey}
-
+	s.rep = newReport(out)
 	fmt.Printf("Shaddiy QA — telefon %s, hisobot %s\n", serial, out)
 	fmt.Println("Boshqaruv: Enter = pauza/davom, q+Enter = to'xtatish | telefonda: ovoz− = pauza, ovoz+ ×2 = to'xtatish")
-
-	for _, t := range shaddiy.Targets(cfg) {
-		if !selected(only, t.Key) {
-			continue
-		}
-		if err := testOne(ctx, cfg, path, dev, ctl, codes, rep, t, pace, maxSteps); err != nil {
-			if errors.Is(err, shaddiy.ErrStopped) || ctx.Err() != nil {
-				fmt.Println("\n■ sinov to'xtatildi")
-				break
-			}
-			fmt.Printf("   ✖ %s: %v\n", t.App.Name, err)
-			rep.bug(shaddiy.Bug{App: t.App.Name, Kind: "run", Severity: "high", Title: "Sinov to'liq o'tmadi: " + err.Error()})
-		}
-	}
-	rep.summary()
-	rep.toPlane(ctx)
-	return nil
+	return s, nil
 }
 
-func testOne(ctx context.Context, cfg *shaddiy.Config, cfgPath string, dev *shaddiy.ADB, ctl *shaddiy.Control,
-	codes shaddiy.Codes, rep *report, t shaddiy.Target, pace time.Duration, maxSteps int) error {
-	fmt.Printf("\n━━━ %s ━━━\n", t.App.Name)
-	if !dev.Installed(ctx, t.App.Package) {
-		fmt.Printf("   – telefonda %s o'rnatilmagan, o'tkazildi\n", t.App.Package)
-		return nil
+func (s *session) close() {
+	if s.restore != nil {
+		s.restore()
 	}
-	acc, hasAcc := cfg.Accounts[t.Account]
-	if t.Account != "" && (!hasAcc || !strings.HasPrefix(acc.Phone, "+998") || len(acc.Phone) != 13) {
-		return fmt.Errorf("%q QA akkaunti %s da sozlanmagan", t.Account, cfgPath)
+	if s.rep != nil {
+		s.rep.close()
 	}
-	if t.App.URL == "" && t.Account != "" {
-		if !cfg.AcceptClearData {
-			return fmt.Errorf("native ilova ma'lumotini tozalashga rozilik yo'q (%s: \"accept_clear_data\": true) — "+
-				"aks holda Shaddiy SIZNING shaxsiy akkauntingizda ishlab qoladi", cfgPath)
+	s.cancel()
+}
+
+func (s *session) finish() {
+	if s.rep == nil {
+		return
+	}
+	s.rep.summary()
+	s.rep.toPlane(s.ctx)
+}
+
+func (s *session) stopped(err error) bool {
+	return errors.Is(err, shaddiy.ErrStopped) || s.ctx.Err() != nil
+}
+
+func (s *session) target(key string) (shaddiy.Target, bool) {
+	for _, t := range shaddiy.Targets(s.cfg) {
+		if t.Key == key {
+			return t, true
 		}
-		if err := dev.ClearData(ctx, t.App.Package); err != nil {
-			return err
-		}
 	}
+	return shaddiy.Target{}, false
+}
+
+func (s *session) explorer(t shaddiy.Target, maxSteps int) *shaddiy.Explorer {
 	deny := append([]string{}, shaddiy.DefaultDeny...)
 	if t.ReadOnly {
 		deny = append(deny, shaddiy.ReadOnlyDeny...)
 	}
-	x := &shaddiy.Explorer{Dev: dev, App: t.App, Pace: pace, MaxSteps: maxSteps, Control: ctl, Deny: deny,
-		Fill: shaddiy.DefaultFill, OnStep: rep.step, OnBug: rep.bug,
-		Shot: func(n string) string { return filepath.Join(rep.dir, n+".png") }}
+	x := &shaddiy.Explorer{Dev: s.dev, App: t.App, Pace: s.pace, MaxSteps: maxSteps, Control: s.ctl, Deny: deny,
+		Fill: shaddiy.DefaultFill, OnStep: s.rep.step, OnBug: s.rep.bug,
+		Shot: func(n string) string { return filepath.Join(s.rep.dir, n+".png") }}
 	if t.Web {
 		x.SkipIDPrefix = "com.android.chrome:id/"
 	}
+	return x
+}
+
+// open — ilovani ochadi; shu yugurishda birinchi marta bo'lsa tozalab QA
+// akkaunti bilan kiradi (egasining shaxsiy sessiyasida hech qachon ishlamaydi).
+func (s *session) open(t shaddiy.Target) (*shaddiy.Explorer, error) {
+	ctx := s.ctx
+	if t.Win != nil {
+		return s.openWindows(t)
+	}
+	if !s.dev.Installed(ctx, t.App.Package) {
+		return nil, fmt.Errorf("telefonda %s o'rnatilmagan", t.App.Package)
+	}
+	x := s.explorer(t, 0)
+	if s.ready[t.Key] {
+		if t.App.URL != "" {
+			x.Prime(ctx)
+			return x, nil
+		}
+		return x, s.dev.Launch(ctx, t.App.Package)
+	}
+	acc, hasAcc := s.cfg.Accounts[t.Account]
+	if t.Account != "" && (!hasAcc || !strings.HasPrefix(acc.Phone, "+998") || len(acc.Phone) != 13) {
+		return nil, fmt.Errorf("%q QA akkaunti %s da sozlanmagan", t.Account, s.cfgPath)
+	}
+	if t.App.URL == "" && t.Account != "" {
+		if !s.cfg.AcceptClearData {
+			return nil, fmt.Errorf("native ilova ma'lumotini tozalashga rozilik yo'q (%s: \"accept_clear_data\": true) — "+
+				"aks holda Shaddiy SIZNING shaxsiy akkauntingizda ishlab qoladi", s.cfgPath)
+		}
+		if err := s.dev.ClearData(ctx, t.App.Package); err != nil {
+			return nil, err
+		}
+	}
 	if t.App.URL != "" {
 		x.Prime(ctx)
-	} else if err := dev.Launch(ctx, t.App.Package); err != nil {
-		return err
+	} else if err := s.dev.Launch(ctx, t.App.Package); err != nil {
+		return nil, err
 	}
 	if t.Account != "" {
 		if t.Web {
 			if err := x.RequireLoginForm(ctx); err != nil {
-				return err
+				return nil, err
 			}
 		}
-		if err := x.Login(ctx, acc, codes); err != nil {
-			return err
+		if err := x.Login(ctx, acc, s.codes); err != nil {
+			return nil, err
 		}
 	}
-	return x.ExploreFromHere(ctx)
+	s.ready[t.Key] = true
+	return x, nil
+}
+
+// openWindows — kompyuterdagi .exe panel (UI Automation, ONDEXECOSY-516).
+// Egasining shaxsiy sessiyasi saqlangan bo'lsa (kirish formasi yo'q) to'xtaydi.
+func (s *session) openWindows(t shaddiy.Target) (*shaddiy.Explorer, error) {
+	ctx := s.ctx
+	if _, err := os.Stat(t.Win.Exe); err != nil {
+		return nil, fmt.Errorf("%s topilmadi: %w", t.Win.Exe, err)
+	}
+	script, err := filepath.Abs(filepath.Join("scripts", "shaddiy", "uia.ps1"))
+	if err != nil {
+		return nil, err
+	}
+	win := &shaddiy.WinDevice{Script: script, Exe: t.Win.Exe, Process: t.App.Package, Title: t.Win.Title}
+	x := s.explorer(t, 0)
+	x.Dev = win
+	if err := win.Launch(ctx, ""); err != nil {
+		return nil, err
+	}
+	if s.ready[t.Key] {
+		return x, nil
+	}
+	acc, ok := s.cfg.Accounts[t.Account]
+	if !ok || len(acc.Phone) != 13 {
+		return nil, fmt.Errorf("%q QA akkaunti %s da sozlanmagan", t.Account, s.cfgPath)
+	}
+	if err := x.RequireLoginForm(ctx); err != nil {
+		return nil, fmt.Errorf("%s: panelda boshqa akkaunt kirgan — avval chiqing: %w", t.App.Name, err)
+	}
+	if err := x.Login(ctx, acc, s.codes); err != nil {
+		return nil, err
+	}
+	s.ready[t.Key] = true
+	return x, nil
+}
+
+// runExplore — `shaddiy run`: har ilovada har tugma.
+func (s *session) runExplore(only string, maxSteps int) error {
+	for _, t := range shaddiy.Targets(s.cfg) {
+		if !selected(only, t.Key) {
+			continue
+		}
+		fmt.Printf("\n━━━ %s ━━━\n", t.App.Name)
+		x, err := s.open(t)
+		if err == nil {
+			x.MaxSteps = maxSteps
+			err = x.ExploreFromHere(s.ctx)
+		}
+		if err != nil {
+			if s.stopped(err) {
+				fmt.Println("\n■ sinov to'xtatildi")
+				return nil
+			}
+			fmt.Printf("   ✖ %s: %v\n", t.App.Name, err)
+			s.rep.bug(shaddiy.Bug{App: t.App.Name, Kind: "run", Severity: "high", Title: "Sinov to'liq o'tmadi: " + err.Error()})
+		}
+	}
+	return nil
+}
+
+// runScenarios — `shaddiy ssenariy`: repo ssenariylari + Plane'dagi yangi funksiyalar.
+func (s *session) runScenarios(newDays int) error {
+	list, err := shaddiy.Scenarios()
+	if err != nil {
+		return err
+	}
+	if newDays > 0 {
+		fresh, err := shaddiy.NewFeatureScenarios(s.ctx, newDays)
+		if err != nil {
+			fmt.Println("   ! yangi funksiyalar o'qilmadi:", err)
+		}
+		for i := range fresh {
+			fresh[i].App = "ondex"
+		}
+		list = append(list, fresh...)
+	}
+	return s.runGoals(list)
+}
+
+// runGoals — AI agent bilan maqsadlar.
+func (s *session) runGoals(list []shaddiy.Scenario) error {
+	apps := map[string]string{}
+	for _, t := range shaddiy.Targets(s.cfg) {
+		if t.Win == nil { // agent telefonda; Windows panellar faqat `run` bilan
+			apps[t.Key] = t.App.Name
+		}
+	}
+	ag := &shaddiy.GoalAgent{Client: anthropic.NewClient(), Dev: s.dev, Control: s.ctl, Pace: s.pace,
+		Deny: shaddiy.DefaultDeny, Apps: apps, OnStep: s.rep.step, OnBug: s.rep.bug,
+		Shot: func(n string) string { return filepath.Join(s.rep.dir, n+".png") },
+		OpenApp: func(_ context.Context, key string) error {
+			t, ok := s.target(key)
+			if !ok {
+				return fmt.Errorf("noma'lum ilova: %s", key)
+			}
+			_, err := s.open(t)
+			return err
+		}}
+	var results []shaddiy.GoalResult
+	for _, sc := range list {
+		fmt.Printf("\n━━━ 🎯 %s ━━━\n   %s\n", sc.Name, sc.Goal)
+		res, err := ag.Run(s.ctx, sc.Goal, sc.App)
+		if err != nil {
+			if s.stopped(err) {
+				fmt.Println("\n■ sinov to'xtatildi")
+				break
+			}
+			fmt.Printf("   ✖ %v\n", err)
+			s.rep.bug(shaddiy.Bug{App: sc.App, Kind: "goal", Severity: "high", Title: "Ssenariy ishlamadi: " + sc.Name, Details: []string{err.Error()}})
+			continue
+		}
+		mark := "✅"
+		if !res.Passed {
+			mark = "❌"
+		}
+		fmt.Printf("   %s %s (%d qadam)\n", mark, res.Summary, res.Turns)
+		results = append(results, res)
+	}
+	b, _ := json.MarshalIndent(results, "", "  ")
+	return os.WriteFile(filepath.Join(s.rep.dir, "goals.json"), b, 0o600)
 }
 
 func selected(only, key string) bool {

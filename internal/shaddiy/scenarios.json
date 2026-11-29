@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Yetkazib berish to'liq zanjiri",
+    "app": "ondex",
+    "goal": "OnDex ilovasida 'Shaddiy Test' restoranini top, bitta taomni savatga qo'sh va naqd pul bilan yetkazib berishga buyurtma ber. Keyin open_app merchant: Merchant panelda shu yangi buyurtmani top va qabul qil, tayyor deb belgila. Keyin open_app go: OnDexGO'da buyurtmani olib, yetkazildi deb belgila. Oxirida open_app ondex: mijoz ilovasida buyurtma holati 'yetkazildi' ekanini va summa savatdagi bilan bir xilligini tekshir."
+  },
+  {
+    "name": "Olib ketish (pickup)",
+    "app": "ondex",
+    "goal": "OnDex'da 'Shaddiy Test' restoranidan olib ketish (pickup) usulida buyurtma ber. Chegirma va jami summa to'g'ri hisoblanganini tekshir. Keyin open_app merchant: buyurtma 'olib ketish' turi bilan ko'rinishini va qabul qilinishini tekshir."
+  },
+  {
+    "name": "Stol buyurtmasi (ofitsiant)",
+    "app": "pro",
+    "goal": "OnDexPro (ofitsiant) ilovasida bo'sh stolni tanla, 2 ta taom qo'shib buyurtma yubor. Keyin open_app merchant: buyurtma oshxonaga stol raqami bilan tushganini tekshir. Hisob summasi taomlar narxi yig'indisiga tengligini tekshir."
+  },
+  {
+    "name": "Merchant: menyu boshqaruvi",
+    "app": "merchant",
+    "goal": "Merchant panelda menyuga 'Shaddiy QA taom' nomli yangi taom qo'sh (narx 12000), uni stop-listga qo'y, keyin stop-listdan chiqar va o'chir. Har bosqichda ro'yxat to'g'ri yangilanganini tekshir. Faqat shu yangi taom bilan ishla — boshqa taomlarga tegma."
+  },
+  {
+    "name": "Merchant: hisobot va statistika",
+    "app": "merchant",
+    "goal": "Merchant panelda statistika/hisobot bo'limlarini och, davrni 'bugun', '7 kun', '30 kun' qilib almashtir. Raqamlar mantiqiy (manfiy emas, jami qismlar yig'indisiga teng) ekanini va sahifa xatosiz yuklanishini tekshir."
+  },
+  {
+    "name": "Do'kon: mahsulot va sotuv",
+    "app": "merchant",
+    "goal": "Merchant panelda do'kon biznesiga o't (pastki menyudan). 'Shaddiy QA mahsulot' qo'sh (narx 5000, qoldiq 10), kassada 2 donasini sot. Qoldiq 8 bo'lganini va sotuv hisobotda ko'rinishini tekshir. Faqat shu mahsulot bilan ishla."
+  },
+  {
+    "name": "Admin: faqat ko'rish",
+    "app": "admin",
+    "goal": "Admin panelda har bir bo'limni birma-bir och (boshqaruv paneli, restoranlar, do'konlar, kuryerlar, foydalanuvchilar, statistika). Har sahifa xatosiz yuklanishini tekshir. 'Shaddiy Test' restorani va test buyurtmalari platforma statistikasida ko'rinmasligi kerak. Hech narsani o'zgartirma (QA admin faqat o'qiydi; saqlash tugmasi 403 berishi kutilgan, bu xato emas)."
+  },
+  {
+    "name": "Mijoz: profil va manzil",
+    "app": "ondex",
+    "goal": "OnDex'da profilni och, yetkazish manzilini Chust markaziga o'zgartir va saqla. Sevimlilarga taom qo'sh va olib tashla. Bildirishnomalar sahifasini och. Hammasi xatosiz ishlashini tekshir."
+  }
+]

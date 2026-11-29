@@ -21,6 +21,14 @@ type Config struct {
 	// AcceptClearData — egasi rozi: native ilovalar ma'lumoti sinov oldidan
 	// tozalanadi (shaxsiy sessiya chiqadi, Shaddiy QA akkaunti bilan kiradi).
 	AcceptClearData bool `json:"accept_clear_data"`
+	// WindowsApps — kompyuterdagi .exe panellar (kalit: merchant_win, admin_win).
+	WindowsApps map[string]WinApp `json:"windows_apps"`
+}
+
+// WinApp — Windows ilovasi sozlamasi.
+type WinApp struct {
+	Exe   string `json:"exe"`
+	Title string `json:"title"`
 }
 
 // ConfigDir — sozlama papkasi.
@@ -72,6 +80,8 @@ type Target struct {
 	// Web — brauzerdagi sahifa: kirish formasi SHART (Chrome'da egasining
 	// shaxsiy sessiyasi bo'lsa sinov to'xtaydi).
 	Web bool
+	// Win — kompyuterdagi .exe (UI Automation): kirish formasi ham SHART.
+	Win *WinApp
 }
 
 const chrome = "com.android.chrome"
@@ -85,6 +95,14 @@ func Targets(c *Config) []Target {
 		{Key: "web", App: App{Name: "OnDex web", Package: chrome, URL: "https://ondex.uz/login"}, Account: "mijoz", Web: true},
 		{Key: "merchant", App: App{Name: "Merchant web", Package: chrome, URL: "https://merchant.ondex.uz/"}, Account: "merchant", Web: true},
 		{Key: "admin", App: App{Name: "Admin web", Package: chrome, URL: "https://admin.ondex.uz/"}, Account: "admin", Web: true},
+	}
+	for _, k := range []struct{ key, name, acc string }{{"merchant_win", "OnDex Merchant (Windows)", "merchant"},
+		{"admin_win", "Admin (Windows)", "admin"}} {
+		if w, ok := c.WindowsApps[k.key]; ok && w.Exe != "" {
+			w := w
+			proc := strings.TrimSuffix(filepath.Base(w.Exe), filepath.Ext(w.Exe))
+			t = append(t, Target{Key: k.key, App: App{Name: k.name, Package: proc}, Account: k.acc, Win: &w})
+		}
 	}
 	if bot := strings.TrimPrefix(strings.TrimSpace(c.TelegramBot), "@"); bot != "" {
 		// TMA Telegram akkaunti orqali kiradi (QA akkaunti emas) — faqat ko'rish.
