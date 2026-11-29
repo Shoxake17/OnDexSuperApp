@@ -39,6 +39,8 @@ type Element struct {
 	Password  bool
 	// Text — maydondagi joriy matn (masalan tayyor +998 prefiksi).
 	Text string
+	// Hint — maydon namunasi (masalan "90 123 45 67").
+	Hint string
 }
 
 // Kind — hisobot uchun qisqa tur.
@@ -102,6 +104,9 @@ func ParseScreen(raw []byte) (*Screen, error) {
 		return nil, fmt.Errorf("uiautomator XML: %w", err)
 	}
 	s := &Screen{}
+	// prev — hujjat tartibida oxirgi bosilmaydigan matn: nomsiz maydon
+	// (web formadagi `<input>`) yonidagi yozuvdan ("+998") nom oladi.
+	prev := ""
 	var walk func(n xmlNode, inherited string)
 	walk = func(n xmlNode, inherited string) {
 		if s.Package == "" && n.Package != "" && n.Package != "com.android.systemui" {
@@ -126,11 +131,12 @@ func ParseScreen(raw []byte) (*Screen, error) {
 				label = childLabel(n)
 			}
 			if label == "" && editable {
-				label = inherited
+				label = firstNonEmpty(inherited, prev)
 			}
 			e := Element{Label: oneLine(label), Class: shortClass(n.Class), ID: n.ID, Bounds: parseBounds(n.Bounds),
 				Clickable: clickable, Editable: editable, Scroll: n.Scroll == "true",
-				Checked: n.Checked == "true", Password: n.Password == "true", Text: strings.TrimSpace(n.Text)}
+				Checked: n.Checked == "true", Password: n.Password == "true", Text: strings.TrimSpace(n.Text),
+				Hint: strings.TrimSpace(n.Hint)}
 			if !e.Bounds.Empty() && n.Package != "com.android.systemui" {
 				s.Elements = append(s.Elements, e)
 			}
@@ -138,6 +144,9 @@ func ParseScreen(raw []byte) (*Screen, error) {
 		next := inherited
 		if label != "" && !clickable {
 			next = label
+		}
+		if label != "" && !clickable && !editable {
+			prev = label
 		}
 		for _, c := range n.Children {
 			walk(c, next)

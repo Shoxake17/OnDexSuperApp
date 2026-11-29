@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import 'api.dart';
 import 'live.dart';
@@ -12,6 +14,9 @@ final adminNavigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Web: semantika DOIM yoqiq — ekran o'quvchi va Shaddiy QA sahifani
+  // ko'radi (aks holda yashirin "Enable accessibility" ortida; ONDEXECOSY-521).
+  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
 
   // Mahsulot tahlili. Kalit (ONDEX_POSTHOG_KEY) berilmagan bo'lsa
   // hech narsa yuborilmaydi va hech qanday kechikish qo'shilmaydi.

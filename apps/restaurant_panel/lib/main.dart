@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
@@ -15,6 +17,11 @@ import 'theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Web: semantika (DOM'dagi tugma/maydon nomlari) DOIM yoqiq — ekran
+  // o'quvchi va Shaddiy QA (Android Chrome accessibility daraxti) sahifani
+  // ko'radi. Aks holda Flutter uni yashirin 0x0 "Enable accessibility"
+  // tugmasi ortida ushlaydi (ONDEXECOSY-521).
+  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
 
   // Mahsulot tahlili. Kalit (ONDEX_POSTHOG_KEY) berilmagan bo'lsa
   // hech narsa yuborilmaydi va hech qanday kechikish qo'shilmaydi.
