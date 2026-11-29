@@ -112,37 +112,8 @@ func (x *Explorer) Login(ctx context.Context, acc Account, codes Codes) error {
 			return errors.New("kirish o'tmadi: " + stage)
 		}
 		used[key] = true
-		done := map[string]bool{}
-		for len(done) < len(kinds) {
-			f, ok := nextLoginField(scr, done)
-			if !ok {
-				break
-			}
-			done[f.kind] = true
-			value, err := x.loginValue(ctx, f.kind, acc, codes)
-			if err != nil {
-				return fmt.Errorf("kirish (%s): %w", f.kind, err)
-			}
-			if f.kind == "telefon" {
-				value = phoneInput(value, f.el)
-			}
-			cx, cy := f.el.Bounds.Center()
-			if err := x.Dev.Tap(ctx, cx, cy); err != nil {
-				return err
-			}
-			x.wait(ctx, 0.4)
-			if err := x.Dev.Type(ctx, value); err != nil {
-				return err
-			}
-			shown := value
-			if f.kind != "telefon" {
-				shown = strings.Repeat("•", len(value))
-			}
-			x.step("yozish", f.el.Label, shown)
-			x.wait(ctx, 0.6)
-			if scr, err = x.Dev.Dump(ctx); err != nil { // klaviatura ekranni surdi
-				return err
-			}
+		if scr, err = x.fillLogin(ctx, scr, len(kinds), acc, codes); err != nil {
+			return err
 		}
 		if btn, ok := continueButton(scr); ok {
 			bx, by := btn.Bounds.Center()
@@ -156,6 +127,42 @@ func (x *Explorer) Login(ctx context.Context, acc Account, codes Codes) error {
 		x.wait(ctx, 3)
 	}
 	return errors.New("kirish juda ko'p qadam oldi")
+}
+
+// fillLogin — ekrandagi barcha kirish maydonlarini to'ldiradi; har yozishdan
+// keyin ekran qayta o'qiladi (klaviatura uni suradi) va so'nggisi qaytadi.
+func (x *Explorer) fillLogin(ctx context.Context, scr *Screen, n int, acc Account, codes Codes) (*Screen, error) {
+	done := map[string]bool{}
+	for len(done) < n {
+		f, ok := nextLoginField(scr, done)
+		if !ok {
+			break
+		}
+		done[f.kind] = true
+		value, err := x.loginValue(ctx, f.kind, acc, codes)
+		if err != nil {
+			return nil, fmt.Errorf("kirish (%s): %w", f.kind, err)
+		}
+		shown := strings.Repeat("•", len(value))
+		if f.kind == "telefon" {
+			value = phoneInput(value, f.el)
+			shown = value
+		}
+		cx, cy := f.el.Bounds.Center()
+		if err := x.Dev.Tap(ctx, cx, cy); err != nil {
+			return nil, err
+		}
+		x.wait(ctx, 0.4)
+		if err := x.Dev.Type(ctx, value); err != nil {
+			return nil, err
+		}
+		x.step("yozish", f.el.Label, shown)
+		x.wait(ctx, 0.6)
+		if scr, err = x.Dev.Dump(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return scr, nil
 }
 
 func (x *Explorer) loginValue(ctx context.Context, kind string, acc Account, codes Codes) (string, error) {
