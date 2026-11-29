@@ -22,9 +22,13 @@ func (r *MemoryOrderRepo) PlatformStats(_ context.Context, q stats.PlatformQuery
 	}
 	byRestaurant := map[string]*stats.RestaurantTotals{}
 	dailyTo := q.DailyFrom.AddDate(0, 0, q.DailyDays)
+	excluded := make(map[string]bool, len(q.Exclude))
+	for _, id := range q.Exclude {
+		excluded[id] = true
+	}
 
 	for _, o := range r.data {
-		if o.AwaitingPayment() {
+		if o.AwaitingPayment() || excluded[o.RestaurantID] {
 			continue
 		}
 		class := stats.ClassifyStatus(o.Status)

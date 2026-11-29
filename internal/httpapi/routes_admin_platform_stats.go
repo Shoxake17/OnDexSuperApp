@@ -98,6 +98,7 @@ func (s *Server) platformStats(ctx context.Context, rawPeriod string, now time.T
 		From: from, To: to,
 		DailyFrom: today.AddDate(0, 0, -(dailyChartDays - 1)),
 		DailyDays: dailyChartDays,
+		Exclude:   s.qaRestaurantIDs(),
 	}
 
 	var data stats.PlatformData

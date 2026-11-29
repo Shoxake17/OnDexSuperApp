@@ -110,6 +110,29 @@ func (s *Server) qaFilterRestaurants(r *http.Request, list []*catalog.Restaurant
 	return out
 }
 
+// withoutQARestaurants — test restoranlarisiz ro'yxat (platforma statistikasi).
+func (s *Server) withoutQARestaurants(list []*catalog.Restaurant) []*catalog.Restaurant {
+	if !s.qaSandboxOn() {
+		return list
+	}
+	out := make([]*catalog.Restaurant, 0, len(list))
+	for _, r := range list {
+		if !s.isQARestaurant(r.ID) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// qaRestaurantIDs — sandbox restoranlari ID'lari (SQL istisnosi uchun).
+func (s *Server) qaRestaurantIDs() []string {
+	ids := make([]string, 0, len(s.QARestaurants))
+	for id := range s.QARestaurants {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 // qaFilterSearch — qidiruv natijalari uchun `qaFilterRestaurants` qoidasi.
 func (s *Server) qaFilterSearch(r *http.Request, list []*catalog.ProductSearchResult) []*catalog.ProductSearchResult {
 	if !s.qaSandboxOn() {

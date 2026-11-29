@@ -665,6 +665,9 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 			var ordersToday, deliveredToday int
 			var revenueToday int64
 			for _, o := range recent {
+				if s.isQARestaurant(o.RestaurantID) { // QA sandbox — platforma raqamiga kirmaydi
+					continue
+				}
 				byStatus[o.Status]++
 				if o.CreatedAt.After(today) {
 					ordersToday++
@@ -694,6 +697,7 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 				}
 			}
 			restaurants, _ := s.CatalogRepo.ListRestaurants(r.Context())
+			restaurants = s.withoutQARestaurants(restaurants)
 			resp := map[string]any{
 				"orders_today":        ordersToday,
 				"delivered_today":     deliveredToday,

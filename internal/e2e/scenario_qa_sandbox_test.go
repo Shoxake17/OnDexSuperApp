@@ -50,4 +50,13 @@ func TestQASandbox(t *testing.T) {
 		}).Expect(t, 404)
 		w.PlaceOrder(t, qa, Cart(ProdB, 1), "cash", "qa-sb-3")
 	})
+	w.Step(t, "test buyurtmasi platforma statistikasiga kirmaydi", func(t *testing.T) {
+		st := w.Do(t, w.Admin, "GET", "/admin/stats?period=today", nil).Expect(t, 200).Map(t)
+		if n, _ := st["orders_today"].(float64); n != 0 {
+			t.Fatalf("orders_today = %v, test buyurtmasi hisoblanmasligi kerak", n)
+		}
+		if n, _ := st["restaurants_total"].(float64); n != 1 {
+			t.Fatalf("restaurants_total = %v, test restorani sanalmasligi kerak", n)
+		}
+	})
 }

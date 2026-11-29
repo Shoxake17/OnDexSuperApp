@@ -132,6 +132,30 @@ func TestPlatformStatsMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkPlatformData(t, got, q)
+	q.Exclude = []string{"rest-a"}
+	got, err = repo.PlatformStats(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPlatformExcluded(t, got)
+}
+
+// checkPlatformExcluded — QA sandbox (509): `Exclude` dagi restoran hech
+// qayerda hisoblanmaydi (jadval, holatlar, grafik).
+func checkPlatformExcluded(t *testing.T, got stats.PlatformData) {
+	t.Helper()
+	got = normalizePlatform(got)
+	for _, r := range got.Restaurants {
+		if r.RestaurantID == "rest-a" {
+			t.Fatalf("istisno qilingan restoran hisoblandi: %+v", r)
+		}
+	}
+	if len(got.Restaurants) != 2 || got.Statuses["served"] != 0 {
+		t.Fatalf("istisnodan keyin: %+v %v", got.Restaurants, got.Statuses)
+	}
+	if today := got.Daily[len(got.Daily)-1]; today.Orders != 2 {
+		t.Fatalf("bugun rest-a siz 2 ta (b1, c2) kerak, keldi %+v", today)
+	}
 }
 
 // TestPlatformStatsPostgres — HAQIQIY Postgres'da, VAQTINCHALIK sxemada:
@@ -197,4 +221,9 @@ func TestPlatformStatsPostgres(t *testing.T) {
 		t.Fatalf("PlatformStats: %v", err)
 	}
 	checkPlatformData(t, got, q)
+	q.Exclude = []string{"rest-a"}
+	if got, err = NewPgOrderRepo(pool).PlatformStats(ctx, q); err != nil {
+		t.Fatalf("PlatformStats (istisno): %v", err)
+	}
+	checkPlatformExcluded(t, got)
 }

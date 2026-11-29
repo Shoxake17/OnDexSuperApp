@@ -18,20 +18,26 @@ func (r *PgOrderRepo) PlatformStats(ctx context.Context, q stats.PlatformQuery) 
 	var data stats.PlatformData
 	completed := stats.CompletedStatusStrings()
 	cancelled := stats.CancelledStatusStrings()
+	// nil slice NULL bo'lib ketadi va `<> ALL(NULL)` HAMMA qatorni tashlaydi.
+	exclude := q.Exclude
+	if exclude == nil {
+		exclude = []string{}
+	}
 
 	rows, err := r.pool.Query(ctx, `
 		SELECT restaurant_id,
 		       COUNT(*),
 		       COUNT(*) FILTER (WHERE status = 'created'),
-		       COUNT(*) FILTER (WHERE status <> 'created' AND status <> ALL($3) AND status <> ALL($4)),
+		       COUNT(*) FILTER (WHERE status <> 'created' AND status <> ALL($3::text[]) AND status <> ALL($4::text[])),
 		       COUNT(*) FILTER (WHERE status = ANY($3)),
 		       COUNT(*) FILTER (WHERE status = ANY($4)),
 		       COALESCE(SUM(total_tiyin) FILTER (WHERE status = ANY($3)), 0)::bigint
 		FROM orders
 		WHERE created_at >= $1 AND created_at < $2
 		  AND `+restaurantVisibleSQL+`
+		  AND restaurant_id <> ALL($5::text[])
 		GROUP BY restaurant_id`,
-		q.From, q.To, completed, cancelled)
+		q.From, q.To, completed, cancelled, exclude)
 	if err != nil {
 		return data, err
 	}
@@ -55,7 +61,8 @@ func (r *PgOrderRepo) PlatformStats(ctx context.Context, q stats.PlatformQuery) 
 		FROM orders
 		WHERE created_at >= $1 AND created_at < $2
 		  AND `+restaurantVisibleSQL+`
-		GROUP BY status`, q.From, q.To)
+		  AND restaurant_id <> ALL($3::text[])
+		GROUP BY status`, q.From, q.To, exclude)
 	if err != nil {
 		return data, err
 	}
@@ -86,7 +93,8 @@ func (r *PgOrderRepo) PlatformStats(ctx context.Context, q stats.PlatformQuery) 
 		FROM orders
 		WHERE created_at >= $1 AND created_at < $2
 		  AND `+restaurantVisibleSQL+`
-		GROUP BY d`, q.DailyFrom, dailyTo, completed)
+		  AND restaurant_id <> ALL($4::text[])
+		GROUP BY d`, q.DailyFrom, dailyTo, completed, exclude)
 	if err != nil {
 		return data, err
 	}

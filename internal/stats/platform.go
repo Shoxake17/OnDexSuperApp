@@ -27,6 +27,9 @@ type PlatformQuery struct {
 	// admin "Bugun"ni tanlasa ham grafikda so'nggi kunlar ko'rinadi.
 	DailyFrom time.Time
 	DailyDays int
+	// Exclude — hisobga KIRMAYDIGAN restoranlar (Shaddiy QA sandbox,
+	// ONDEXECOSY-509): test buyurtmalari platforma raqamlarini buzmasin.
+	Exclude []string
 }
 
 // RestaurantTotals — bitta restoranning davrdagi buyurtma yig'indilari.
