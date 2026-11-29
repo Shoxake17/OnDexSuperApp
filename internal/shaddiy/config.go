@@ -1,0 +1,99 @@
+package shaddiy
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Config — `%USERPROFILE%\.shaddiy\config.json` (repo'da EMAS: kalit va
+// QA parollari faqat egasining kompyuterida).
+type Config struct {
+	API         string             `json:"api"`
+	QAKey       string             `json:"qa_key"`
+	ADB         string             `json:"adb"`
+	Serial      string             `json:"serial"`
+	TelegramBot string             `json:"telegram_bot"`
+	Accounts    map[string]Account `json:"accounts"`
+	// AcceptClearData — egasi rozi: native ilovalar ma'lumoti sinov oldidan
+	// tozalanadi (shaxsiy sessiya chiqadi, Shaddiy QA akkaunti bilan kiradi).
+	AcceptClearData bool `json:"accept_clear_data"`
+}
+
+// ConfigDir — sozlama papkasi.
+func ConfigDir() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".shaddiy")
+}
+
+// LoadConfig — sozlamani o'qiydi; yo'q bo'lsa namunasini yozib, xato qaytaradi.
+func LoadConfig() (*Config, string, error) {
+	path := filepath.Join(ConfigDir(), "config.json")
+	b, err := os.ReadFile(path) //nolint:gosec // egasining o'z sozlama fayli
+	if errors.Is(err, os.ErrNotExist) {
+		if mkErr := os.MkdirAll(ConfigDir(), 0o700); mkErr != nil {
+			return nil, path, mkErr
+		}
+		sample := Config{API: "https://api.ondex.uz", ADB: `E:\Sdk\platform-tools\adb.exe`,
+			Accounts: map[string]Account{
+				"mijoz": {Phone: "+998...", Password: ""}, "kuryer": {Phone: "+998..."},
+				"ofitsiant": {Phone: "+998..."}, "merchant": {Phone: "+998...", Password: "", TOTPSecret: ""},
+				"admin": {Phone: "+998...", Password: "", TOTPSecret: ""},
+			}}
+		out, _ := json.MarshalIndent(sample, "", "  ")
+		if wErr := os.WriteFile(path, out, 0o600); wErr != nil {
+			return nil, path, wErr
+		}
+		return nil, path, fmt.Errorf("sozlama yo'q edi — namuna yozildi: %s (to'ldiring)", path)
+	}
+	if err != nil {
+		return nil, path, err
+	}
+	var c Config
+	if err := json.Unmarshal(b, &c); err != nil {
+		return nil, path, fmt.Errorf("%s: %w", path, err)
+	}
+	if c.API == "" {
+		c.API = "https://api.ondex.uz"
+	}
+	return &c, path, nil
+}
+
+// Target — sinov rejasidagi bitta ilova.
+type Target struct {
+	Key     string // --faqat qiymati
+	App     App
+	Account string // Config.Accounts kaliti
+	// ReadOnly — buyurtma/to'lov tugmalari ham bosilmaydi (QA akkauntsiz).
+	ReadOnly bool
+	// Web — brauzerdagi sahifa: kirish formasi SHART (Chrome'da egasining
+	// shaxsiy sessiyasi bo'lsa sinov to'xtaydi).
+	Web bool
+}
+
+const chrome = "com.android.chrome"
+
+// Targets — OnDex ekotizimining telefonda sinaladigan ilovalari.
+func Targets(c *Config) []Target {
+	t := []Target{
+		{Key: "ondex", App: App{Name: "OnDex", Package: "com.ondex.customer"}, Account: "mijoz"},
+		{Key: "go", App: App{Name: "OnDexGO", Package: "com.ondex.courier"}, Account: "kuryer"},
+		{Key: "pro", App: App{Name: "OnDexPro", Package: "com.ondex.waiter"}, Account: "ofitsiant"},
+		{Key: "web", App: App{Name: "OnDex web", Package: chrome, URL: "https://ondex.uz/login"}, Account: "mijoz", Web: true},
+		{Key: "merchant", App: App{Name: "Merchant web", Package: chrome, URL: "https://merchant.ondex.uz/"}, Account: "merchant", Web: true},
+		{Key: "admin", App: App{Name: "Admin web", Package: chrome, URL: "https://admin.ondex.uz/"}, Account: "admin", Web: true},
+	}
+	if bot := strings.TrimPrefix(strings.TrimSpace(c.TelegramBot), "@"); bot != "" {
+		// TMA Telegram akkaunti orqali kiradi (QA akkaunti emas) — faqat ko'rish.
+		t = append(t, Target{Key: "tma", App: App{Name: "OnDex TMA", Package: "org.telegram.messenger",
+			URL: "https://t.me/" + bot + "?startapp"}, ReadOnly: true})
+	}
+	return t
+}
+
+// ReadOnlyDeny — QA akkauntisiz ilovada (TMA) qo'shimcha taqiq.
+var ReadOnlyDeny = []string{"buyurtma berish", "buyurtmani tasdiqlash", "tasdiqlash", "to'lash", "to‘lash",
+	"savatga", "rasmiylashtirish", "o'chirish", "o‘chirish", "bekor qilish", "saqlash", "yuborish"}
