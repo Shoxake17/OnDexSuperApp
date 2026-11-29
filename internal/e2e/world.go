@@ -211,6 +211,10 @@ type Options struct {
 	// Live - soxta shlyuz O'RNIGA haqiqiy Multicard SANDBOX (qo'lda yoqiladigan
 	// sinov: `sandbox_payment_test.go`). nil bo'lsa soxta shlyuz ishlatiladi.
 	Live *LiveMulticard
+
+	// QAPhones/QAKey — Shaddiy QA kod qutisi (ONDEXECOSY-509) yoqilgan.
+	QAPhones []string
+	QAKey    string
 }
 
 // E2EAndroidApp / E2EAppleAppID — PK-1: native ilova passkey sinovi uchun
@@ -223,6 +227,21 @@ var (
 func e2eFingerprint() []byte {
 	s := sha256.Sum256([]byte("e2e-waiter-signing-cert"))
 	return s[:]
+}
+
+// enableQA — `opts.QAPhones` bo'lsa QA kod qutisini yoqadi va kalit izini qaytaradi.
+func (w *World) enableQA(t *testing.T, opts Options) []byte {
+	t.Helper()
+	if len(opts.QAPhones) == 0 {
+		return nil
+	}
+	svc, err := w.AuthSvc.WithQALogin(opts.QAPhones)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.AuthSvc = svc
+	sum := sha256.Sum256([]byte(opts.QAKey))
+	return sum[:]
 }
 
 // NewWorldWith — NewWorld, sozlamalar bilan.
@@ -416,6 +435,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 	}
 	w.Authz = authz.New(authzStore)
 	w.AuthSvc = users.NewService(w.Users, storage.NewMemoryCodeStore(), smsLog{}, "e2e-secret", httpapi.NewID)
+	qaKeyHash := w.enableQA(t, opts)
 	w.LoginPrefs = identity.NewMemoryLoginPrefs()
 	mfaBox, err := secretstore.New(strings.Repeat("ab", 32))
 	if err != nil {
@@ -462,6 +482,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 		Payments: paySvc, MC: reg,
 		ImageStore:       images.NewLocalStore(t.TempDir()),
 		DevMode:          true,
+		QAKeyHash:        qaKeyHash,
 		PlatformCouriers: opts.PlatformCouriers,
 	})
 	// Stol broni (RS-3): xotira ombori, xizmat soati w.now (Advance ishlaydi).

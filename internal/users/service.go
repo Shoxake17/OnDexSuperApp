@@ -52,6 +52,10 @@ type Service struct {
 	// raqam → u ochishi mumkin bo'lgan yagona rol. Bo'sh — o'chiq (standart).
 	testRoles map[string]Role
 	testCode  string
+	// qaPhones/qaBox — QA agenti akkauntlari (`qa_login.go`): kod
+	// Telegram o'rniga QA qutisiga. Bo'sh — o'chiq (standart).
+	qaPhones map[string]bool
+	qaBox    *qaInbox
 }
 
 // NewService — `codeSecret` (JWT_SECRET) faqat OTP pepper'ini hosil qilish
@@ -171,6 +175,10 @@ func (s *Service) RequestCode(ctx context.Context, rawPhone string) (phone, code
 	// qaytarilmaydi: handler uni faqat dev rejimda qo'shadi.
 	if s.TestLoginActive(ctx, rawPhone) {
 		return s.IssueCode(ctx, rawPhone)
+	}
+	// QA akkaunti (`qa_login.go`): kod SMS'ga emas, QA qutisiga.
+	if s.QALoginActive(ctx, rawPhone) {
+		return s.issueQACode(ctx, rawPhone)
 	}
 	// SMS o'chirilgan bo'lsa KOD YARATILMAYDI — sabab `WithoutSms`
 	// izohida (behuda cooldown). Bu tekshiruv `DisabledSms` ni

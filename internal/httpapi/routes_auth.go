@@ -384,7 +384,8 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		// jo'natmaymiz. OnDexGO va OnDexPro Telegram pog'onasi xato
 		// bersa `POST /auth/request-code` ga o'tadi — u sobit kodni
 		// SMS'siz beradi. Ilovalarda hech narsa o'zgartirilmadi.
-		if s.AuthSvc.TestLoginActive(r.Context(), phone) {
+		// QA akkaunti (`users/qa_login.go`) ham shu yo'ldan: kod QA qutisiga.
+		if s.AuthSvc.TestLoginActive(r.Context(), phone) || s.AuthSvc.QALoginActive(r.Context(), phone) {
 			httpError(w, http.StatusConflict,
 				errors.New("bu raqam uchun kod ilovaga to'g'ridan-to'g'ri kiritiladi"))
 			return

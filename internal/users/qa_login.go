@@ -1,0 +1,122 @@
+package users
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+)
+
+// ┌─ QA AKKAUNTLARI: KOD QUTISI (`QA_PHONES`, ONDEXECOSY-509) ───────────┐
+// Shaddiy QA agenti prod ilovalarni test akkauntlari bilan sinaydi. Kod
+// odatda Telegram botiga keladi — agent uni o'qiy olmaydi. QA raqamlari
+// uchun kod Telegram'ga EMAS, server xotirasidagi QA qutisiga tushadi va
+// agent uni `GET /v2/qa/otp` orqali maxfiy QA kaliti bilan oladi.
+//
+// TEST_OTP (sobit kod) dan farqi va xavfsizlik chegaralari:
+//
+//  1. O'chiq holat — standart. `QA_PHONES` bo'sh bo'lsa hech narsa ishlamaydi.
+//  2. Kod SOBIT EMAS: har safar tasodifiy, oddiy kod mexanizmi bilan bir
+//     xil (5 daqiqa, 5 urinish, 60 s pauza, bir martalik, sutkalik chegara).
+//  3. Qutidagi kod BIR MARTA olinadi va muddati kod muddatiga teng.
+//  4. Faqat ruxsat etilgan rollar (`qaRoles`): mijoz, kuryer, ofitsiant.
+//     Admin va restoran/do'kon egasi QA kodi bilan ochilmaydi (egasi parol
+//     + TOTP bilan kiradi; admin uchun alohida cheklangan rol — 510).
+//  5. Akkaunt YARATILMAYDI va o'chirilgan akkaunt tiklanmaydi.
+//  6. Kalit faqat egasining kompyuterida; serverda faqat SHA-256 izi.
+// └───────────────────────────────────────────────────────────────────────┘
+
+// qaRoles — QA kodi ochishi mumkin bo'lgan rollar.
+var qaRoles = map[Role]bool{RoleCustomer: true, RoleCourier: true, RoleWaiter: true}
+
+type qaCode struct {
+	code    string
+	expires time.Time
+}
+
+type qaInbox struct {
+	mu    sync.Mutex
+	codes map[string]qaCode
+}
+
+// WithQALogin — QA kod qutisini yoqadi.
+func (s *Service) WithQALogin(rawPhones []string) (*Service, error) {
+	if len(rawPhones) == 0 {
+		return nil, errors.New("QA raqamlari ro'yxati bo'sh")
+	}
+	phones := make(map[string]bool, len(rawPhones))
+	for _, raw := range rawPhones {
+		p, err := NormalizePhone(raw)
+		if err != nil {
+			return nil, fmt.Errorf("QA raqami %q: %w", raw, err)
+		}
+		if s.isTestPhone(p) {
+			return nil, fmt.Errorf("QA raqami %s TEST_OTP ro'yxatida ham bor", p)
+		}
+		phones[p] = true
+	}
+	s.qaPhones = phones
+	s.qaBox = &qaInbox{codes: map[string]qaCode{}}
+	return s, nil
+}
+
+// qaAccount — `phone` hozir QA kodi bilan ochiladigan akkauntmi.
+func (s *Service) qaAccount(ctx context.Context, phone string) bool {
+	if !s.qaPhones[phone] {
+		return false
+	}
+	u, err := s.users.GetByPhone(ctx, phone)
+	if err != nil {
+		if !errors.Is(err, ErrUserNotFound) {
+			slog.Warn("qa akkaunt: foydalanuvchini o'qib bo'lmadi", "err", err)
+		}
+		return false
+	}
+	return qaRoles[u.Role] && !u.IsDeleted()
+}
+
+// QALoginActive — bu raqamning kodi QA qutisiga tushadimi.
+func (s *Service) QALoginActive(ctx context.Context, rawPhone string) bool {
+	if len(s.qaPhones) == 0 {
+		return false
+	}
+	phone, err := NormalizePhone(rawPhone)
+	if err != nil {
+		return false
+	}
+	return s.qaAccount(ctx, phone)
+}
+
+// issueQACode — oddiy kod yaratadi va uni QA qutisiga qo'yadi.
+func (s *Service) issueQACode(ctx context.Context, rawPhone string) (string, string, error) {
+	phone, code, err := s.IssueCode(ctx, rawPhone)
+	if err != nil {
+		return "", "", err
+	}
+	s.qaBox.mu.Lock()
+	s.qaBox.codes[phone] = qaCode{code: code, expires: s.now().Add(codeTTL)}
+	s.qaBox.mu.Unlock()
+	slog.Info("qa: kod qutiga qo'yildi")
+	return phone, code, nil
+}
+
+// TakeQACode — QA qutisidan kodni BIR MARTA oladi.
+func (s *Service) TakeQACode(rawPhone string) (string, bool) {
+	if s.qaBox == nil {
+		return "", false
+	}
+	phone, err := NormalizePhone(rawPhone)
+	if err != nil {
+		return "", false
+	}
+	s.qaBox.mu.Lock()
+	defer s.qaBox.mu.Unlock()
+	c, ok := s.qaBox.codes[phone]
+	delete(s.qaBox.codes, phone)
+	if !ok || s.now().After(c.expires) {
+		return "", false
+	}
+	return c.code, true
+}

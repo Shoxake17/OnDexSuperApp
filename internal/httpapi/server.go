@@ -245,6 +245,10 @@ type Deps struct {
 	// javoblar (masalan OTP kodi) faqat shu rejimda qaytariladi.
 	DevMode bool
 
+	// QAKeyHash — Shaddiy QA kalitining SHA-256 izi (`QA_KEY_SHA256`,
+	// routes_qa.go). Bo'sh — QA qutisi endpointi o'chiq.
+	QAKeyHash []byte
+
 	// PanelWebOrigin — Flutter web panel manbasi (RS-7 BFF CSRF tekshiruvi,
 	// `PANEL_WEB_ORIGIN`). Bo'sh — https://merchant.ondex.uz.
 	PanelWebOrigin string
@@ -498,6 +502,7 @@ func (s *Server) Routes(allowedOrigins []string) http.Handler {
 	s.registerAuthRoutes(mux)
 	s.registerAuthV2Routes(mux)
 	s.registerMerchantAuthRoutes(mux)
+	s.registerQARoutes(mux)
 	s.registerOIDCRoutes(mux)
 	s.registerAccountRoutes(mux)
 	s.registerAdminV2Routes(mux)

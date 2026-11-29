@@ -223,6 +223,10 @@ var Registry = []Var{
 	// TEST_OTP_CODE — test akkauntlarining MAXFIY kodi (production'da majburiy,
 	// ommaviy standart qabul qilinmaydi — audit 480).
 	{Name: "TEST_OTP_CODE", Effect: "TEST_OTP yoqilgan bo'lsa ham test akkauntlari production'da ishlamaydi", DeployRequired: true},
+	// Shaddiy QA agenti (ONDEXECOSY-509, users/qa_login.go): ikkalasi ham
+	// bo'lsagina QA raqamlarining kodi QA qutisiga tushadi.
+	{Name: "QA_PHONES", Effect: "QA agenti kirishi o'chiq — xavfsiz standart", DeployRequired: true},
+	{Name: "QA_KEY_SHA256", Effect: "QA qutisi endpointi (GET /v2/qa/otp) o'chiq", DeployRequired: true},
 
 	// ---------- To'lov (Octo) ----------
 	{Name: "OCTO_SHOP_ID", Effect: "karta orqali to'lov O'CHIQ — faqat naqd", DeployRequired: true},

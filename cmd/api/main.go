@@ -908,6 +908,25 @@ func main() {
 			}
 		}
 	}
+	// Shaddiy QA agenti (ONDEXECOSY-509): QA_PHONES raqamlarining kodi
+	// Telegram o'rniga QA qutisiga, u GET /v2/qa/otp dan QA_KEY_SHA256 ga
+	// mos kalit bilan olinadi. Ikkalasi ham bo'lsagina yoqiladi.
+	qaKeyHash, err := httpapi.ParseQAKeyHash(os.Getenv("QA_KEY_SHA256"))
+	if err != nil {
+		slog.Error("QA: kalit izi yaroqsiz", "err", err)
+		os.Exit(1)
+	}
+	if qaPhones := splitCSV(os.Getenv("QA_PHONES")); len(qaPhones) > 0 && qaKeyHash != nil {
+		withQA, err := authSvc.WithQALogin(qaPhones)
+		if err != nil {
+			slog.Error("QA: raqamlarni yoqib bo'lmadi", "err", err)
+			os.Exit(1)
+		}
+		authSvc = withQA
+		slog.Warn("rejim: QA YOQIQ - QA raqamlarining kodi QA qutisiga tushadi", "soni", len(qaPhones))
+	} else {
+		qaKeyHash = nil
+	}
 	// Dev rejimda SMTP bo'lmasa ham email oqimini SINASH mumkin bo'lsin:
 	// kod logga chiqadi va `dev_code` javobda qaytadi. Production'da
 	// esa haqiqiy SMTP shart.
@@ -1579,6 +1598,7 @@ func main() {
 		QurtOrderSvc:       qurtOrderSvc,
 		Dispatcher:         dispatcher,
 		DevMode:            devMode,
+		QAKeyHash:          qaKeyHash,
 		// RS-7 web panel BFF: CSRF uchun panel manbasi (bo'sh — merchant.ondex.uz).
 		PanelWebOrigin:   os.Getenv("PANEL_WEB_ORIGIN"),
 		AdminWebOrigin:   os.Getenv("ADMIN_WEB_ORIGIN"),
