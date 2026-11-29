@@ -146,6 +146,7 @@ class _ReservationScreenState extends State<ReservationScreen> {
           Row(children: [
             const Expanded(child: Text('Necha kishi?', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
             IconButton.filledTonal(
+              tooltip: 'Kamroq odam',
               key: const ValueKey('party-minus'),
               onPressed: _party > 1
                   ? () {
@@ -157,6 +158,7 @@ class _ReservationScreenState extends State<ReservationScreen> {
             ),
             SizedBox(width: 44, child: Text('$_party', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
             IconButton.filledTonal(
+              tooltip: 'Ko\'proq odam',
               key: const ValueKey('party-plus'),
               onPressed: _party < 20
                   ? () {

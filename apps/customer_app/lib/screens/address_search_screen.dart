@@ -138,6 +138,7 @@ class _AddressSearchScreenState extends State<AddressSearchScreen> {
               child: Row(
                 children: [
                   IconButton(
+                    tooltip: 'Orqaga',
                     icon: const Icon(Icons.arrow_back),
                     onPressed: () => Navigator.of(context).pop(),
                   ),

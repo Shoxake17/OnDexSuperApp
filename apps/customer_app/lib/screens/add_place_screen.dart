@@ -137,6 +137,7 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         leading: IconButton(
+          tooltip: 'Orqaga',
           icon: const Icon(LucideIcons.arrowLeft),
           onPressed: () => Navigator.of(context).pop(),
         ),

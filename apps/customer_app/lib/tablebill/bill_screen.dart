@@ -190,9 +190,11 @@ class _BillScreenState extends State<BillScreen> {
           Row(children: [
             const Expanded(child: Text('Necha kishiga?')),
             IconButton.filledTonal(
+                tooltip: 'Kamaytirish',
                 onPressed: _parts > 1 ? () => setState(() => _parts--) : null, icon: const Icon(Icons.remove)),
             SizedBox(width: 40, child: Text('$_parts', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
             IconButton.filledTonal(
+                tooltip: 'Ko\'paytirish',
                 onPressed: _parts < 30 ? () => setState(() => _parts++) : null, icon: const Icon(Icons.add)),
           ])
         else
@@ -243,10 +245,12 @@ class _BillScreenState extends State<BillScreen> {
           ? const Icon(Icons.check_circle, color: Colors.green)
           : Row(mainAxisSize: MainAxisSize.min, children: [
               IconButton(
+                  tooltip: 'Kamaytirish',
                   onPressed: picked > 0 ? () => setState(() => _picked[key] = picked - 1) : null,
                   icon: const Icon(Icons.remove_circle_outline)),
               Text('$picked'),
               IconButton(
+                  tooltip: 'Ko\'paytirish',
                   onPressed: picked < free ? () => setState(() => _picked[key] = picked + 1) : null,
                   icon: const Icon(Icons.add_circle_outline)),
             ]),

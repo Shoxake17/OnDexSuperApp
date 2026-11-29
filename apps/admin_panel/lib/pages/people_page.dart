@@ -237,7 +237,8 @@ class _PeopleViewState extends State<_PeopleView> {
                   onChanged: (v) => setState(() => _query = v),
                 ),
               ),
-              IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
+              IconButton(
+            tooltip: 'Yangilash', onPressed: _load, icon: const Icon(Icons.refresh)),
             ],
           ),
           const SizedBox(height: 8),

@@ -341,6 +341,7 @@ class ScannerPageState extends State<ScannerPage> {
 
   Widget _qtyStepper(CartLine l) => Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(
+          tooltip: 'Kamaytirish',
           key: ValueKey('minus-${l.barcode}'),
           visualDensity: VisualDensity.compact,
           onPressed: () => setCount(l, l.count - 1),
@@ -351,6 +352,7 @@ class ScannerPageState extends State<ScannerPage> {
             child: Text(fmtQty(l.count),
                 textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
         IconButton(
+          tooltip: 'Ko\'paytirish',
           key: ValueKey('plus-${l.barcode}'),
           visualDensity: VisualDensity.compact,
           onPressed: () => setCount(l, l.count + 1),

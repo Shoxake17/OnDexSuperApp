@@ -291,7 +291,8 @@ Future<String?> pickCategory(BuildContext context, List<String> cats, String sel
           ListTile(
             title: const Text('Kategoriya tanlang', style: TextStyle(fontWeight: FontWeight.w800)),
             subtitle: Text('${cats.length} ta kategoriya mavjud'),
-            trailing: IconButton(onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close)),
+            trailing: IconButton(
+          tooltip: 'Yopish', onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close)),
           ),
           const Divider(height: 1),
           Flexible(

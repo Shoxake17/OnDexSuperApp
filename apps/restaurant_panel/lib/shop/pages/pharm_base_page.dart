@@ -122,6 +122,7 @@ class _PharmBasePageState extends State<PharmBasePage> {
                 Text('${fmtQty(numOf(p['quantity']))} dona',
                     style: TextStyle(color: qtyColor(numOf(p['quantity'])), fontWeight: FontWeight.w700)),
                 IconButton(
+                    tooltip: 'O\'chirish',
                     color: OnDexColors.danger, onPressed: () => _delete(p), icon: const Icon(Icons.delete_outline_rounded)),
               ]),
             ),
@@ -160,6 +161,7 @@ class _PharmBasePageState extends State<PharmBasePage> {
                             color: numOf(shown[i]['quantity']) <= 5 ? qtyColor(numOf(shown[i]['quantity'])) : null))),
                     DataCell(CategoryChip((shown[i]['category'] as String?) ?? '')),
                     DataCell(IconButton(
+                      tooltip: 'O\'chirish',
                       key: ValueKey('pharm-delete-${shown[i]['barcode']}'),
                       style: IconButton.styleFrom(backgroundColor: OnDexColors.dangerBg),
                       color: OnDexColors.danger,

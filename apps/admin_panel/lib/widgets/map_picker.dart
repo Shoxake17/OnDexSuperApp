@@ -86,6 +86,7 @@ class _MapPickerDialogState extends State<_MapPickerDialog> {
                       style: Theme.of(context).textTheme.titleMedium),
                   const Spacer(),
                   IconButton(
+                    tooltip: 'Yopish',
                     icon: const Icon(Icons.close),
                     onPressed: () => Navigator.pop(context),
                   ),

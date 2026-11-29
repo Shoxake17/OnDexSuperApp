@@ -201,7 +201,8 @@ class _CouriersPageState extends State<CouriersPage> {
                   backgroundColor: Colors.red.shade100,
                 ),
               const Spacer(),
-              IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
+              IconButton(
+            tooltip: 'Yangilash', onPressed: _load, icon: const Icon(Icons.refresh)),
             ],
           ),
           const SizedBox(height: 8),

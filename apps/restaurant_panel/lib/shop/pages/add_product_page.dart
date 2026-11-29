@@ -312,6 +312,7 @@ class _AddProductPageState extends State<AddProductPage> {
           opacity: _isQurt && !_available ? .5 : 1,
           child: Row(children: [
             IconButton.filledTonal(
+              tooltip: 'Kamaytirish',
               key: const ValueKey('qty-minus'),
               onPressed: () => setState(() {
                 final v = (double.tryParse(_qty.text) ?? 0) - 1;
@@ -331,6 +332,7 @@ class _AddProductPageState extends State<AddProductPage> {
             ),
             const SizedBox(width: 8),
             IconButton.filled(
+              tooltip: 'Ko\'paytirish',
               key: const ValueKey('qty-plus'),
               onPressed: () => setState(() => _qty.text = fmtQty((double.tryParse(_qty.text) ?? 0) + 1)),
               icon: const Icon(Icons.add),

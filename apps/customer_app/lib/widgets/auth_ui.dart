@@ -262,6 +262,7 @@ class AuthEyeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
+        tooltip: visible ? 'Parolni yashirish' : "Parolni ko'rsatish",
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
         icon: Icon(visible ? Icons.visibility_off : Icons.visibility,

@@ -458,6 +458,7 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
               child: widget.onCancel == null
                   ? const SizedBox(height: 48)
                   : IconButton(
+                      tooltip: 'Orqaga',
                       icon: const Icon(Icons.arrow_back, color: authText),
                       onPressed: widget.onCancel,
                     ),

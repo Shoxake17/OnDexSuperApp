@@ -100,7 +100,8 @@ class _BillsBodyState extends State<_BillsBody> {
           Row(children: [
             const Text('Stol hisoblari', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: OnDexColors.ink)),
             const Spacer(),
-            IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
+            IconButton(
+          tooltip: 'Yopish', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
           ]),
           if (_error != null) Text(_error!, style: const TextStyle(color: OnDexColors.danger)),
           const SizedBox(height: 8),

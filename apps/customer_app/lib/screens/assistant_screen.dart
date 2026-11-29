@@ -825,6 +825,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             ),
           ),
           IconButton(
+            tooltip: 'Yopish',
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.close, size: 16, color: Color(0xFF92400E)),
             onPressed: () => setState(() => _voiceError = null),
