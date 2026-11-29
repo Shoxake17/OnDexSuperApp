@@ -29,7 +29,7 @@ func TestSecondFactorPasswordSetThenEnroll(t *testing.T) {
 			return
 		}
 		setPwd = b["password"]
-		_, _ = w.Write([]byte(`{"mfa":{"token":"t2","method":"totp_enroll"}}`))
+		_, _ = w.Write([]byte(`{"mfa_required":true,"mfa_token":"t2","method":"totp_enroll"}`))
 	})
 	mux.HandleFunc("POST /v2/auth/mfa/totp/enroll", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"secret": secret})
@@ -48,11 +48,11 @@ func TestSecondFactorPasswordSetThenEnroll(t *testing.T) {
 
 	a := &qaAPI{ctx: context.Background(), base: srv.URL, http: srv.Client()}
 	acc := shaddiy.Account{Phone: "+998000000105"}
+	// Birinchi javob — server shaklida (tekis).
 	o := &outcome{}
-	o.MFA = &struct {
-		Token  string `json:"token"`
-		Method string `json:"method"`
-	}{Token: "t1", Method: "password_set"}
+	if err := json.Unmarshal([]byte(`{"mfa_required":true,"mfa_token":"t1","method":"password_set"}`), o); err != nil {
+		t.Fatal(err)
+	}
 	tok, err := a.secondFactor(o, &acc)
 	if err != nil || tok != "sessiya" {
 		t.Fatalf("%q %v", tok, err)

@@ -140,11 +140,13 @@ type outcome struct {
 		AccessToken string `json:"access_token"`
 	} `json:"tokens"`
 	AccessToken string `json:"access_token"`
-	MFA         *struct {
-		Token  string `json:"token"`
-		Method string `json:"method"`
-	} `json:"mfa"`
+	// MFA bosqichi — server uni TEKIS qaytaradi (httpapi.writeOutcome):
+	// {"mfa_required":true,"mfa_token":"..","method":".."}.
+	MFAToken string `json:"mfa_token"`
+	Method   string `json:"method"`
 }
+
+func (o *outcome) pending() bool { return o.MFAToken != "" && o.Method != "" }
 
 func (o *outcome) access() string {
 	if o.Tokens != nil && o.Tokens.AccessToken != "" {
@@ -162,10 +164,10 @@ func strongPassword() string {
 // secondFactor — merchant/admin MFA bosqichlari: parol o'rnatish, parol,
 // TOTP ulash yoki TOTP. Yangi parol/kalit `acc` ga yoziladi (chaqiruvchi saqlaydi).
 func (a *qaAPI) secondFactor(o *outcome, acc *shaddiy.Account) (string, error) {
-	for i := 0; i < 5 && o.MFA != nil; i++ {
-		tok := o.MFA.Token
+	for i := 0; i < 5 && o.pending(); i++ {
+		tok := o.MFAToken
 		next := &outcome{}
-		switch o.MFA.Method {
+		switch o.Method {
 		case "password_set":
 			if acc.Password == "" {
 				acc.Password = strongPassword()
@@ -209,7 +211,7 @@ func (a *qaAPI) secondFactor(o *outcome, acc *shaddiy.Account) (string, error) {
 				return "", fmt.Errorf("TOTP: %w", err)
 			}
 		default:
-			return "", fmt.Errorf("kutilmagan bosqich %q", o.MFA.Method)
+			return "", fmt.Errorf("kutilmagan bosqich %q", o.Method)
 		}
 		o = next
 	}
