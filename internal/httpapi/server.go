@@ -248,6 +248,9 @@ type Deps struct {
 	// QAKeyHash — Shaddiy QA kalitining SHA-256 izi (`QA_KEY_SHA256`,
 	// routes_qa.go). Bo'sh — QA qutisi endpointi o'chiq.
 	QAKeyHash []byte
+	// QARestaurants — Shaddiy test restoranlari (`QA_RESTAURANTS`,
+	// qa_sandbox.go): faqat QA akkauntlariga ko'rinadi. Bo'sh — o'chiq.
+	QARestaurants map[string]bool
 
 	// PanelWebOrigin — Flutter web panel manbasi (RS-7 BFF CSRF tekshiruvi,
 	// `PANEL_WEB_ORIGIN`). Bo'sh — https://merchant.ondex.uz.
@@ -381,6 +384,9 @@ type Deps struct {
 // metodlari, ya'ni bog'liqliklar oshkora va almashtiriladigan.
 type Server struct {
 	Deps
+
+	// qaUsers — QA akkaunti keshi (qa_sandbox.go).
+	qaUsers qaUserCache
 
 	// speedGate — kuryer koordinatasining "teleport" qilishini
 	// aniqlaydi (GPS soxtalashtirishga qarshi).

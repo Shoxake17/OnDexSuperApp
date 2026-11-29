@@ -927,6 +927,16 @@ func main() {
 	} else {
 		qaKeyHash = nil
 	}
+	// QA sandbox: Shaddiy test restoranlari faqat QA akkauntlariga ko'rinadi
+	// (httpapi/qa_sandbox.go). QA_PHONES'siz ma'nosiz - unda o'chiq.
+	var qaRestaurants map[string]bool
+	if ids := splitCSV(os.Getenv("QA_RESTAURANTS")); len(ids) > 0 && qaKeyHash != nil {
+		qaRestaurants = make(map[string]bool, len(ids))
+		for _, id := range ids {
+			qaRestaurants[id] = true
+		}
+		slog.Warn("rejim: QA sandbox YOQIQ - test restoranlari faqat QA akkauntlariga", "soni", len(ids))
+	}
 	// Dev rejimda SMTP bo'lmasa ham email oqimini SINASH mumkin bo'lsin:
 	// kod logga chiqadi va `dev_code` javobda qaytadi. Production'da
 	// esa haqiqiy SMTP shart.
@@ -1599,6 +1609,7 @@ func main() {
 		Dispatcher:         dispatcher,
 		DevMode:            devMode,
 		QAKeyHash:          qaKeyHash,
+		QARestaurants:      qaRestaurants,
 		// RS-7 web panel BFF: CSRF uchun panel manbasi (bo'sh — merchant.ondex.uz).
 		PanelWebOrigin:   os.Getenv("PANEL_WEB_ORIGIN"),
 		AdminWebOrigin:   os.Getenv("ADMIN_WEB_ORIGIN"),

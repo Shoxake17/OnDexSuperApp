@@ -49,18 +49,22 @@ func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
 			httpError(w, http.StatusInternalServerError, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, s.sceneViewMany(r, s.visibleRestaurants(r, list)))
+		writeJSON(w, http.StatusOK, s.sceneViewMany(r, s.visibleRestaurants(r, s.qaFilterRestaurants(r, list))))
 	})))
 
 	// GET /restaurants/{id} — bitta restoran ma'lumoti (ochiq)
-	mux.HandleFunc("GET /restaurants/{id}", publicCache(5, 30, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /restaurants/{id}", publicCache(5, 30, (func(w http.ResponseWriter, r *http.Request) {
+		if s.qaHiddenFrom(r, r.PathValue("id")) {
+			httpError(w, http.StatusNotFound, errQARestaurant)
+			return
+		}
 		rest, err := s.CatalogRepo.GetRestaurant(r.Context(), r.PathValue("id"))
 		if err != nil {
 			httpError(w, http.StatusNotFound, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, s.sceneViewOne(r, rest))
-	}))
+	})))
 
 	// GET /restaurants/{id}/orders — restoranning o'z buyurtmalari (yoki admin)
 	mux.HandleFunc("GET /restaurants/{id}/orders", s.auth([]users.Role{users.RoleRestaurant, users.RoleAdmin},
@@ -145,7 +149,7 @@ func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
 	// natijaga chegara qo'yildi (`mongo_catalog.go`).
 	// └────────────────────────────────────────────────────────────────┘
 	mux.HandleFunc("GET /products/search", rateLimitedSearch(publicCache(5, 30,
-		func(w http.ResponseWriter, r *http.Request) {
+		(func(w http.ResponseWriter, r *http.Request) {
 			q := strings.TrimSpace(r.URL.Query().Get("q"))
 			if q == "" {
 				writeJSON(w, http.StatusOK, []any{})
@@ -162,7 +166,7 @@ func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
 			cacheKey := searchCacheKey(catalog.NormalizeForSearch(q))
 			var cached []*catalog.ProductSearchResult
 			if s.Cache.GetJSON(r.Context(), cacheKey, &cached) {
-				writeJSON(w, http.StatusOK, cached)
+				writeJSON(w, http.StatusOK, s.qaFilterSearch(r, cached))
 				return
 			}
 			list, err := s.CatalogRepo.SearchProducts(r.Context(), q)
@@ -171,16 +175,21 @@ func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
 				return
 			}
 			// TTL menyu keshi bilan bir xil (30s): yangi taom qidiruvda
-			// eng ko'pi bilan shuncha kechikib ko'rinadi.
+			// eng ko'pi bilan shuncha kechikib ko'rinadi. Kesh TO'LIQ
+			// natijani saqlaydi, QA sandbox filtri undan keyin.
 			s.Cache.SetJSON(r.Context(), cacheKey, list, 30*time.Second)
-			writeJSON(w, http.StatusOK, list)
-		})))
+			writeJSON(w, http.StatusOK, s.qaFilterSearch(r, list))
+		}))))
 
 	// GET /restaurants/{id}/menu — ochiq. Har mijoz restoran menyusini
 	// ochganda so'raladi — Redis'da 30s keshlanadi, mahsulot
 	// qo'shilganda/tahrirlanganda/o'chirilganda kesh darhol tozalanadi.
-	mux.HandleFunc("GET /restaurants/{id}/menu", publicCache(5, 30, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /restaurants/{id}/menu", publicCache(5, 30, (func(w http.ResponseWriter, r *http.Request) {
 		restaurantID := r.PathValue("id")
+		if s.qaHiddenFrom(r, restaurantID) {
+			httpError(w, http.StatusNotFound, errQARestaurant)
+			return
+		}
 		if _, err := s.CatalogRepo.GetRestaurant(r.Context(), restaurantID); err != nil {
 			httpError(w, http.StatusNotFound, err)
 			return
@@ -193,7 +202,7 @@ func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
 			return
 		}
 		writeRawJSON(w, http.StatusOK, body)
-	}))
+	})))
 
 	// GET /restaurants/{id}/products — restoran panelining TO'LIQ ro'yxati.
 	//

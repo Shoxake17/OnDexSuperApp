@@ -215,6 +215,8 @@ type Options struct {
 	// QAPhones/QAKey — Shaddiy QA kod qutisi (ONDEXECOSY-509) yoqilgan.
 	QAPhones []string
 	QAKey    string
+	// QARestaurants — QA sandbox restoranlari (faqat QA akkauntlariga).
+	QARestaurants []string
 }
 
 // E2EAndroidApp / E2EAppleAppID — PK-1: native ilova passkey sinovi uchun
@@ -483,6 +485,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 		ImageStore:       images.NewLocalStore(t.TempDir()),
 		DevMode:          true,
 		QAKeyHash:        qaKeyHash,
+		QARestaurants:    qaSet(opts.QARestaurants),
 		PlatformCouriers: opts.PlatformCouriers,
 	})
 	// Stol broni (RS-3): xotira ombori, xizmat soati w.now (Advance ishlaydi).
@@ -823,4 +826,16 @@ func (w *World) SessionToken(t *testing.T, u *users.User) string {
 		t.Fatalf("%s sessiyasi ochilmadi: %v", u.ID, err)
 	}
 	return tok.AccessToken
+}
+
+// qaSet — ro'yxatni to'plamga (bo'sh -> nil, sandbox o'chiq).
+func qaSet(ids []string) map[string]bool {
+	if len(ids) == 0 {
+		return nil
+	}
+	m := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		m[id] = true
+	}
+	return m
 }

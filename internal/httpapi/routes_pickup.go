@@ -52,6 +52,10 @@ func (s *Server) createPickupOrder(w http.ResponseWriter, r *http.Request, reqIt
 		httpError(w, http.StatusBadRequest, errors.New("restoran topilmadi"))
 		return
 	}
+	if err := s.qaOrderGuard(r.Context(), claimsFrom(r).Subject, restaurantID); err != nil {
+		httpError(w, http.StatusNotFound, err)
+		return
+	}
 	if !rest.PickupEnabled() {
 		httpError(w, http.StatusBadRequest, errPickupDisabled)
 		return

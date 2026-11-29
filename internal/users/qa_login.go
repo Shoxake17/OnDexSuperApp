@@ -77,6 +77,16 @@ func (s *Service) qaAccount(ctx context.Context, phone string) bool {
 	return qaRoles[u.Role] && !u.IsDeleted()
 }
 
+// IsQAPhone — raqam QA ro'yxatidami (sandbox ko'rinishi uchun: QA
+// akkaunti faqat QA bizneslarini ko'radi va faqat ularga buyurtma beradi).
+func (s *Service) IsQAPhone(rawPhone string) bool {
+	if len(s.qaPhones) == 0 {
+		return false
+	}
+	phone, err := NormalizePhone(rawPhone)
+	return err == nil && s.qaPhones[phone]
+}
+
 // QALoginActive — bu raqamning kodi QA qutisiga tushadimi.
 func (s *Service) QALoginActive(ctx context.Context, rawPhone string) bool {
 	if len(s.qaPhones) == 0 {

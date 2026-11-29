@@ -84,6 +84,10 @@ func (s *Server) createDineInOrder(
 			errors.New("savatdagi taomlar bu restoranga tegishli emas"))
 		return
 	}
+	if err := s.qaOrderGuard(r.Context(), claimsFrom(r).Subject, restaurantID); err != nil {
+		httpError(w, http.StatusNotFound, err)
+		return
+	}
 	// Restoran "To'lov usullari" sozlamasi — serverda majburiy.
 	if err := s.CatalogSvc.CheckPayment(r.Context(), restaurantID, paymentMethod); err != nil {
 		httpError(w, http.StatusBadRequest, err)
@@ -222,6 +226,10 @@ func (s *Server) registerOrderRoutes(mux *http.ServeMux) {
 			// manzilga buyurtma hech qachon yetkazilmasdi.
 			if err := s.checkRestaurantServes(r.Context(), restaurantID, addr.Lat, addr.Lng); err != nil {
 				writeServesError(w, err)
+				return
+			}
+			if err := s.qaOrderGuard(r.Context(), claimsFrom(r).Subject, restaurantID); err != nil {
+				httpError(w, http.StatusNotFound, err)
 				return
 			}
 			// Restoran "To'lov usullari" sozlamasi — serverda majburiy.

@@ -287,6 +287,9 @@ func (s *Server) registerAgentCatalogRoutes(mux *http.ServeMux) {
 			}
 			out := make([]agentRestaurant, 0, len(list))
 			for _, rest := range list {
+				if s.isQARestaurant(rest.ID) { // QA sandbox: tashqi agentga ko'rinmaydi
+					continue
+				}
 				out = append(out, toAgentRestaurant(rest))
 			}
 			writeJSON(w, http.StatusOK, out)
@@ -295,6 +298,10 @@ func (s *Server) registerAgentCatalogRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /agent/v1/restaurants/{id}/menu", s.agentAuth(agentapi.ScopeCatalogRead,
 		func(w http.ResponseWriter, r *http.Request) {
 			restaurantID := r.PathValue("id")
+			if s.isQARestaurant(restaurantID) {
+				httpError(w, http.StatusNotFound, errQARestaurant)
+				return
+			}
 			if _, err := s.CatalogRepo.GetRestaurant(r.Context(), restaurantID); err != nil {
 				httpError(w, http.StatusNotFound, err)
 				return
@@ -335,7 +342,7 @@ func (s *Server) registerAgentCatalogRoutes(mux *http.ServeMux) {
 			}
 			out := make([]map[string]any, 0, len(list))
 			for _, p := range list {
-				if !p.Available {
+				if !p.Available || s.isQARestaurant(p.RestaurantID) {
 					continue
 				}
 				item := toAgentProduct(&p.Product)
@@ -568,6 +575,9 @@ func (s *Server) placeAgentOrder(ctx context.Context, d *agentapi.Draft) (string
 	// `POST /orders` bilan bir xil: restoran boshqa shaharda bo'lsa
 	// buyurtma yaratilmaydi.
 	if err := s.checkRestaurantServes(ctx, restaurantID, addr.Lat, addr.Lng); err != nil {
+		return "", err
+	}
+	if err := s.qaOrderGuard(ctx, d.UserID, restaurantID); err != nil {
 		return "", err
 	}
 	// Agent buyurtmasi yetkazishda to'lanadi — restoran joyida to'lovni
