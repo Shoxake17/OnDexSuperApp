@@ -85,7 +85,17 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   /// Kod so'rash — Telegram bot orqali. Havola olingach `launchUrl`
   /// natijasidan QAT'IY NAZAR kod maydoni ochiladi.
   Future<void> _startTelegram() => _run(() async {
-        final link = await api.telegramStart(_phone.text.trim());
+        final String link;
+        try {
+          link = await api.telegramStart(_phone.text.trim());
+        } on ApiException catch (e) {
+          // 409 — bu raqam kodi ilovaga to'g'ridan-to'g'ri kiritiladi (QA
+          // akkaunti, ONDEXECOSY-510): Telegram'siz kod so'raymiz.
+          if (e.statusCode != 409) rethrow;
+          await api.requestCode(_phone.text.trim());
+          setState(() => _stage = _Stage.code);
+          return;
+        }
         setState(() {
           _deepLink = link;
           _stage = _Stage.code;

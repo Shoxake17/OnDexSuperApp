@@ -63,6 +63,11 @@ func (s *Server) authV2(realms []users.Realm, next http.HandlerFunc) http.Handle
 			httpError(w, http.StatusInternalServerError, err)
 			return
 		}
+		// ONDEXECOSY-510: QA admin (platform realmi) faqat o'qiydi.
+		if c.Realm == users.RealmPlatform && s.qaAdminReadOnly(r, c.Subject) {
+			httpError(w, http.StatusForbidden, errQAAdminReadOnly)
+			return
+		}
 		next(w, r.WithContext(context.WithValue(r.Context(), claimsV2Key, c)))
 	}
 }

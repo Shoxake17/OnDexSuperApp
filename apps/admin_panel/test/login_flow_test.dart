@@ -17,6 +17,7 @@ void main() {
 
   final calls = <String>[];
   var enrolled = false;
+  var qaPhone = false;
   MockClient server() => MockClient((req) async {
         calls.add(req.url.path);
         final b = req.body.isEmpty
@@ -24,7 +25,12 @@ void main() {
             : jsonDecode(req.body) as Map<String, dynamic>;
         switch (req.url.path) {
           case '/auth/telegram/start':
+            if (qaPhone) {
+              return json(409, {'error': 'kod ilovaga kiritiladi'});
+            }
             return json(200, {'deep_link': 'https://t.me/ondex_bot?start=x'});
+          case '/auth/request-code':
+            return json(200, {'sent': true});
           case '/v2/auth/admin/otp/verify':
             if (b['code'] != '424242') {
               return json(401, {'error': 'kod noto\'g\'ri'});
@@ -75,7 +81,10 @@ void main() {
     }
   }
 
-  setUp(calls.clear);
+  setUp(() {
+    calls.clear();
+    qaPhone = false;
+  });
 
   testWidgets(
       'birinchi kirish: kod -> parol o\'rnatish -> QR -> tiklash kodlari',
@@ -153,6 +162,30 @@ void main() {
       await settle(t);
       expect(find.text('Ikki bosqichli tasdiq'), findsOneWidget);
       expect(calls, contains('/v2/auth/admin/otp/verify'));
+    }, server);
+  });
+
+  testWidgets('QA admin (510): Telegram 409 -> kod so\'raladi va kod maydoni ochiladi',
+      (t) async {
+    t.view.physicalSize = const Size(1200, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    enrolled = true;
+    qaPhone = true;
+
+    await http.runWithClient(() async {
+      await t.pumpWidget(const MaterialApp(home: AdminLoginScreen()));
+      await t.enterText(find.widgetWithText(TextField, 'Admin telefon raqami'),
+          '+998770000012');
+      await t
+          .tap(find.widgetWithText(FilledButton, 'Telegram orqali kod olish'));
+      await settle(t);
+      expect(calls, contains('/auth/request-code'));
+      await t.enterText(
+          find.widgetWithText(TextField, 'Telegramdan kelgan kod'), '424242');
+      await t.tap(find.widgetWithText(FilledButton, 'Davom etish'));
+      await settle(t);
+      expect(find.text('Xavfsizlik: parolingizni kiriting'), findsOneWidget);
     }, server);
   });
 }

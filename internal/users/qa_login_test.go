@@ -52,14 +52,13 @@ func TestQALoginCodeGoesToInbox(t *testing.T) {
 	}
 }
 
-// Imtiyozli rollar va o'chirilgan akkaunt QA kodi bilan OCHILMAYDI.
+// Restoran egasi, akkauntsiz raqam va o'chirilgan akkaunt QA kodi bilan OCHILMAYDI.
 func TestQALoginRejectsPrivilegedAndDeleted(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		role    Role
 		deleted bool
 	}{
-		{"admin", RoleAdmin, false},
 		{"restoran", RoleRestaurant, false},
 		{"yo'q akkaunt", "", false},
 		{"o'chirilgan", RoleCourier, true},
@@ -108,5 +107,17 @@ func TestQALoginDisabledAndOverlap(t *testing.T) {
 	}
 	if _, err := withTest.WithQALogin([]string{goPhone}); err == nil {
 		t.Fatal("TEST_OTP raqami QA ro'yxatiga qo'shilmasligi kerak")
+	}
+}
+
+// ONDEXECOSY-510: QA admin kodni qutidan oladi (birinchi omil; parol+TOTP
+// va faqat-o'qish serverda alohida).
+func TestQALoginAdminGetsCode(t *testing.T) {
+	s := qaService(t, RoleAdmin, false)
+	if _, _, err := s.RequestCode(context.Background(), qaPhone); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.TakeQACode(qaPhone); !ok {
+		t.Fatal("QA admin kodi qutiga tushishi kerak")
 	}
 }

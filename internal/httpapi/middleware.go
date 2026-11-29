@@ -523,6 +523,11 @@ func (s *Server) auth(roles []users.Role, next http.HandlerFunc) http.HandlerFun
 			httpError(w, http.StatusForbidden, errAdminIPDenied)
 			return
 		}
+		// ONDEXECOSY-510: QA admin faqat o'qiydi.
+		if claims.Role == users.RoleAdmin && s.qaAdminReadOnly(r, claims.Subject) {
+			httpError(w, http.StatusForbidden, errQAAdminReadOnly)
+			return
+		}
 		s.recordDevice(r, claims.Subject)
 		next(w, r.WithContext(context.WithValue(r.Context(), claimsKey, claims)))
 	}

@@ -43,9 +43,37 @@ func (s *Server) qaSandboxOn() bool { return len(s.QARestaurants) > 0 }
 // isQARestaurant — restoran Shaddiy test restoranimi.
 func (s *Server) isQARestaurant(id string) bool { return s.QARestaurants[id] }
 
-// isQAUser — akkaunt QA ro'yxatidami.
+// isQAUser — akkaunt QA ro'yxatidami (sandbox yoqilganda).
 func (s *Server) isQAUser(ctx context.Context, userID string) bool {
-	if !s.qaSandboxOn() || userID == "" || s.AuthSvc == nil {
+	return s.qaSandboxOn() && s.isQAAccount(ctx, userID)
+}
+
+// qaAdminSafePaths — QA admin uchun ham ochiq yozuvchi so'rovlar (sessiya
+// boshqaruvi, jonli kanal bileti): ular ma'lumot o'zgartirmaydi.
+var qaAdminSafePaths = map[string]bool{
+	"/auth/logout": true, "/v2/auth/logout": true, "/ws/ticket": true,
+}
+
+// qaAdminReadOnly — QA admin (QA_PHONES dagi admin akkaunti, ONDEXECOSY-510)
+// FAQAT O'QIYDI: Shaddiy admin panelning hamma sahifasini ochadi, lekin
+// haqiqiy restoran, foydalanuvchi yoki pulga tegadigan hech bir yozuvchi
+// so'rov o'tmaydi. Tekshiruv serverda — klient chetlab o'ta olmaydi.
+func (s *Server) qaAdminReadOnly(r *http.Request, userID string) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	}
+	if qaAdminSafePaths[r.URL.Path] {
+		return false
+	}
+	return s.isQAAccount(r.Context(), userID)
+}
+
+var errQAAdminReadOnly = errors.New("QA admin faqat o'qiydi — o'zgartirish ruxsat etilmagan")
+
+// isQAAccount — akkaunt QA_PHONES ro'yxatidami (5 daqiqa kesh).
+func (s *Server) isQAAccount(ctx context.Context, userID string) bool {
+	if userID == "" || s.AuthSvc == nil || !s.AuthSvc.QAEnabled() {
 		return false
 	}
 	now := time.Now()

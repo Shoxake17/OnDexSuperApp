@@ -21,15 +21,18 @@ import (
 //  2. Kod SOBIT EMAS: har safar tasodifiy, oddiy kod mexanizmi bilan bir
 //     xil (5 daqiqa, 5 urinish, 60 s pauza, bir martalik, sutkalik chegara).
 //  3. Qutidagi kod BIR MARTA olinadi va muddati kod muddatiga teng.
-//  4. Faqat ruxsat etilgan rollar (`qaRoles`): mijoz, kuryer, ofitsiant.
-//     Admin va restoran/do'kon egasi QA kodi bilan ochilmaydi (egasi parol
-//     + TOTP bilan kiradi; admin uchun alohida cheklangan rol — 510).
+//  4. Faqat ruxsat etilgan rollar (`qaRoles`): mijoz, kuryer, ofitsiant va
+//     admin. Restoran/do'kon egasi QA kodi bilan ochilmaydi (parol + TOTP).
+//     ADMIN uchun kod faqat BIRINCHI omil: keyin parol + TOTP baribir
+//     so'raladi, QA admin esa serverda FAQAT O'QIYDI (httpapi/qa_sandbox.go,
+//     ONDEXECOSY-510). Shuning uchun QA_PHONES'ga HAQIQIY admin raqamini
+//     yozmang — u ham faqat o'qiydigan bo'lib qoladi.
 //  5. Akkaunt YARATILMAYDI va o'chirilgan akkaunt tiklanmaydi.
 //  6. Kalit faqat egasining kompyuterida; serverda faqat SHA-256 izi.
 // └───────────────────────────────────────────────────────────────────────┘
 
 // qaRoles — QA kodi ochishi mumkin bo'lgan rollar.
-var qaRoles = map[Role]bool{RoleCustomer: true, RoleCourier: true, RoleWaiter: true}
+var qaRoles = map[Role]bool{RoleCustomer: true, RoleCourier: true, RoleWaiter: true, RoleAdmin: true}
 
 type qaCode struct {
 	code    string
@@ -76,6 +79,9 @@ func (s *Service) qaAccount(ctx context.Context, phone string) bool {
 	}
 	return qaRoles[u.Role] && !u.IsDeleted()
 }
+
+// QAEnabled — QA_PHONES yoqilganmi.
+func (s *Service) QAEnabled() bool { return len(s.qaPhones) > 0 }
 
 // IsQAPhone — raqam QA ro'yxatidami (sandbox ko'rinishi uchun: QA
 // akkaunti faqat QA bizneslarini ko'radi va faqat ularga buyurtma beradi).

@@ -43,8 +43,22 @@ func TestQALoginInbox(t *testing.T) {
 			t.Fatalf("kirish tokeni yo'q: %v", v)
 		}
 	})
-	w.Step(t, "QA ro'yxatidagi ADMIN raqami qutiga kod olmaydi", func(t *testing.T) {
-		w.Do(t, nil, "GET", "/v2/qa/otp?phone=%2B998770000012", nil).Expect(t, 401)
-		w.Do(t, shaddiy, "GET", "/v2/qa/otp?phone=%2B998770000012", nil).Expect(t, 404)
+	w.Step(t, "QA admin: kod qutidan (birinchi omil), keyin FAQAT O'QIYDI", func(t *testing.T) {
+		w.Do(t, nil, "POST", "/auth/request-code", map[string]any{"phone": admin}).Expect(t, 200)
+		r := w.Do(t, shaddiy, "GET", "/v2/qa/otp?phone=%2B998770000012", nil).Expect(t, 200).Map(t)
+		if c, _ := r["code"].(string); len(c) != 6 {
+			t.Fatalf("admin kodi yo'q: %v", r)
+		}
+		u, err := w.Users.GetByID(ctx, "qa-admin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		qaAdmin := &Actor{Name: "qa-admin", Token: w.SessionToken(t, u), UserID: u.ID, Phone: admin}
+		w.Do(t, qaAdmin, "GET", "/admin/stats", nil).Expect(t, 200)
+		w.Do(t, qaAdmin, "GET", "/v2/admin/organizations", nil).Expect(t, 200)
+		w.Do(t, qaAdmin, "POST", "/admin/stores", map[string]any{"name": "X", "phone": "+998770000099", "category": "store"}).Expect(t, 403)
+		w.Do(t, qaAdmin, "POST", "/v2/admin/organizations/org-x/verify", map[string]any{}).Expect(t, 403)
+		// Oddiy admin yozuvchi so'rovi to'silmaydi (QA ro'yxatida emas).
+		w.Do(t, w.Admin, "POST", "/admin/stores", map[string]any{"name": "Y", "phone": "+998770000098", "category": "store"}).Expect(t, 201)
 	})
 }
