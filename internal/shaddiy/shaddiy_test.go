@@ -190,3 +190,15 @@ func TestControlPauseStop(t *testing.T) {
 		t.Fatalf("ikki marta ovoz+ — to'xtatish kerak edi: %v", err)
 	}
 }
+
+// Hisobot papkasi: sozlamadagisi ustun, bo'sh bo'lsa standart (C: emas).
+func TestConfigOutputDir(t *testing.T) {
+	c := &Config{OutputDir: `E:\qa`}
+	if c.Output() != `E:\qa` {
+		t.Fatal(c.Output())
+	}
+	c.OutputDir = " "
+	if got := c.Output(); got != DefaultOutputDir() || strings.HasPrefix(strings.ToUpper(got), `C:`) {
+		t.Fatal(got)
+	}
+}

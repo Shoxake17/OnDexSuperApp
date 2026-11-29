@@ -144,7 +144,7 @@ func newSession(pace time.Duration) (*session, error) {
 	go s.ctl.Keyboard(os.Stdin)
 	go s.ctl.PhoneKeys(ctx, cfg.ADB, serial)
 
-	out := filepath.Join("logs", "shaddiy", time.Now().Format("2006-01-02_150405"))
+	out := filepath.Join(cfg.Output(), time.Now().Format("2006-01-02_150405"))
 	if err := os.MkdirAll(out, 0o750); err != nil {
 		s.close()
 		return nil, err

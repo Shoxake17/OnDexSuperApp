@@ -23,6 +23,26 @@ type Config struct {
 	AcceptClearData bool `json:"accept_clear_data"`
 	// WindowsApps — kompyuterdagi .exe panellar (kalit: merchant_win, admin_win).
 	WindowsApps map[string]WinApp `json:"windows_apps"`
+	// OutputDir — hisobot, skrinshot, bugs.json papkasi. Bo'sh bo'lsa
+	// `DefaultOutputDir` (C: tizim diski to'lib qolmasin).
+	OutputDir string `json:"output_dir,omitempty"`
+}
+
+// DefaultOutputDir — D: bor bo'lsa `D:\ShaddiyQA\hisobotlar`, aks holda
+// joriy papkadagi `logs\shaddiy`.
+func DefaultOutputDir() string {
+	if st, err := os.Stat(`D:\`); err == nil && st.IsDir() {
+		return `D:\ShaddiyQA\hisobotlar`
+	}
+	return filepath.Join("logs", "shaddiy")
+}
+
+// Output — amaldagi hisobot papkasi.
+func (c *Config) Output() string {
+	if strings.TrimSpace(c.OutputDir) != "" {
+		return c.OutputDir
+	}
+	return DefaultOutputDir()
 }
 
 // WinApp — Windows ilovasi sozlamasi.
