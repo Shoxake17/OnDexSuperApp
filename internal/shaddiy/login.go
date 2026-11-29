@@ -110,6 +110,9 @@ func (x *Explorer) Login(ctx context.Context, acc Account, codes Codes) error {
 			return err
 		}
 		x.wait(ctx, 0.4)
+		if kind == "telefon" {
+			value = phoneSuffix(value, field.Text)
+		}
 		if err := x.Dev.Type(ctx, value); err != nil {
 			return err
 		}
@@ -154,6 +157,16 @@ func (x *Explorer) loginValue(ctx context.Context, kind string, scr *Screen, acc
 	}
 }
 
+// phoneSuffix — maydonda tayyor turgan prefiks ("+998") qayta yozilmaydi:
+// aks holda "+998+998..." bo'lib, ilova raqamni rad etadi.
+func phoneSuffix(phone, current string) string {
+	cur := strings.TrimSpace(current)
+	if cur != "" && strings.HasPrefix(phone, cur) {
+		return strings.TrimPrefix(phone, cur)
+	}
+	return phone
+}
+
 // loginField — ekrandagi kirish maydoni va uning turi.
 func loginField(s *Screen) (Element, string) {
 	totpScreen := s.HasText("autentifikator") || s.HasText("authenticator")
@@ -163,7 +176,7 @@ func loginField(s *Screen) (Element, string) {
 		}
 		l := strings.ToLower(e.Label)
 		switch {
-		case strings.Contains(l, "telefon"):
+		case strings.Contains(l, "telefon") || strings.Contains(l, "phone") || strings.HasPrefix(strings.TrimSpace(e.Text), "+998"):
 			return e, "telefon"
 		case strings.Contains(l, "parol") || e.Password:
 			return e, "parol"
@@ -178,11 +191,21 @@ func loginField(s *Screen) (Element, string) {
 }
 
 // continueButton — "Davom etish", "Kirish", "Kod olish" kabi tugma.
+// "Telegram orqali ..." faqat boshqa tugma bo'lmasa: QA raqami uchun server
+// Telegram'ni 409 bilan rad etadi va ilova kodni QA qutisiga so'raydi
+// (OnDexGO/OnDexPro'da boshqa tugma yo'q). "Passkey" hech qachon.
 func continueButton(s *Screen) (Element, bool) {
-	for _, want := range []string{"davom", "kirish", "kod olish", "kodni olish", "tasdiqlash", "yuborish", "keyingi"} {
-		for _, e := range s.Elements {
-			l := strings.ToLower(e.Label)
-			if e.Clickable && !e.Editable && strings.Contains(l, want) && !strings.Contains(l, "telegram") {
+	wants := []string{"davom", "kirish", "kod olish", "kodni olish", "tasdiqlash", "yuborish", "keyingi"}
+	for _, allowTelegram := range []bool{false, true} {
+		for _, want := range wants {
+			for _, e := range s.Elements {
+				l := strings.ToLower(e.Label)
+				if !e.Clickable || e.Editable || !strings.Contains(l, want) || strings.Contains(l, "passkey") {
+					continue
+				}
+				if strings.Contains(l, "telegram") && !allowTelegram {
+					continue
+				}
 				return e, true
 			}
 		}

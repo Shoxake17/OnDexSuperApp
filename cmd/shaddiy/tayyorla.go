@@ -254,7 +254,11 @@ func runTayyorla() error {
 	}
 
 	// 1. Mijoz — oddiy ro'yxatdan o'tish (kod QA qutisidan).
-	report("mijoz", a.signupCustomer(cfg.Accounts["mijoz"].Phone))
+	mij := cfg.Accounts["mijoz"]
+	merr := a.customer(&mij, true)
+	cfg.Accounts["mijoz"] = mij
+	save()
+	report("mijoz (parol)", merr)
 	// 2. Test restoran egasi: kod -> TOTP ulash; kuryer, ofitsiant, menyu.
 	mer := cfg.Accounts["merchant"]
 	restID, err := a.merchant(&mer, cfg)
@@ -279,17 +283,42 @@ func runTayyorla() error {
 }
 
 func (a *qaAPI) signupCustomer(phone string) error {
-	c, err := a.code(phone)
+	return a.customer(&shaddiy.Account{Phone: phone}, false)
+}
+
+// customer — kod bilan kirish (yo'q bo'lsa ro'yxatdan o'tish). withPassword:
+// OnDex ilovasi telefon + PAROL so'raydi — parol yo'q bo'lsa o'rnatiladi
+// (kod bilan hozirgina kirilgani uchun joriy parol so'ralmaydi).
+func (a *qaAPI) customer(acc *shaddiy.Account, withPassword bool) error {
+	if withPassword && acc.Password != "" {
+		var out outcome
+		err := a.call("POST", "/auth/login", "", map[string]string{"login": acc.Phone, "password": acc.Password}, &out)
+		if err == nil {
+			a.logout(out.access())
+			return nil
+		}
+	}
+	c, err := a.code(acc.Phone)
 	if err != nil {
 		return err
 	}
 	var out outcome
-	if err := a.call("POST", "/auth/verify", "", map[string]string{"phone": phone, "code": c}, &out); err != nil {
+	if err := a.call("POST", "/auth/verify", "", map[string]string{"phone": acc.Phone, "code": c}, &out); err != nil {
 		return err
 	}
-	if t := out.access(); t != "" {
-		a.logout(t)
+	tok := out.access()
+	if tok == "" {
+		return errors.New("sessiya ochilmadi")
 	}
+	defer a.logout(tok)
+	if !withPassword {
+		return nil
+	}
+	pwd := strongPassword()
+	if err := a.call("POST", "/me/password", tok, map[string]string{"password": pwd, "password_confirm": pwd}, nil); err != nil {
+		return fmt.Errorf("parol o'rnatish: %w", err)
+	}
+	acc.Password = pwd
 	return nil
 }
 

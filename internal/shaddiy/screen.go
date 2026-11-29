@@ -37,6 +37,8 @@ type Element struct {
 	Scroll    bool
 	Checked   bool
 	Password  bool
+	// Text — maydondagi joriy matn (masalan tayyor +998 prefiksi).
+	Text string
 }
 
 // Kind — hisobot uchun qisqa tur.
@@ -62,6 +64,7 @@ type Screen struct {
 type xmlNode struct {
 	Text      string    `xml:"text,attr"`
 	Desc      string    `xml:"content-desc,attr"`
+	Hint      string    `xml:"hint,attr"`
 	ID        string    `xml:"resource-id,attr"`
 	Class     string    `xml:"class,attr"`
 	Package   string    `xml:"package,attr"`
@@ -112,6 +115,11 @@ func ParseScreen(raw []byte) (*Screen, error) {
 			s.Texts = append(s.Texts, d)
 		}
 		editable := strings.Contains(n.Class, "EditText")
+		if editable {
+			// Maydon nomi ko'pincha `hint` da (Flutter: "Telefon raqam"), `text`
+			// esa tayyor qiymat ("+998") — nom sifatida hint ustun.
+			label = strings.TrimSpace(firstNonEmpty(n.Desc, n.Hint, n.Text))
+		}
 		clickable := n.Clickable == "true" || n.LongClick == "true"
 		if n.Enabled != "false" && (clickable || editable || n.Scroll == "true") {
 			if label == "" {
@@ -122,7 +130,7 @@ func ParseScreen(raw []byte) (*Screen, error) {
 			}
 			e := Element{Label: oneLine(label), Class: shortClass(n.Class), ID: n.ID, Bounds: parseBounds(n.Bounds),
 				Clickable: clickable, Editable: editable, Scroll: n.Scroll == "true",
-				Checked: n.Checked == "true", Password: n.Password == "true"}
+				Checked: n.Checked == "true", Password: n.Password == "true", Text: strings.TrimSpace(n.Text)}
 			if !e.Bounds.Empty() && n.Package != "com.android.systemui" {
 				s.Elements = append(s.Elements, e)
 			}
