@@ -167,9 +167,17 @@ func (p *Plane) Comment(ctx context.Context, i Issue, html string) error {
 
 // Create — yangi vazifa.
 func (p *Plane) Create(ctx context.Context, name, html, state, priority string, labels []string) (Issue, error) {
+	return p.CreateChild(ctx, name, html, state, priority, labels, "")
+}
+
+// CreateChild — yangi vazifa `parentID` ostida ("" — ota-vazifasiz).
+func (p *Plane) CreateChild(ctx context.Context, name, html, state, priority string, labels []string, parentID string) (Issue, error) {
 	body := map[string]any{"name": name, "description_html": html, "priority": priority, "state": p.states[state]}
 	if len(labels) > 0 {
 		body["labels"] = labels
+	}
+	if parentID != "" {
+		body["parent"] = parentID
 	}
 	var i Issue
 	if err := p.do(ctx, http.MethodPost, "/issues/", body, &i); err != nil {

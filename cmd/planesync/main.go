@@ -8,6 +8,7 @@
 //	                                 "Tugadi:" vazifalari Review -> "Done".
 //	planesync errors --container C   server cron: prod logidagi yangi xato turi ->
 //	                                 Plane bug (dublsiz); Done bo'lgan xato qaytsa -> qayta ochiladi.
+//	planesync qa --file bugs.json    Shaddiy QA topgan muammolar -> Plane bug (508 ostida, dublsiz).
 //
 // Kalit: PLANE_API_KEY yoki PLANE_API_KEY_FILE. Hech qachon chop etilmaydi.
 package main
@@ -37,7 +38,7 @@ const (
 func main() {
 	log.SetFlags(0)
 	if len(os.Args) < 2 {
-		log.Fatal("foydalanish: planesync commits|deploy|errors [bayroqlar]")
+		log.Fatal("foydalanish: planesync commits|deploy|errors|qa [bayroqlar]")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
@@ -53,6 +54,8 @@ func main() {
 		err = runDeploy(ctx, p, args)
 	case "errors":
 		err = runErrors(ctx, p, args)
+	case "qa":
+		err = runQA(ctx, p, args)
 	default:
 		err = fmt.Errorf("noma'lum buyruq: %s", cmd)
 	}

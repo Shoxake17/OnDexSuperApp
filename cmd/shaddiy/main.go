@@ -101,6 +101,7 @@ func run(only string, pace time.Duration, maxSteps int) error {
 		}
 	}
 	rep.summary()
+	rep.toPlane(ctx)
 	return nil
 }
 
@@ -237,6 +238,26 @@ func (r *report) bug(b shaddiy.Bug) {
 func (r *report) close() {
 	if r.steps != nil {
 		_ = r.steps.Close()
+	}
+}
+
+// toPlane — topilgan muammolar Plane'ga (planesync qa, ONDEXECOSY-518): egasining
+// Plane kaliti (%USERPROFILE%\.plane_token) bo'lsa avtomatik.
+func (r *report) toPlane(ctx context.Context) {
+	home, _ := os.UserHomeDir()
+	token := filepath.Join(home, ".plane_token")
+	if len(r.bugs) == 0 {
+		return
+	}
+	if _, err := os.Stat(token); err != nil {
+		fmt.Println("Plane kaliti yo'q — muammolar faqat hisobotda")
+		return
+	}
+	cmd := exec.CommandContext(ctx, "go", "run", "./cmd/planesync", "qa", "--file", filepath.Join(r.dir, "bugs.json")) //nolint:gosec // o'z repomiz buyrug'i
+	cmd.Env = append(os.Environ(), "PLANE_API_KEY_FILE="+token)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		fmt.Println("Plane'ga yozib bo'lmadi:", err)
 	}
 }
 
