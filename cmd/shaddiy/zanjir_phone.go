@@ -84,6 +84,17 @@ func (p *phoneSide) courierOnline() error {
 	if err != nil {
 		return err
 	}
+	// Ekran "Liniyada", server esa yo'q (boshqa joydan chiqarilgan; eski
+	// OnDexGO buni bilmasdi — 2026-11-30). Avval o'chirib, keyin yoqamiz.
+	if strings.Contains(strings.ToLower(e.Label), "liniyadan chiqish") && !p.c.courierAvailable() {
+		p.c.note("telefonda holat eskirgan: ekranda \"Liniyada\", serverda yo'q — qayta ulanadi")
+		if err := x.TapOn(p.ctx, powerButton(e, x.ScreenWidth(p.ctx)), "Liniyadan chiqish"); err != nil {
+			return err
+		}
+		if e, err = x.WaitElement(p.ctx, 15*time.Second, "Liniyaga chiqish"); err != nil {
+			return err
+		}
+	}
 	if strings.Contains(strings.ToLower(e.Label), "liniyaga chiqish") {
 		if err := x.TapOn(p.ctx, powerButton(e, x.ScreenWidth(p.ctx)), "Liniyaga chiqish"); err != nil {
 			return err
@@ -132,6 +143,13 @@ func (p *phoneSide) slide(x *shaddiy.Explorer, label string, done func() bool) e
 		}
 	}
 	return fmt.Errorf("%q surildi, lekin natija bo'lmadi", label)
+}
+
+// courierAvailable — serverda kuryer liniyadami.
+func (c *chain) courierAvailable() bool {
+	var k map[string]any
+	_ = c.a.call("GET", "/couriers/"+c.courierID, c.cour, nil, &k)
+	return k["available"] == true
 }
 
 func (c *chain) status(id string) string {
