@@ -62,9 +62,14 @@ permissions:
   contents: read
 
 # Bir branchga ketma-ket push bo'lsa, eskisi bekor qilinadi.
+# Guruh hodisa turiga bo'lingan (ONDEXECOSY-548): 2026-11-30 da qo'lda
+# ishga tushirilgan deploy (workflow_dispatch) keyingi oddiy push bilan
+# BEKOR bo'lib ketdi — prod yangilanmadi, hech kim sezmadi. Endi push
+# faqat push'ni, PR faqat PR'ni bekor qiladi; qo'lda deploy esa hech
+# qachon bekor qilinmaydi (ikkinchisi navbatda kutadi).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 env:
   IMAGE_NAME: ondex-api
@@ -929,6 +934,12 @@ jobs:
     runs-on: ubuntu-latest
     needs: preflight
     if: needs.preflight.outputs.ready == 'true'
+    # Production'ga bir vaqtda faqat BITTA deploy (qo'lda + AUTO_DEPLOY
+    # push bir paytda kelsa ham): ikkinchisi kutadi, yarim yo'lda
+    # turgan SSH deploy hech qachon kesilmaydi (ONDEXECOSY-548).
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
     # GitHub Environment: bu yerga "required reviewers" qo'yib,
     # production'ga chiqishni QO'LDA tasdiqlash talab qilinishi mumkin.
     environment: production
