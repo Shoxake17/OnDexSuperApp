@@ -80,6 +80,7 @@ func runZanjir(which string, onPhone bool) error {
 	if err := c.prepare(); err != nil {
 		return err
 	}
+	c.cleanupStale()
 	if onPhone {
 		p, err := c.attachPhone(ctx)
 		if err != nil {
@@ -125,6 +126,25 @@ func (c *chain) courierDistanceKM() float64 {
 	la2, lo2 := c.lat*math.Pi/180, c.lng*math.Pi/180
 	h := math.Pow(math.Sin((la2-la1)/2), 2) + math.Cos(la1)*math.Cos(la2)*math.Pow(math.Sin((lo2-lo1)/2), 2)
 	return 2 * 6371 * math.Asin(math.Sqrt(h))
+}
+
+// cleanupStale — oldingi (yiqilgan) yugurishlardan qolgan ochiq QA
+// buyurtmalari yopiladi. Kuryer qidiruvi "tayyor"gacha muddatsiz (6 soatgacha)
+// aylanadi: 2026-11-30 da #7898858 20+ daqiqa qidiruvda turdi — QA kuryeri
+// liniyaga chiqsa, yangi buyurtma o'rniga ESKISINING taklifi kelardi.
+func (c *chain) cleanupStale() {
+	var list []map[string]any
+	if err := c.a.call("GET", "/me/orders", c.cust, nil, &list); err != nil {
+		c.note("eski buyurtmalar o'qilmadi: %v", err)
+		return
+	}
+	for _, o := range list {
+		if str(o, "restaurant_id") == c.rid {
+			c.created = append(c.created, str(o, "id"))
+		}
+	}
+	c.abandonOpen()
+	c.created = nil
 }
 
 // abandonOpen — zanjir yiqilsa, shu yugurishda yaratilgan va yakunlanmagan
