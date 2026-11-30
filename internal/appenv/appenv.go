@@ -80,6 +80,14 @@ type Var struct {
 	// `cmd/migrateshop`), API server EMAS: server ishga tushganda yo'qligi
 	// haqida ogohlantirilmaydi va compose'ga kirmaydi.
 	ToolOnly bool
+
+	// Default — yo'qligi NOSOZLIK EMAS: kod to'g'ri standart qiymatni
+	// oladi yoki funksiya ataylab xavfsiz holatda o'chiq (TEST_OTP, QA_*,
+	// faqat-dev bayroqlar). Production'da bular bitta INFO qatorga
+	// yig'iladi, WARN emas (ONDEXECOSY-552): 2026-11-30 da startda 49 ta
+	// WARN chiqardi va haqiqiy kamchiliklar (ADMIN_ALLOWED_CIDRS,
+	// SMTP_FROM) shu shovqin ichida ko'rinmay qolardi.
+	Default bool
 }
 
 // Registry — API server o'qiydigan barcha o'zgaruvchilar.
@@ -95,37 +103,37 @@ var Registry = []Var{
 	// ---------- Markaziy sessiya (A2, internal/identity) ----------
 	// A2 da ixtiyoriy (bo'lmasa /v2/auth/* 503); A3 dan production'da MAJBURIY
 	// va DeployRequired bo'ladi.
-	{Name: "AUTH_SIGNING_KEY_FILE", Effect: "markaziy sessiya O'CHIQ: /v2/auth/* va JWKS 503 (yangi kirish ishlamaydi)"},
-	{Name: "AUTH_PREVIOUS_KEY_FILES", Effect: "kalit rotatsiyasidan keyin eski kalit bilan imzolangan tokenlar darhol rad etiladi"},
-	{Name: "AUTH_PLATFORM_KEY_FILE", Effect: "admin markaziy kirishi (A6) O'CHIQ: admin faqat eski kirish bilan", DeployRequired: true},
-	{Name: "AUTH_PLATFORM_PREVIOUS_KEY_FILES", Effect: "platform kaliti rotatsiyasidan keyin eski admin tokenlari darhol rad etiladi"},
+	{Name: "AUTH_SIGNING_KEY_FILE", Effect: "markaziy sessiya O'CHIQ: /v2/auth/* va JWKS 503 (yangi kirish ishlamaydi)", Alternatives: []string{"AUTH_KMS"}},
+	{Name: "AUTH_PREVIOUS_KEY_FILES", Effect: "kalit rotatsiyasidan keyin eski kalit bilan imzolangan tokenlar darhol rad etiladi", Alternatives: []string{"AUTH_KMS"}},
+	{Name: "AUTH_PLATFORM_KEY_FILE", Effect: "admin markaziy kirishi (A6) O'CHIQ: admin faqat eski kirish bilan", DeployRequired: true, Alternatives: []string{"AUTH_KMS"}},
+	{Name: "AUTH_PLATFORM_PREVIOUS_KEY_FILES", Effect: "platform kaliti rotatsiyasidan keyin eski admin tokenlari darhol rad etiladi", Alternatives: []string{"AUTH_KMS"}},
 	// SSO-KMS: kalitlar OpenBao Transit'da (deploy/openbao/README.md). Berilsa
 	// AUTH_*_KEY_FILE va SECRETS_ENC_KEY KERAK EMAS.
 	{Name: "AUTH_KMS", Effect: "imzolash kalitlari DISKDAGI faylda (KMS yo'q) — server buzilsa kalit olib ketiladi"},
 	{Name: "VAULT_ADDR", Effect: "AUTH_KMS=openbao bilan: KMS'ga ulanib bo'lmaydi, markaziy sessiya O'CHIQ"},
 	{Name: "VAULT_ROLE_ID", Effect: "AUTH_KMS=openbao bilan: AppRole kirishi yo'q, markaziy sessiya O'CHIQ"},
 	{Name: "VAULT_SECRET_ID_FILE", Effect: "AUTH_KMS=openbao bilan: AppRole kirishi yo'q, markaziy sessiya O'CHIQ"},
-	{Name: "VAULT_TOKEN_FILE", Effect: "faqat dev: statik OpenBao tokeni (prod'da AppRole)"},
-	{Name: "VAULT_CACERT", Effect: "OpenBao TLS o'z CA bilan bo'lsa tekshirib bo'lmaydi"},
-	{Name: "VAULT_TRANSIT_MOUNT", Effect: "Transit standart 'transit' yo'lida qidiriladi"},
-	{Name: "AUTH_KMS_SIGNING_KEY", Effect: "asosiy kalit nomi standart 'ondex-identity'"},
-	{Name: "AUTH_KMS_PLATFORM_KEY", Effect: "admin kaliti nomi standart 'ondex-platform'"},
-	{Name: "AUTH_KMS_DERIVE_KEY", Effect: "yordamchi sirlar HMAC kaliti nomi standart 'ondex-derive'"},
-	{Name: "AUTH_KMS_PUBLISH_DELAY", Effect: "rotatsiyada yangi kalit 15 daqiqadan keyin imzoga o'tadi (standart)"},
+	{Name: "VAULT_TOKEN_FILE", Effect: "faqat dev: statik OpenBao tokeni (prod'da AppRole)", Default: true},
+	{Name: "VAULT_CACERT", Effect: "OpenBao TLS o'z CA bilan bo'lsa tekshirib bo'lmaydi", Default: true},
+	{Name: "VAULT_TRANSIT_MOUNT", Effect: "Transit standart 'transit' yo'lida qidiriladi", Default: true},
+	{Name: "AUTH_KMS_SIGNING_KEY", Effect: "asosiy kalit nomi standart 'ondex-identity'", Default: true},
+	{Name: "AUTH_KMS_PLATFORM_KEY", Effect: "admin kaliti nomi standart 'ondex-platform'", Default: true},
+	{Name: "AUTH_KMS_DERIVE_KEY", Effect: "yordamchi sirlar HMAC kaliti nomi standart 'ondex-derive'", Default: true},
+	{Name: "AUTH_KMS_PUBLISH_DELAY", Effect: "rotatsiyada yangi kalit 15 daqiqadan keyin imzoga o'tadi (standart)", Default: true},
 	{Name: "SECRETS_ENC_KEY_WRAPPED", Effect: "SECRETS_ENC_KEY ochiq holda env'dan o'qiladi (KMS bilan o'ralmagan)"},
-	{Name: "SECRETS_KMS_KEY", Effect: "o'ralgan kalit Transit'dagi 'ondex-secrets' bilan ochiladi (standart)"},
-	{Name: "WEBAUTHN_RP_ID", Effect: "RP ID issuer'ning registrable domenidan olinadi (passport.ondex.uz -> ondex.uz) — standart holat to'g'ri"},
-	{Name: "WEBAUTHN_ORIGINS", Effect: "passkey ruxsat etilgan origin faqat issuer origin'i"},
+	{Name: "SECRETS_KMS_KEY", Effect: "o'ralgan kalit Transit'dagi 'ondex-secrets' bilan ochiladi (standart)", Default: true},
+	{Name: "WEBAUTHN_RP_ID", Effect: "RP ID issuer'ning registrable domenidan olinadi (passport.ondex.uz -> ondex.uz) — standart holat to'g'ri", Default: true},
+	{Name: "WEBAUTHN_ORIGINS", Effect: "passkey ruxsat etilgan origin faqat issuer origin'i", Default: true},
 	// PK-1: native ilovalar (assetlinks.json / apple-app-site-association).
-	{Name: "PASSKEY_ANDROID_APPS", Effect: "standart ro'yxat ishlatiladi (OnDexPro, OnDexGO, mijoz — release imzosi, cmd/api defaultAndroidApps); Play App Signing'ga o'tilsa shu yerga Play kaliti qo'shilsin"},
-	{Name: "PASSKEY_APPLE_APP_IDS", Effect: "iOS ilovalarda passkey ishlamaydi — 'TEAMID.bundle.id,...'"},
-	{Name: "PPROF_ADDR", Effect: "profiler o'chiq (faqat loopback, masalan 127.0.0.1:6060; yuklama testida yoqiladi)"},
+	{Name: "PASSKEY_ANDROID_APPS", Effect: "standart ro'yxat ishlatiladi (OnDexPro, OnDexGO, mijoz — release imzosi, cmd/api defaultAndroidApps); Play App Signing'ga o'tilsa shu yerga Play kaliti qo'shilsin", Default: true},
+	{Name: "PASSKEY_APPLE_APP_IDS", Effect: "iOS ilovalarda passkey ishlamaydi — 'TEAMID.bundle.id,...'", Default: true},
+	{Name: "PPROF_ADDR", Effect: "profiler o'chiq (faqat loopback, masalan 127.0.0.1:6060; yuklama testida yoqiladi)", Default: true},
 	{Name: "METRICS_ADDR", Effect: "Prometheus metrikasi o'chiq — endpoint vaqti/xatolari kuzatilmaydi (prod: :9464, faqat monitoring tarmog'i)"},
 	{Name: "ADMIN_ALLOWED_CIDRS", Effect: "admin kirishi va admin API har qanday tarmoqdan ochiq (TOTP + parol + kod baribir talab qilinadi)"},
-	{Name: "AUTH_ISSUER", Effect: "token `iss` qiymati PUBLIC_API_URL dan olinadi"},
+	{Name: "AUTH_ISSUER", Effect: "token `iss` qiymati PUBLIC_API_URL dan olinadi", Default: true},
 	// Faqat DEV: `ondex run` API logini faylga ham yozadi (o'lchov/tahlil).
 	// Prod'da Docker loglari stdout'dan olinadi — compose'ga qo'shilmaydi.
-	{Name: "API_LOG_FILE", Effect: "log faqat konsolga yoziladi (faylga saqlanmaydi)"},
+	{Name: "API_LOG_FILE", Effect: "log faqat konsolga yoziladi (faylga saqlanmaydi)", Default: true},
 
 	// ---------- Manzillar ----------
 	// ┌─ IKKI O'XSHASH NOM ───────────────────────────────────────────┐
@@ -143,7 +151,7 @@ var Registry = []Var{
 	{Name: "REDIS_ADDR", Effect: "kesh va tezlik cheklovi o'chadi", DeployRequired: true},
 	{Name: "REDIS_PASSWORD", Effect: "Redis'ga ulanib bo'lmaydi", DeployRequired: true},
 	{Name: "MONGODB_URI", Effect: "server ishga tushmaydi (katalog faqat Mongo'da)", ProdRequired: true, DeployRequired: true},
-	{Name: "MONGODB_DB", Effect: "standart baza nomi ishlatiladi", DeployRequired: true},
+	{Name: "MONGODB_DB", Effect: "standart baza nomi ishlatiladi", DeployRequired: true, Default: true},
 	// Faqat cmd/migrateshop (ShoxPos Mongo -> shop, bir martalik ko'chirish).
 	{Name: "SHOXPOS_MONGO_URI", Effect: "migrateshop ishlamaydi (ShoxPos Mongo manzili)", ToolOnly: true},
 	{Name: "SHOXPOS_MONGO_DB", Effect: "migrateshop ishlamaydi (ShoxPos baza nomi)", ToolOnly: true},
@@ -171,17 +179,17 @@ var Registry = []Var{
 	{Name: "R2_SCENES_SECRET_ACCESS_KEY", Effect: "maket uchun rasmlar tokeni ishlatiladi (yozish huquqi bilan)", DeployRequired: true},
 
 	// ---------- Push (FCM) ----------
-	{Name: "FIREBASE_SERVICE_ACCOUNT_FILE", Effect: "push bildirishnomalar o'chadi", DeployRequired: true},
-	{Name: "FIREBASE_SERVICE_ACCOUNT_JSON", Effect: "push uchun muqobil manba (FILE afzal)", DeployRequired: false},
+	{Name: "FIREBASE_SERVICE_ACCOUNT_FILE", Effect: "push bildirishnomalar o'chadi", DeployRequired: true, Alternatives: []string{"FIREBASE_SERVICE_ACCOUNT_JSON"}},
+	{Name: "FIREBASE_SERVICE_ACCOUNT_JSON", Effect: "push uchun muqobil manba (FILE afzal)", DeployRequired: false, Alternatives: []string{"FIREBASE_SERVICE_ACCOUNT_FILE"}},
 	{Name: "FIREBASE_PROJECT_ID", Effect: "push bildirishnomalar o'chadi", DeployRequired: true},
 
 	// ---------- Telegram ----------
 	{Name: "TELEGRAM_BOT_TOKEN", Effect: "Telegram orqali kirish va bot bildirishnomalari o'chadi", DeployRequired: true},
-	{Name: "TELEGRAM_MINIAPP_SHORT_NAME", Effect: "stol QR havolalari standart nomga tushadi", DeployRequired: true},
+	{Name: "TELEGRAM_MINIAPP_SHORT_NAME", Effect: "stol QR havolalari standart nomga tushadi", DeployRequired: true, Default: true},
 
 	// ---------- Email ----------
 	{Name: "SMTP_HOST", Effect: "email yuborilmaydi", DeployRequired: true},
-	{Name: "SMTP_PORT", Effect: "standart port ishlatiladi", DeployRequired: true},
+	{Name: "SMTP_PORT", Effect: "standart port ishlatiladi", DeployRequired: true, Default: true},
 	{Name: "SMTP_USERNAME", Effect: "email yuborilmaydi", DeployRequired: true},
 	{Name: "SMTP_PASSWORD", Effect: "email yuborilmaydi", DeployRequired: true},
 	// SMTP_FROM yo'q bo'lsa kod SMTP_USERNAME ga tushadi, u esa
@@ -200,7 +208,7 @@ var Registry = []Var{
 	// tushunarsiz qiymat Google'ni beradi, shuning uchun yo'q bo'lishi hech
 	// narsani buzmaydi, faqat almashtirish imkoni yo'qoladi.
 	{Name: "GOOGLE_MAP", Effect: "xarita manbasini almashtirib bo'lmaydi: doim Google (OnDexMap yoqilmaydi)", DeployRequired: true},
-	{Name: "ONDEXMAP_API_URL", Effect: "standart OnDexMap manzili (https://maps.ondex.uz) ishlatiladi"},
+	{Name: "ONDEXMAP_API_URL", Effect: "standart OnDexMap manzili (https://maps.ondex.uz) ishlatiladi", Default: true},
 
 	// ---------- SMS ----------
 	{Name: "ESKIZ_EMAIL", Effect: "SMS yuborilmaydi — OTP kodlar LOGGA tushadi (bug.md 47-band)", DeployRequired: true},
@@ -212,34 +220,34 @@ var Registry = []Var{
 	// o'qiladi, ya'ni manba skaneri (`appenv_test.go`) uni `os.Getenv`
 	// literali sifatida TOPMAYDI — qo'lda qo'shildi.
 	{Name: "ESKIZ_ENABLED", Effect: "SMS kanali yoqiq; `false` bo'lsa kod faqat Telegram/Firebase orqali ketadi", DeployRequired: true},
-	{Name: "ESKIZ_BASE_URL", Effect: "standart Eskiz manzili ishlatiladi", DeployRequired: true},
+	{Name: "ESKIZ_BASE_URL", Effect: "standart Eskiz manzili ishlatiladi", DeployRequired: true, Default: true},
 	// `TEST_OTP=true` — do'kon sharhlovchisi uchun sobit OTP'li test
 	// akkaunti (`internal/users/test_login.go`). Bo'sh = O'CHIQ, ya'ni
 	// "yo'q" bo'lishi XAVFSIZ standart. Compose'da SANALGAN bo'lishi
 	// shart: busiz `.env` ga yozilgan `true` konteynerga yetmaydi va
 	// sharhlovchi jimgina kira olmaydi. `parseEnvBool` orqali o'qiladi —
 	// manba skaneri uni topmaydi, qo'lda qo'shildi.
-	{Name: "TEST_OTP", Effect: "test akkaunti (sobit OTP) o'chiq — xavfsiz standart", DeployRequired: true},
+	{Name: "TEST_OTP", Effect: "test akkaunti (sobit OTP) o'chiq — xavfsiz standart", DeployRequired: true, Default: true},
 	// TEST_OTP_CODE — test akkauntlarining MAXFIY kodi (production'da majburiy,
 	// ommaviy standart qabul qilinmaydi — audit 480).
-	{Name: "TEST_OTP_CODE", Effect: "TEST_OTP yoqilgan bo'lsa ham test akkauntlari production'da ishlamaydi", DeployRequired: true},
+	{Name: "TEST_OTP_CODE", Effect: "TEST_OTP yoqilgan bo'lsa ham test akkauntlari production'da ishlamaydi", DeployRequired: true, Default: true},
 	// Shaddiy QA agenti (ONDEXECOSY-509, users/qa_login.go): ikkalasi ham
 	// bo'lsagina QA raqamlarining kodi QA qutisiga tushadi.
-	{Name: "QA_PHONES", Effect: "QA agenti kirishi o'chiq — xavfsiz standart", DeployRequired: true},
-	{Name: "QA_KEY_SHA256", Effect: "QA qutisi endpointi (GET /v2/qa/otp) o'chiq", DeployRequired: true},
-	{Name: "QA_RESTAURANTS", Effect: "QA sandbox o'chiq — test restoranlari hammaga ko'rinadi", DeployRequired: true},
+	{Name: "QA_PHONES", Effect: "QA agenti kirishi o'chiq — xavfsiz standart", DeployRequired: true, Default: true},
+	{Name: "QA_KEY_SHA256", Effect: "QA qutisi endpointi (GET /v2/qa/otp) o'chiq", DeployRequired: true, Default: true},
+	{Name: "QA_RESTAURANTS", Effect: "QA sandbox o'chiq — test restoranlari hammaga ko'rinadi", DeployRequired: true, Default: true},
 	// ONDEXECOSY-521: Shaddiy admin akkaunti (QA_PHONES ichida, faqat o'qiydi).
-	{Name: "QA_ADMIN_PHONE", Effect: "Shaddiy admin panelni sinay olmaydi (QA admin yo'q)", DeployRequired: true},
+	{Name: "QA_ADMIN_PHONE", Effect: "Shaddiy admin panelni sinay olmaydi (QA admin yo'q)", DeployRequired: true, Default: true},
 
 	// ---------- To'lov (Octo) ----------
 	{Name: "OCTO_SHOP_ID", Effect: "karta orqali to'lov O'CHIQ — faqat naqd", DeployRequired: true},
 	{Name: "OCTO_SECRET", Effect: "karta orqali to'lov o'chiq", DeployRequired: true},
-	{Name: "OCTO_SIGNATURE_KEY", Effect: "callback imzosi o'rniga to'lov holati har safar Octo API'dan so'raladi (xavfsiz; API javob bermasa to'lov qo'lda ko'rib chiqishga tushadi)", DeployRequired: true},
+	{Name: "OCTO_SIGNATURE_KEY", Effect: "callback imzosi o'rniga to'lov holati har safar Octo API'dan so'raladi (xavfsiz; API javob bermasa to'lov qo'lda ko'rib chiqishga tushadi)", DeployRequired: true, Default: true},
 	{Name: "OCTO_TEST", Effect: "to'lov SINOV rejimida qoladi — haqiqiy pul olinmaydi (bug.md 43-band)", DeployRequired: true},
 	{Name: "OCTO_RETURN_URL", Effect: "to'lovdan keyin mijoz ilovaga qaytmaydi", DeployRequired: true, Alternatives: []string{"PAYMENT_RETURN_URL"}},
 	// FAQAT DEV: production'da bu bayroq YOQILMASLIGI kerak, shuning
 	// uchun compose'da ataylab yo'q.
-	{Name: "OCTO_TRUST_CALLBACK_DEV", Effect: "faqat dev: imzosiz callback qabul qilinadi", DeployRequired: false},
+	{Name: "OCTO_TRUST_CALLBACK_DEV", Effect: "faqat dev: imzosiz callback qabul qilinadi", DeployRequired: false, Default: true},
 
 	// ---------- To'lov (Multicard / Rahmat) ----------
 	//
@@ -251,7 +259,7 @@ var Registry = []Var{
 	// Restoran O'Z to'lov kalitlarini kiritganda ular shu kalit bilan
 	// shifrlanadi. Yo'q bo'lsa "hisobni ulash" tugmasi umuman
 	// ishlamaydi — sirni ochiq matnda saqlashdan ko'ra shunisi to'g'ri.
-	{Name: "SECRETS_ENC_KEY", Effect: "restoran o'z to'lov hisobini ULAY OLMAYDI (kalitlarni shifrlab bo'lmaydi)", DeployRequired: true},
+	{Name: "SECRETS_ENC_KEY", Effect: "restoran o'z to'lov hisobini ULAY OLMAYDI (kalitlarni shifrlab bo'lmaydi)", DeployRequired: true, Alternatives: []string{"SECRETS_ENC_KEY_WRAPPED"}},
 	// To'lovdan keyin mijoz qaytariladigan manzil — provayderdan
 	// mustaqil nom. Eski `OCTO_RETURN_URL` moslik uchun qoladi.
 	{Name: "PAYMENT_RETURN_URL", Effect: "to'lovdan keyin mijoz to'lov sahifasida qolib ketadi", DeployRequired: true, Alternatives: []string{"OCTO_RETURN_URL"}},
@@ -265,11 +273,11 @@ var Registry = []Var{
 	{Name: "SHADDIY_AI_URL", Effect: "AI yordamchisi BUTUNLAY o'chiq (/ai/* → 503)", DeployRequired: true},
 	{Name: "SHADDIY_API_KEY", Effect: "AI yordamchisi butunlay o'chiq", DeployRequired: true},
 	{Name: "GEMINI_API_KEY", Effect: "ovozli rejim o'chiq", DeployRequired: true},
-	{Name: "GEMINI_LIVE_MODEL", Effect: "standart Gemini modeli ishlatiladi", DeployRequired: true},
+	{Name: "GEMINI_LIVE_MODEL", Effect: "standart Gemini modeli ishlatiladi", DeployRequired: true, Default: true},
 	// Kuryerning ovozli yo'l ko'rsatishi (`internal/voice`). Bo'sh — egasi
 	// tanlagan standart: gemini-2.5-flash-preview-tts, "Kore".
-	{Name: "GEMINI_TTS_MODEL", Effect: "ovozli yo'l ko'rsatishda standart TTS modeli ishlatiladi"},
-	{Name: "GEMINI_TTS_VOICE", Effect: "ovozli yo'l ko'rsatishda standart ovoz (Kore) ishlatiladi"},
+	{Name: "GEMINI_TTS_MODEL", Effect: "ovozli yo'l ko'rsatishda standart TTS modeli ishlatiladi", Default: true},
+	{Name: "GEMINI_TTS_VOICE", Effect: "ovozli yo'l ko'rsatishda standart ovoz (Kore) ishlatiladi", Default: true},
 
 	// ---------- OnDex OIDC provayderi (A4c, `internal/identity/oidc.go`) ----------
 	{Name: "OIDC_MERCHANT_WEB_SECRET", Effect: "Merchant web (ShoxPos) OnDex OIDC orqali kira olmaydi (/v2/oauth/* → 503)", DeployRequired: true},
@@ -278,21 +286,21 @@ var Registry = []Var{
 	{Name: "OIDC_MERCHANT_WEB_BACKCHANNEL_URI", Effect: "markazda yopilgan sessiya ShoxPos'da darhol emas, keyingi refresh'da (≤10 daqiqa) tugaydi"},
 
 	// ---------- Merchant web panel BFF (RS-7, `httpapi/panelweb_bff.go`) ----------
-	{Name: "PANEL_WEB_ORIGIN", Effect: "web panel manbasi https://merchant.ondex.uz deb olinadi (boshqa domendan ishlatilsa CSRF tekshiruvi 403 beradi)"},
-	{Name: "ADMIN_WEB_ORIGIN", Effect: "admin web panel manbasi https://admin.ondex.uz deb olinadi (boshqa domendan ishlatilsa CSRF tekshiruvi 403 beradi)"},
-	{Name: "ONDEXMAP_ADMIN_URL", Effect: "admin web OnDexMap proksisi https://maps.ondex.uz/admin ga ulanadi"},
+	{Name: "PANEL_WEB_ORIGIN", Effect: "web panel manbasi https://merchant.ondex.uz deb olinadi (boshqa domendan ishlatilsa CSRF tekshiruvi 403 beradi)", Default: true},
+	{Name: "ADMIN_WEB_ORIGIN", Effect: "admin web panel manbasi https://admin.ondex.uz deb olinadi (boshqa domendan ishlatilsa CSRF tekshiruvi 403 beradi)", Default: true},
+	{Name: "ONDEXMAP_ADMIN_URL", Effect: "admin web OnDexMap proksisi https://maps.ondex.uz/admin ga ulanadi", Default: true},
 
 	// ---------- Yagona kirish (SSO, `internal/sso`) ----------
 	{Name: "QURT_POS_WEBHOOK_URL", Effect: "qurt buyurtmasi do'kon panelida jonli signalsiz qoladi (panel davriy so'raydi)"},
 	{Name: "QURT_POS_WEBHOOK_SECRET", Effect: "qurt buyurtmasi do'kon panelida jonli signalsiz qoladi (panel davriy so'raydi)"},
-	{Name: "QURT_DELIVERY_DAYS", Effect: "qurt reys kunlari standart (seshanba va juma) bo'ladi"},
-	{Name: "QURT_ORDER_CUTOFF_HOUR", Effect: "qurt buyurtma qabul qilish muddati standart (reysdan bir kun oldin 18:00) bo'ladi"},
-	{Name: "QURT_NEW_ORDER_TTL_HOURS", Effect: "do'kon qabul qilmagan qurt buyurtmasi standart 24 soatdan keyin avtomatik bekor qilinadi (1..168)"},
+	{Name: "QURT_DELIVERY_DAYS", Effect: "qurt reys kunlari standart (seshanba va juma) bo'ladi", Default: true},
+	{Name: "QURT_ORDER_CUTOFF_HOUR", Effect: "qurt buyurtma qabul qilish muddati standart (reysdan bir kun oldin 18:00) bo'ladi", Default: true},
+	{Name: "QURT_NEW_ORDER_TTL_HOURS", Effect: "do'kon qabul qilmagan qurt buyurtmasi standart 24 soatdan keyin avtomatik bekor qilinadi (1..168)", Default: true},
 
 	// ---------- 3D model (Tripo) ----------
 	{Name: "TRIPO_API_KEY", Effect: "rasmdan 3D model yaratish o'chiq (endpointlar 503)", DeployRequired: true},
-	{Name: "TRIPO_BASE_URL", Effect: "standart Tripo manzili ishlatiladi", DeployRequired: true},
-	{Name: "TRIPO_MODEL_VERSION", Effect: "standart model versiyasi ishlatiladi", DeployRequired: true},
+	{Name: "TRIPO_BASE_URL", Effect: "standart Tripo manzili ishlatiladi", DeployRequired: true, Default: true},
+	{Name: "TRIPO_MODEL_VERSION", Effect: "standart model versiyasi ishlatiladi", DeployRequired: true, Default: true},
 
 	// ---------- Qidiruv (MeiliSearch) ----------
 	// Ikkalasi ham FAQAT DEV: hozircha `docker-compose.yml`da (lokal
@@ -300,11 +308,11 @@ var Registry = []Var{
 	// ishga tushirilganda shu ikkovi ham compose'ga qo'shiladi va
 	// `DeployRequired: true` ga o'zgartiriladi.
 	{Name: "MEILI_HOST", Effect: "tezkor qidiruv o'chiq — eski Mongo substring skaneri ishlatiladi", DeployRequired: false},
-	{Name: "MEILI_API_KEY", Effect: "MeiliSearch'ga master-key'siz so'raladi (faqat lokal, 127.0.0.1 portida xavfsiz)", DeployRequired: false},
+	{Name: "MEILI_API_KEY", Effect: "MeiliSearch'ga master-key'siz so'raladi (faqat lokal, 127.0.0.1 portida xavfsiz)", DeployRequired: false, Default: true},
 
 	// ---------- Boshqaruv ----------
 	{Name: "BOOTSTRAP_ADMIN_PHONE", Effect: "yangi bazada hech kim ADMIN bo'la olmaydi", DeployRequired: true},
-	{Name: "ARGON_MAX_CONCURRENCY", Effect: "parol xeshlash cheklovi standart qiymatda", DeployRequired: true},
+	{Name: "ARGON_MAX_CONCURRENCY", Effect: "parol xeshlash cheklovi standart qiymatda", DeployRequired: true, Default: true},
 }
 
 // set — o'zgaruvchining o'zi yoki muqobil nomlaridan biri o'rnatilganmi.
@@ -349,13 +357,34 @@ func Report(devMode bool) {
 			"soni", len(missing), "nomlar", strings.Join(names, ", "))
 		return
 	}
-	// Production: har birini ALOHIDA qatorda, oqibati bilan. Bu
-	// xabarlar aynan "jimgina o'chgan funksiya" ni ko'rinadigan
-	// qiladi — 42 va 99-bandlardagi beshta funksiya shu sababdan
-	// oylab o'lik turgan edi.
+	// Production: standart qiymatlilar bitta INFO qatorda; qolganlari
+	// har biri ALOHIDA WARN qatorda, oqibati bilan. Bu xabarlar aynan
+	// "jimgina o'chgan funksiya" ni ko'rinadigan qiladi — 42 va
+	// 99-bandlardagi beshta funksiya shu sababdan oylab o'lik turgan edi.
+	warn, defaults := splitDefaults(missing)
+	if len(defaults) > 0 {
+		slog.Info("muhit: standart qiymat ishlatiladi (nosozlik emas)",
+			"soni", len(defaults), "nomlar", strings.Join(defaults, ", "))
+	}
+	if len(warn) == 0 {
+		return
+	}
 	slog.Warn("muhit: o'rnatilmagan o'zgaruvchilar bor — quyidagi funksiyalar ISHLAMAYDI",
-		"soni", len(missing))
-	for _, v := range missing {
+		"soni", len(warn))
+	for _, v := range warn {
 		slog.Warn("muhit: o'zgaruvchi yo'q", "nom", v.Name, "oqibati", v.Effect)
 	}
+}
+
+// splitDefaults — yo'q o'zgaruvchilarni haqiqiy kamchilik va standart
+// qiymatlilarga (faqat nomlari) ajratadi.
+func splitDefaults(missing []Var) (warn []Var, defaults []string) {
+	for _, v := range missing {
+		if v.Default {
+			defaults = append(defaults, v.Name)
+		} else {
+			warn = append(warn, v)
+		}
+	}
+	return warn, defaults
 }

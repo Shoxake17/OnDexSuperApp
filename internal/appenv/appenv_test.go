@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -218,5 +219,50 @@ func TestMissingHonoursAlternatives(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("ikkalasi ham bo'sh bo'lsa PAYMENT_RETURN_URL 'yo'q' bo'lishi kerak")
+	}
+}
+
+// ONDEXECOSY-552: prod KMS rejimida (AUTH_KMS + o'ralgan kalit) fayl
+// kalitlari va ochiq SECRETS_ENC_KEY "yo'q" deyilmaydi; standart
+// qiymatlilar WARN ga tushmaydi, haqiqiy kamchilik esa WARN da qoladi.
+func TestReportSeparatesDefaultsFromRealGaps(t *testing.T) {
+	t.Setenv("AUTH_KMS", "openbao")
+	t.Setenv("SECRETS_ENC_KEY_WRAPPED", "vault:v1:x")
+	for _, n := range []string{"AUTH_SIGNING_KEY_FILE", "AUTH_PLATFORM_KEY_FILE", "SECRETS_ENC_KEY",
+		"ADMIN_ALLOWED_CIDRS", "SMTP_FROM", "OCTO_TRUST_CALLBACK_DEV", "TEST_OTP", "QURT_DELIVERY_DAYS"} {
+		t.Setenv(n, "")
+	}
+	warn, defaults := splitDefaults(Missing())
+	for _, n := range []string{"AUTH_SIGNING_KEY_FILE", "AUTH_PLATFORM_KEY_FILE", "SECRETS_ENC_KEY"} {
+		if containsVar(warn, n) || slices.Contains(defaults, n) {
+			t.Errorf("%s KMS rejimida 'yo'q' deyilmasligi kerak", n)
+		}
+	}
+	for _, n := range []string{"ADMIN_ALLOWED_CIDRS", "SMTP_FROM"} {
+		if !containsVar(warn, n) {
+			t.Errorf("%s haqiqiy kamchilik — WARN da qolishi kerak", n)
+		}
+	}
+	for _, n := range []string{"OCTO_TRUST_CALLBACK_DEV", "TEST_OTP", "QURT_DELIVERY_DAYS"} {
+		if containsVar(warn, n) || !slices.Contains(defaults, n) {
+			t.Errorf("%s standart qiymatli — WARN emas, INFO ro'yxatida bo'lishi kerak", n)
+		}
+	}
+}
+
+// Muqobil nom reyestrda bo'lishi shart — aks holda xato yozilgan nom
+// o'zgaruvchini abadiy "o'rnatilgan" qilib qo'yishi mumkin emas, lekin
+// ogohlantirishni jimgina yo'qotadi.
+func TestAlternativesAreRegistered(t *testing.T) {
+	known := map[string]bool{}
+	for _, v := range Registry {
+		known[v.Name] = true
+	}
+	for _, v := range Registry {
+		for _, a := range v.Alternatives {
+			if !known[a] {
+				t.Errorf("%s: muqobil %s reyestrda yo'q", v.Name, a)
+			}
+		}
 	}
 }
