@@ -130,7 +130,7 @@ func TestShopPOSFlow(t *testing.T) {
 			t.Fatalf("qoldiq/sotilgan: %v", s)
 		}
 		var sales []map[string]any
-		today := w.now().Format("2006-01-02")
+		today := w.now().In(tashkent).Format("2006-01-02") // server sanani Toshkent bo'yicha o'qiydi
 		w.Do(t, shopA, "GET", "/merchant/shop/sales?from="+today+"&to="+today, nil).Expect(t, 200).JSON(t, &sales)
 		if len(sales) != 2 {
 			t.Fatalf("kunlik yig'indilar (naqd+karta): %v", sales)

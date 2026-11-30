@@ -509,7 +509,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 	// OnDex POS (POS-1): xotira ombori, global bazada bitta mahsulot; qurt
 	// o'zgarishlari xuddi prod'dagidek jarayon ichida mijoz katalogiga o'tadi.
 	shopSvc := shop.NewService(shop.NewMemRepo(shop.BaseProduct{Barcode: "4600000000017", Name: "Global choy", Category: "Choy", PriceTiyin: 1200000}),
-		httpapi.NewID, time.UTC).WithClock(w.now)
+		httpapi.NewID, tashkent).WithClock(w.now)
 	shopSync := &httpapi.ShopQurtSync{Repo: qurtProducts, Shop: shopSvc, Stores: api.ShopQurtStoreIDs}
 	shopSvc.OnQurtChange = shopSync.Push
 	api.ShopSvc = shopSvc
@@ -543,6 +543,12 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 }
 
 // ─── So'rovlar ─────────────────────────────────────────────────────────
+
+// tashkent — prod'dagi do'kon kuni zonasi (cmd/api `tz`, httpapi
+// parseShopRange). O'zbekistonda yozgi vaqt yo'q, +5 doimiy. Avval e2e
+// do'konni UTC'da yuritardi va test "bugun"ni runner zonasida olardi:
+// UTC 19:00-24:00 da (Toshkentda ertangi kun) CI yiqilardi.
+var tashkent = time.FixedZone("Asia/Tashkent", 5*60*60)
 
 // now — xizmat soati: haqiqiy vaqt + Advance siljishi.
 func (w *World) now() time.Time {
