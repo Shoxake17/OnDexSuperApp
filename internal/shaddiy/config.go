@@ -26,6 +26,10 @@ type Config struct {
 	// OutputDir — hisobot, skrinshot, bugs.json papkasi. Bo'sh bo'lsa
 	// `DefaultOutputDir` (C: tizim diski to'lib qolmasin).
 	OutputDir string `json:"output_dir,omitempty"`
+	// Sessions — `zanjir` xodim sessiyalarining refresh tokenlari (kalit:
+	// akkaunt). Har yugurishda yangi kod so'ralmaydi: raqamga kuniga 10 ta
+	// kod limiti bor (2026-11-30: merchant 429). Fayl 0600, repo'da emas.
+	Sessions map[string]string `json:"sessions,omitempty"`
 }
 
 // DefaultOutputDir — D: bor bo'lsa `D:\ShaddiyQA\hisobotlar`, aks holda

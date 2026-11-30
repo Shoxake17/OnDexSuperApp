@@ -34,8 +34,9 @@ import (
 )
 
 type chain struct {
-	a   *qaAPI
-	cfg *shaddiy.Config
+	a       *qaAPI
+	cfg     *shaddiy.Config
+	cfgPath string
 
 	cust, mer, cour, waiter string // sessiya tokenlari
 	rid, courierID, product string
@@ -60,7 +61,7 @@ func runZanjir(which string, onPhone bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 	cl := &http.Client{Timeout: 20 * time.Second}
-	c := &chain{cfg: cfg, a: &qaAPI{ctx: ctx, base: strings.TrimRight(cfg.API, "/"), http: cl,
+	c := &chain{cfg: cfg, cfgPath: path, a: &qaAPI{ctx: ctx, base: strings.TrimRight(cfg.API, "/"), http: cl,
 		codes: shaddiy.Codes{API: cfg.API, QAKey: cfg.QAKey, Client: cl}}}
 	defer c.close()
 
@@ -115,10 +116,10 @@ func (c *chain) close() {
 	if c.cour != "" && c.courierID != "" {
 		_ = c.a.call("POST", "/couriers/"+c.courierID+"/available", c.cour, map[string]bool{"available": false}, nil)
 	}
-	for _, t := range []string{c.cust, c.mer, c.cour, c.waiter} {
-		if t != "" {
-			c.a.logout(t)
-		}
+	// Xodim sessiyalari ATAYLAB yopilmaydi — keyingi yugurish ularni
+	// yangilaydi (kod so'ramasdan). Mijoz parol bilan kiradi — yopiladi.
+	if c.cust != "" {
+		c.a.logout(c.cust)
 	}
 }
 
@@ -143,34 +144,73 @@ func (c *chain) login() error {
 		key, client, who string
 		tok              *string
 	}{
-		{"merchant", "merchant-web", "restoran egasi (Merchant panel)", &c.mer},
+		// Merchant: Windows panel klienti (ochiq refresh ruxsat etilgan).
+		{"merchant", "merchant-desktop", "restoran egasi (Merchant panel)", &c.mer},
 		{"kuryer", "ondex-go", "kuryer (OnDexGO)", &c.cour},
 		{"ofitsiant", "ondex-pro", "ofitsiant (OnDexPro)", &c.waiter},
 	} {
 		a := acc[s.key]
-		tok, err := c.staff(&a, s.client)
+		tok, reused, err := c.staff(&a, s.client)
 		acc[s.key] = a
 		if err != nil {
 			return fmt.Errorf("%s kirishi: %w", s.who, err)
 		}
 		*s.tok = tok
-		c.ok("%s (%s) kirdi", s.who, a.Phone)
+		how := "kod"
+		if reused {
+			how = "saqlangan sessiya"
+		}
+		c.ok("%s (%s) kirdi — %s", s.who, a.Phone, how)
 	}
 	return nil
 }
 
-// staff — xodim ilovalari kirishi: QA qutisidan kod -> (merchant: TOTP).
-func (c *chain) staff(acc *shaddiy.Account, client string) (string, error) {
+// staff — xodim ilovalari kirishi. Avval saqlangan sessiya yangilanadi
+// (refresh) — kod so'ralmaydi: raqamga kuniga 10 ta kod limiti bor. Bo'lmasa
+// QA qutisidan kod -> (merchant: TOTP), sessiya keyingi yugurish uchun saqlanadi.
+// Klient ochiq refresh'ga ruxsat bergan bo'lishi SHART (merchant-web emas:
+// uning tokeni ochiq refresh'ga kelsa server sessiyani o'g'irlik deb yopadi).
+func (c *chain) staff(acc *shaddiy.Account, client string) (string, bool, error) {
+	key := acc.Phone + "|" + client
+	if rt := c.cfg.Sessions[key]; rt != "" {
+		var o outcome
+		err := c.a.call("POST", "/v2/auth/token/refresh", "", map[string]string{"refresh_token": rt}, &o)
+		if err == nil && o.access() != "" {
+			c.keep(key, o.refresh())
+			return o.access(), true, nil
+		}
+		c.keep(key, "")
+	}
 	code, err := c.a.code(acc.Phone)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	var o outcome
 	if err := c.a.call("POST", "/v2/auth/merchant/otp/verify", "", map[string]string{"phone": acc.Phone, "code": code,
 		"client_id": client, "device_name": "Shaddiy zanjir"}, &o); err != nil {
-		return "", err
+		return "", false, err
 	}
-	return c.a.secondFactor(&o, acc)
+	fin, err := c.a.mfa(&o, acc)
+	if err != nil {
+		return "", false, err
+	}
+	c.keep(key, fin.refresh())
+	return fin.access(), false, nil
+}
+
+// keep — refresh tokenni DARHOL saqlaydi (aylanadi: eskisi endi yaroqsiz).
+func (c *chain) keep(key, refresh string) {
+	if c.cfg.Sessions == nil {
+		c.cfg.Sessions = map[string]string{}
+	}
+	if refresh == "" {
+		delete(c.cfg.Sessions, key)
+	} else {
+		c.cfg.Sessions[key] = refresh
+	}
+	if err := shaddiy.SaveConfig(c.cfg, c.cfgPath); err != nil {
+		fmt.Println("  ! sessiya saqlanmadi:", err)
+	}
 }
 
 // prepare — restoran, kuryer va taom ma'lumotlari.

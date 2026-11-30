@@ -137,9 +137,11 @@ func (a *qaAPI) code(phone string) (string, error) {
 
 type outcome struct {
 	Tokens *struct {
-		AccessToken string `json:"access_token"`
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
 	} `json:"tokens"`
-	AccessToken string `json:"access_token"`
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
 	// MFA bosqichi — server uni TEKIS qaytaradi (httpapi.writeOutcome):
 	// {"mfa_required":true,"mfa_token":"..","method":".."}.
 	MFAToken string `json:"mfa_token"`
@@ -155,6 +157,13 @@ func (o *outcome) access() string {
 	return o.AccessToken
 }
 
+func (o *outcome) refresh() string {
+	if o.Tokens != nil && o.Tokens.RefreshToken != "" {
+		return o.Tokens.RefreshToken
+	}
+	return o.RefreshToken
+}
+
 func strongPassword() string {
 	b := make([]byte, 18)
 	_, _ = rand.Read(b)
@@ -164,6 +173,15 @@ func strongPassword() string {
 // secondFactor — merchant/admin MFA bosqichlari: parol o'rnatish, parol,
 // TOTP ulash yoki TOTP. Yangi parol/kalit `acc` ga yoziladi (chaqiruvchi saqlaydi).
 func (a *qaAPI) secondFactor(o *outcome, acc *shaddiy.Account) (string, error) {
+	fin, err := a.mfa(o, acc)
+	if err != nil {
+		return "", err
+	}
+	return fin.access(), nil
+}
+
+// mfa — MFA bosqichlaridan o'tadi va yakuniy tokenlarni (refresh bilan) qaytaradi.
+func (a *qaAPI) mfa(o *outcome, acc *shaddiy.Account) (*outcome, error) {
 	for i := 0; i < 5 && o.pending(); i++ {
 		tok := o.MFAToken
 		next := &outcome{}
@@ -174,51 +192,51 @@ func (a *qaAPI) secondFactor(o *outcome, acc *shaddiy.Account) (string, error) {
 			}
 			if err := a.call("POST", "/v2/auth/mfa/password", "", map[string]string{"mfa_token": tok,
 				"password": acc.Password, "password_confirm": acc.Password}, next); err != nil {
-				return "", fmt.Errorf("parol o'rnatish: %w", err)
+				return nil, fmt.Errorf("parol o'rnatish: %w", err)
 			}
 		case "password":
 			if acc.Password == "" {
-				return "", errors.New("akkauntda parol bor, lekin config.json'da yo'q — egasi tiklashi kerak")
+				return nil, errors.New("akkauntda parol bor, lekin config.json'da yo'q — egasi tiklashi kerak")
 			}
 			if err := a.call("POST", "/v2/auth/mfa/factor", "", map[string]string{"mfa_token": tok,
 				"password": acc.Password}, next); err != nil {
-				return "", fmt.Errorf("parol: %w", err)
+				return nil, fmt.Errorf("parol: %w", err)
 			}
 		case "totp_enroll":
 			var en struct {
 				Secret string `json:"secret"`
 			}
 			if err := a.call("POST", "/v2/auth/mfa/totp/enroll", "", map[string]string{"mfa_token": tok}, &en); err != nil {
-				return "", fmt.Errorf("TOTP ulash: %w", err)
+				return nil, fmt.Errorf("TOTP ulash: %w", err)
 			}
 			acc.TOTPSecret = en.Secret
 			c, err := shaddiy.TOTP(en.Secret)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			if err := a.call("POST", "/v2/auth/mfa/totp/confirm", "", map[string]string{"mfa_token": tok, "code": c}, next); err != nil {
-				return "", fmt.Errorf("TOTP tasdiq: %w", err)
+				return nil, fmt.Errorf("TOTP tasdiq: %w", err)
 			}
 		case "totp":
 			if acc.TOTPSecret == "" {
-				return "", errors.New("TOTP allaqachon ulangan, lekin kaliti config.json'da yo'q — egasi tiklash kodi bilan qayta ulashi kerak")
+				return nil, errors.New("TOTP allaqachon ulangan, lekin kaliti config.json'da yo'q — egasi tiklash kodi bilan qayta ulashi kerak")
 			}
 			c, err := shaddiy.TOTP(acc.TOTPSecret)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			if err := a.call("POST", "/v2/auth/mfa/verify", "", map[string]string{"mfa_token": tok, "code": c}, next); err != nil {
-				return "", fmt.Errorf("TOTP: %w", err)
+				return nil, fmt.Errorf("TOTP: %w", err)
 			}
 		default:
-			return "", fmt.Errorf("kutilmagan bosqich %q", o.Method)
+			return nil, fmt.Errorf("kutilmagan bosqich %q", o.Method)
 		}
 		o = next
 	}
-	if t := o.access(); t != "" {
-		return t, nil
+	if o.access() != "" {
+		return o, nil
 	}
-	return "", errors.New("sessiya ochilmadi")
+	return nil, errors.New("sessiya ochilmadi")
 }
 
 func (a *qaAPI) logout(tok string) {
