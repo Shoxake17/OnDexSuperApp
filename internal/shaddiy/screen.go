@@ -61,6 +61,11 @@ type Screen struct {
 	Elements []Element
 	// Texts — ekrandagi barcha matnlar (xato xabarini topish uchun).
 	Texts []string
+	// Labeled — joyi ma'lum har bir yozuvli tugun (bosilmaydiganlari ham):
+	// surib tasdiqlanadigan slayder kabi elementlar daraxtda "clickable" emas.
+	Labeled []Element
+	// Width — ekran kengligi (piksel).
+	Width int
 }
 
 type xmlNode struct {
@@ -126,6 +131,7 @@ func ParseScreen(raw []byte) (*Screen, error) {
 			label = strings.TrimSpace(firstNonEmpty(n.Desc, n.Hint, n.Text))
 		}
 		clickable := n.Clickable == "true" || n.LongClick == "true"
+		s.recordLabeled(n, clickable)
 		if n.Enabled != "false" && (clickable || editable || n.Scroll == "true") {
 			if label == "" {
 				label = childLabel(n)
@@ -156,6 +162,21 @@ func ParseScreen(raw []byte) (*Screen, error) {
 		walk(n, "")
 	}
 	return s, nil
+}
+
+// recordLabeled — joyi ma'lum yozuvli tugun (bosilmaydigani ham) va ekran kengligi.
+func (s *Screen) recordLabeled(n xmlNode, clickable bool) {
+	b := parseBounds(n.Bounds)
+	if b.Empty() || n.Package == "com.android.systemui" {
+		return
+	}
+	if b.X2 > s.Width {
+		s.Width = b.X2
+	}
+	if t := strings.TrimSpace(firstNonEmpty(n.Desc, n.Text)); t != "" {
+		s.Labeled = append(s.Labeled, Element{Label: oneLine(t), Bounds: b, Clickable: clickable,
+			Class: shortClass(n.Class), ID: n.ID})
+	}
 }
 
 // childLabel — nomsiz bosiladigan konteyner: ichidagi matnlardan nom.

@@ -32,7 +32,8 @@ import (
 const usage = `foydalanish:
   shaddiy kalit                          (bir marta: QA kaliti + raqamlar config.json'ga)
   shaddiy tayyorla                       (QA akkauntlari, test restoran xodimlari, menyu)
-  shaddiy zanjir [yetkazish|stol]        (buyurtma zanjiri: mijoz -> restoran -> kuryer / ofitsiant)
+  shaddiy zanjir [-telefon] [yetkazish|stol]  (buyurtma zanjiri: mijoz -> restoran -> kuryer / ofitsiant;
+                                         -telefon: kuryer/ofitsiant telefondagi OnDexGO/OnDexPro'da)
   shaddiy run [-faqat ondex,go,pro,web,merchant,admin,tma] [-sekin|-tez] [-qadam 400]
   shaddiy ssenariy [-yangi 3] [-sekin|-tez]
   shaddiy maqsad -ilova ondex "o'zbekcha maqsad" [-sekin|-tez]`
@@ -50,6 +51,7 @@ func main() {
 	maxSteps := fs.Int("qadam", 400, "run: har ilovaga eng ko'p qadam")
 	newDays := fs.Int("yangi", 3, "ssenariy: Plane'da so'nggi N kunda Done bo'lgan funksiyalar (0 — yo'q)")
 	app := fs.String("ilova", "ondex", "maqsad: boshlanadigan ilova")
+	phone := fs.Bool("telefon", false, "zanjir: kuryer/ofitsiant qadamlari telefondagi ilovada")
 	_ = fs.Parse(os.Args[2:])
 
 	// Telefonsiz buyruqlar (ONDEXECOSY-521).
@@ -65,7 +67,7 @@ func main() {
 		}
 		return
 	case "zanjir":
-		if err := runZanjir(strings.TrimSpace(fs.Arg(0))); err != nil {
+		if err := runZanjir(strings.TrimSpace(fs.Arg(0)), *phone); err != nil {
 			fail(err)
 		}
 		return

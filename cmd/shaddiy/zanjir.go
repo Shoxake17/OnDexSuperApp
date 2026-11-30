@@ -44,9 +44,12 @@ type chain struct {
 
 	n     int
 	feeds []*feed
+	// phone — bo'lsa kuryer va ofitsiant qadamlari telefondagi HAQIQIY
+	// OnDexGO/OnDexPro'da bosiladi (`-telefon`), API faqat tekshiradi.
+	phone *phoneSide
 }
 
-func runZanjir(which string) error {
+func runZanjir(which string, onPhone bool) error {
 	cfg, path, err := shaddiy.LoadConfig()
 	if err != nil {
 		return err
@@ -71,6 +74,14 @@ func runZanjir(which string) error {
 	}
 	if err := c.prepare(); err != nil {
 		return err
+	}
+	if onPhone {
+		p, err := c.attachPhone(ctx)
+		if err != nil {
+			return err
+		}
+		c.phone = p
+		defer p.close()
 	}
 	if which == "" || which == "yetkazish" {
 		fmt.Println("\n━━━ 1. Yetkazish zanjiri ━━━")
@@ -233,10 +244,24 @@ func (c *chain) delivery() error {
 		map[string]float64{"lat": c.lat, "lng": c.lng}, nil); err != nil {
 		c.note("kuryer joylashuvi qabul qilinmadi (%v) — oxirgi joylashuvi bilan davom", err)
 	}
-	if err := c.a.call("POST", "/couriers/"+c.courierID+"/available", c.cour, map[string]bool{"available": true}, nil); err != nil {
-		return fmt.Errorf("kuryer liniyaga chiqmadi: %w", err)
+	if c.phone != nil {
+		if err := c.phone.courierOnline(); err != nil {
+			return fmt.Errorf("telefon (OnDexGO): %w", err)
+		}
+		if err := c.until(15*time.Second, func() (bool, error) {
+			var k map[string]any
+			err := c.a.call("GET", "/couriers/"+c.courierID, c.cour, nil, &k)
+			return k["available"] == true, err
+		}); err != nil {
+			return errors.New("telefonda liniyaga chiqildi, lekin serverda kuryer bo'sh emas")
+		}
+		c.ok("telefon: OnDexGO'da \"Liniyaga chiqish\" bosildi — serverda kuryer liniyada")
+	} else {
+		if err := c.a.call("POST", "/couriers/"+c.courierID+"/available", c.cour, map[string]bool{"available": true}, nil); err != nil {
+			return fmt.Errorf("kuryer liniyaga chiqmadi: %w", err)
+		}
+		c.ok("kuryer liniyada (restoran yonida)")
 	}
-	c.ok("kuryer liniyada (restoran yonida)")
 
 	if err := c.a.call("POST", "/me/address", c.cust, map[string]any{"lat": c.lat + 0.003, "lng": c.lng + 0.003,
 		"text": "Shaddiy QA manzili (sinov)"}, nil); err != nil {
@@ -271,6 +296,9 @@ func (c *chain) delivery() error {
 	}
 	c.ok("restoran qabul qildi (5 daqiqa) — kuryer qidiruvi boshlandi")
 
+	if c.phone != nil {
+		return c.deliveryOnPhone(id, kf, cf)
+	}
 	var offerSeen bool
 	err = c.until(90*time.Second, func() (bool, error) {
 		var r struct {
@@ -411,6 +439,9 @@ func (c *chain) dineIn() error {
 		return errors.New("ofitsiant ilovasiga \"tayyor\" jonli xabari kelmadi")
 	}
 	c.ok("ofitsiant ilovasiga \"tayyor\" jonli keldi")
+	if c.phone != nil {
+		return c.dineInOnPhone(id)
+	}
 
 	var list []map[string]any
 	if err := c.a.call("GET", "/waiter/orders", c.waiter, nil, &list); err != nil {
