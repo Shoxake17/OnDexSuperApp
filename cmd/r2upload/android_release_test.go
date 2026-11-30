@@ -7,6 +7,22 @@ import (
 	"testing"
 )
 
+// Kanallar: mijoz eski joyida qoladi (tarqatilgan havolalar buzilmasin),
+// OnDexGO alohida papkada va o'z pubspec'idan versiya oladi.
+func TestReleaseChannels(t *testing.T) {
+	a, err := channelByName("android")
+	if err != nil || a.manifestKey() != "releases/android/latest.json" || a.Pubspec != "apps/customer_app/pubspec.yaml" {
+		t.Fatalf("android: %+v %v", a, err)
+	}
+	g, err := channelByName("ondexgo")
+	if err != nil || g.manifestKey() != "releases/ondexgo/latest.json" || g.Pubspec != "apps/courier_app/pubspec.yaml" {
+		t.Fatalf("ondexgo: %+v %v", g, err)
+	}
+	if _, err := channelByName("boshqa"); err == nil {
+		t.Fatal("noma'lum kanal rad etilishi kerak")
+	}
+}
+
 func TestParseReleaseVersion(t *testing.T) {
 	v, b, err := parseReleaseVersion("0.2.3+15")
 	if err != nil || v != "0.2.3" || b != 15 {

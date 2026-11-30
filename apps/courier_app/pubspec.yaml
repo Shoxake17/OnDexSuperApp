@@ -96,5 +96,7 @@ flutter:
     - assets/box.png
     - assets/ondex.png
     - assets/sound/kuryersound.mp3
+    # OnDexFlow (o'z OTA): app_id va server manzili — `shorebird.yaml` izohi.
+    - shorebird.yaml
     # Ovozli yo'l ko'rsatish iboralari ("Kore" ovozi) — `go run ./cmd/voicegen`.
     - assets/voice/

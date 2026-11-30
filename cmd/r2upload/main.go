@@ -81,14 +81,15 @@ func main() {
 
 		// Mijoz ilovasi relizi — saytdagi "Ilovani yuklab olish"
 		// (`android_release.go`).
-		androidRelease = flag.String("android-release", "", "mijoz ilovasi APK relizini joylash")
+		androidRelease = flag.String("android-release", "", "ilova APK relizini saytga joylash")
 		releaseVersion = flag.String("release-version", "", "reliz versiyasi X.Y.Z+N (bo'sh — pubspec.yaml dan)")
+		channel        = flag.String("channel", "android", "android (mijoz, /download/android) yoki ondexgo (kuryer, /download/ondexgo)")
 	)
 	flag.Parse()
 
 	if *androidRelease != "" {
 		loadDotEnv(*envFile)
-		if err := publishAndroidRelease(*androidRelease, *releaseVersion); err != nil {
+		if err := publishAndroidRelease(*androidRelease, *releaseVersion, *channel); err != nil {
 			log.Fatalf("reliz joylanmadi: %v", err)
 		}
 		return

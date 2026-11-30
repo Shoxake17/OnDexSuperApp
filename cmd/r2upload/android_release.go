@@ -37,13 +37,34 @@ import (
 // avval tarqatilgan havolalar buzilmaydi; manifest esa oxirgisini ko'rsatadi.
 // └────────────────────────────────────────────────────────────────────┘
 
-const (
-	androidReleasePrefix = "releases/android/"
-	androidManifestKey   = androidReleasePrefix + "latest.json"
-	// maxAPKBytes — tasodifan noto'g'ri (masalan butun papka arxivi)
-	// fayl yuklanmasin.
-	maxAPKBytes = 300 << 20
-)
+// maxAPKBytes — tasodifan noto'g'ri (masalan butun papka arxivi) fayl yuklanmasin.
+const maxAPKBytes = 300 << 20
+
+// releaseChannel — saytdagi bitta "yuklab olish" yo'li: R2 papkasi, manifest,
+// versiya manbai. OnDexGO 2026-11-30 qo'shildi (Plane 540): kuryerlar
+// ilovani `ondex.uz/download/ondexgo` dan oladi (`apps/web/app/download/ondexgo`).
+type releaseChannel struct {
+	Prefix  string // R2 papkasi, masalan "releases/android/"
+	Pubspec string // versiya manbai
+	File    string // APK kalit nomi boshi
+	Name    string // yuklab olingan fayl nomi
+	Route   string // saytdagi yo'l
+}
+
+var releaseChannels = map[string]releaseChannel{
+	"android": {Prefix: "releases/android/", Pubspec: "apps/customer_app/pubspec.yaml", File: "ondex", Name: "OnDex", Route: "/download/android"},
+	"ondexgo": {Prefix: "releases/ondexgo/", Pubspec: "apps/courier_app/pubspec.yaml", File: "ondexgo", Name: "OnDexGO", Route: "/download/ondexgo"},
+}
+
+func (c releaseChannel) manifestKey() string { return c.Prefix + "latest.json" }
+
+func channelByName(name string) (releaseChannel, error) {
+	c, ok := releaseChannels[strings.TrimSpace(name)]
+	if !ok {
+		return releaseChannel{}, fmt.Errorf("noma'lum kanal %q (android yoki ondexgo)", name)
+	}
+	return c, nil
+}
 
 var releaseVersionRe = regexp.MustCompile(`^(\d+\.\d+\.\d+)\+(\d+)$`)
 
@@ -121,12 +142,16 @@ func fileSHA256(path string) (string, error) {
 }
 
 // publishAndroidRelease — APK va manifestni R2 ga joylaydi.
-func publishAndroidRelease(apkPath, version string) error {
+func publishAndroidRelease(apkPath, version, channel string) error {
+	ch, err := channelByName(channel)
+	if err != nil {
+		return err
+	}
 	if !strings.EqualFold(filepath.Ext(apkPath), ".apk") {
 		return errors.New("fayl .apk bo'lishi kerak")
 	}
 	if strings.TrimSpace(version) == "" {
-		v, err := pubspecVersion(filepath.Join("apps", "customer_app", "pubspec.yaml"))
+		v, err := pubspecVersion(filepath.FromSlash(ch.Pubspec))
 		if err != nil {
 			return fmt.Errorf("versiya aniqlanmadi (-release-version bering): %w", err)
 		}
@@ -169,13 +194,13 @@ func publishAndroidRelease(apkPath, version string) error {
 	}
 	defer f.Close()
 
-	key := fmt.Sprintf("%sondex-%s-%d.apk", androidReleasePrefix, semver, build)
+	key := fmt.Sprintf("%s%s-%s-%d.apk", ch.Prefix, ch.File, semver, build)
 	fmt.Printf("Yuklanmoqda: %s → %s (%.1f MB)\n", apkPath, key, float64(info.Size())/(1<<20))
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	url, err := store.UploadWithOptions(ctx, key, f, info.Size(), images.UploadOptions{
 		ContentType:        "application/vnd.android.package-archive",
-		ContentDisposition: fmt.Sprintf(`attachment; filename="OnDex-%s.apk"`, semver),
+		ContentDisposition: fmt.Sprintf(`attachment; filename="%s-%s.apk"`, ch.Name, semver),
 		CacheControl:       "public, max-age=31536000, immutable",
 	})
 	if err != nil {
@@ -191,7 +216,7 @@ func publishAndroidRelease(apkPath, version string) error {
 	}
 	// Manifest APK'dan KEYIN yoziladi: yarim yo'lda uzilsa sayt eski,
 	// ishlaydigan relizni ko'rsatishda davom etadi.
-	if _, err := store.UploadWithOptions(ctx, androidManifestKey, bytes.NewReader(body), int64(len(body)), images.UploadOptions{
+	if _, err := store.UploadWithOptions(ctx, ch.manifestKey(), bytes.NewReader(body), int64(len(body)), images.UploadOptions{
 		ContentType:  "application/json",
 		CacheControl: "public, max-age=60",
 	}); err != nil {
@@ -202,7 +227,7 @@ func publishAndroidRelease(apkPath, version string) error {
 	fmt.Println("Versiya :", semver, "build", build)
 	fmt.Println("URL     :", url)
 	fmt.Println("SHA-256 :", digest)
-	fmt.Println("Sayt 1 daqiqa ichida yangi APK ni bera boshlaydi (/download/android).")
+	fmt.Printf("Sayt 1 daqiqa ichida yangi APK ni bera boshlaydi (%s).\n", ch.Route)
 	return nil
 }
 
