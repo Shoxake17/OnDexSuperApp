@@ -553,6 +553,7 @@ func (s *Server) Routes(allowedOrigins []string) http.Handler {
 	s.registerDeliveryMapRoutes(mux)
 	s.registerUploadRoutes(mux)
 	s.registerModel3DRoutes(mux)
+	s.registerFeatureRoutes(mux)
 	// Tashqi AI agentlar: sherik yuzasi (`/agent/v1/*`) va
 	// foydalanuvchi nazorati (`/me/agent/*`) — ATAYLAB ikki alohida
 	// ro'yxat, chunki ular butunlay boshqa autentifikatsiyaga
