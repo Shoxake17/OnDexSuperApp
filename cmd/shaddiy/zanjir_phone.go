@@ -20,6 +20,7 @@ import (
 type phoneSide struct {
 	ctx     context.Context
 	c       *chain
+	dev     *shaddiy.ADB
 	goApp   *shaddiy.Explorer
 	proApp  *shaddiy.Explorer
 	restore func()
@@ -37,7 +38,7 @@ func (c *chain) attachPhone(ctx context.Context) (*phoneSide, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
 	}
-	p := &phoneSide{ctx: ctx, c: c, restore: dev.Prepare(ctx), dir: dir}
+	p := &phoneSide{ctx: ctx, c: c, dev: dev, restore: dev.Prepare(ctx), dir: dir}
 	for _, t := range shaddiy.Targets(c.cfg) {
 		x := &shaddiy.Explorer{Dev: dev, App: t.App, Pace: 1200 * time.Millisecond, Control: shaddiy.NewControl(),
 			OnStep: func(s shaddiy.Step) {
@@ -73,12 +74,38 @@ func (p *phoneSide) shot(x *shaddiy.Explorer, name string) {
 
 func (p *phoneSide) codes() shaddiy.Codes { return p.c.a.codes }
 
+// openAsQA — ilovani ochadi va u AYNAN QA akkauntida ekanini tekshiradi
+// (ekranda test restoran nomi). 2026-11-30: telefondagi OnDexGO egasining
+// qo'lda sinovidan qolgan Book Cafe kuryeriga kirgan edi — Shaddiy bilmasdan
+// HAQIQIY kuryerni liniyaga chiqardi. Endi begona akkauntda hech narsa
+// bosilmaydi: egasi rozi bo'lsa (accept_clear_data) ma'lumot tozalanib QA
+// bilan kiriladi, aks holda to'xtaydi.
+func (p *phoneSide) openAsQA(x *shaddiy.Explorer, account string) error {
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := x.Open(p.ctx, p.c.cfg.Accounts[account], p.codes()); err != nil {
+			return fmt.Errorf("ochish/kirish: %w", err)
+		}
+		if _, err := x.WaitElement(p.ctx, 20*time.Second, p.c.restName); err == nil {
+			return nil
+		}
+		if attempt > 0 || !p.c.cfg.AcceptClearData {
+			return fmt.Errorf("%s ilovasi QA akkauntida emas (ekranda %q yo'q) — begona akkauntda ishlanmaydi; "+
+				"ilovadan chiqing yoki config.json'da \"accept_clear_data\": true", x.App.Name, p.c.restName)
+		}
+		p.c.note("%s boshqa akkauntda — ma'lumot tozalanib QA akkaunti bilan kiriladi", x.App.Name)
+		if err := p.dev.ClearData(p.ctx, x.App.Package); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ---------- kuryer (OnDexGO) ----------
 
 func (p *phoneSide) courierOnline() error {
 	x := p.goApp
-	if err := x.Open(p.ctx, p.c.cfg.Accounts["kuryer"], p.codes()); err != nil {
-		return fmt.Errorf("ochish/kirish: %w", err)
+	if err := p.openAsQA(x, "kuryer"); err != nil {
+		return err
 	}
 	e, err := x.WaitElement(p.ctx, 25*time.Second, "Liniyaga chiqish", "Liniyadan chiqish")
 	if err != nil {
@@ -221,7 +248,7 @@ func (c *chain) deliveryOnPhone(id string, kf, cf *feed) error {
 func (c *chain) dineInOnPhone(id string) error {
 	p := c.phone
 	x := p.proApp
-	if err := x.Open(p.ctx, c.cfg.Accounts["ofitsiant"], p.codes()); err != nil {
+	if err := p.openAsQA(x, "ofitsiant"); err != nil {
 		return fmt.Errorf("telefon (OnDexPro): %w", err)
 	}
 	// Ilova oxirgi ochiq bo'limda ochiladi (masalan "Xabarlar") — avval

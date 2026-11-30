@@ -41,6 +41,7 @@ type chain struct {
 	cust, mer, cour, waiter string // sessiya tokenlari
 	rid, courierID, product string
 	productName             string
+	restName                string // telefondagi ilova QA akkauntida ekanini shu nom bilan tekshiramiz
 	lat, lng                float64
 
 	n        int
@@ -292,7 +293,8 @@ func (c *chain) prepare() error {
 	if c.product == "" {
 		return errors.New("test restoranda sotuvdagi taom yo'q — `shaddiy tayyorla`")
 	}
-	c.ok("test restoran %q, kuryer va ofitsiant shu restoranda; taom %q", str(rest, "name"), c.productName)
+	c.restName = str(rest, "name")
+	c.ok("test restoran %q, kuryer va ofitsiant shu restoranda; taom %q", c.restName, c.productName)
 	return nil
 }
 
