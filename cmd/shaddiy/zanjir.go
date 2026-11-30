@@ -43,8 +43,9 @@ type chain struct {
 	productName             string
 	lat, lng                float64
 
-	n     int
-	feeds []*feed
+	n        int
+	problems []string
+	feeds    []*feed
 	// phone — bo'lsa kuryer va ofitsiant qadamlari telefondagi HAQIQIY
 	// OnDexGO/OnDexPro'da bosiladi (`-telefon`), API faqat tekshiradi.
 	phone *phoneSide
@@ -96,6 +97,9 @@ func runZanjir(which string, onPhone bool) error {
 			return fmt.Errorf("stol zanjiri: %w", err)
 		}
 	}
+	if len(c.problems) > 0 {
+		return fmt.Errorf("zanjir o'tdi, lekin %d ta muammo: %s", len(c.problems), strings.Join(c.problems, "; "))
+	}
 	fmt.Printf("\n✔ Zanjir to'liq o'tdi: %d tekshiruv\n", c.n)
 	return nil
 }
@@ -103,6 +107,35 @@ func runZanjir(which string, onPhone bool) error {
 func (c *chain) ok(format string, args ...any) {
 	c.n++
 	fmt.Printf("  ✔ %2d. %s\n", c.n, fmt.Sprintf(format, args...))
+}
+
+// fail — zanjirni to'xtatmaydigan, lekin yakunda xato sifatida qaytadigan muammo.
+func (c *chain) fail(format string, args ...any) {
+	msg := fmt.Sprintf(format, args...)
+	c.problems = append(c.problems, msg)
+	fmt.Printf("  ✖ %s\n", msg)
+}
+
+// originCheck — brauzer panelidek (Origin sarlavhasi bilan) WebSocket ulanadimi.
+func (c *chain) originCheck(origin string) error {
+	var tk struct {
+		Ticket string `json:"ticket"`
+	}
+	if err := c.a.call("POST", "/ws/ticket", c.mer, map[string]any{}, &tk); err != nil {
+		return fmt.Errorf("bilet: %w", err)
+	}
+	url := "ws" + strings.TrimPrefix(c.a.base, "http") + "/ws?ticket=" + tk.Ticket
+	conn, res, err := websocket.DefaultDialer.DialContext(c.a.ctx, url, http.Header{"Origin": {origin}})
+	if res != nil && res.Body != nil {
+		_ = res.Body.Close()
+	}
+	if err != nil {
+		if res != nil {
+			return fmt.Errorf("server %d qaytardi (ALLOWED_ORIGINS'da yo'qmi?)", res.StatusCode)
+		}
+		return err
+	}
+	return conn.Close()
 }
 
 func (c *chain) note(format string, args ...any) {
@@ -265,6 +298,49 @@ func (c *chain) prepare() error {
 
 // ---------- yetkazish ----------
 
+// panelOrigins — brauzer panellari Origin yuboradi, CLI yubormaydi. 2026-11-30:
+// prod ALLOWED_ORIGINS'da merchant/admin yo'q edi — web panel jonli xabarni
+// umuman olmasdi, zanjir esa yashil edi. Endi shu ham tekshiriladi.
+func (c *chain) panelOrigins() {
+	for _, origin := range []string{"https://merchant.ondex.uz", "https://admin.ondex.uz"} {
+		if err := c.originCheck(origin); err != nil {
+			c.fail("web panel jonli kanali (%s): %v", origin, err)
+		} else {
+			c.ok("web panel jonli kanali ulanadi (%s)", origin)
+		}
+	}
+}
+
+// courierShift — kuryer liniyaga chiqadi (telefonda yoki API orqali).
+func (c *chain) courierShift() error {
+	if c.phone != nil {
+		// Joylashuvni telefon O'ZI yuboradi (haqiqiy GPS): soxta restoran
+		// nuqtasi "teleport" himoyasini ishga tushirib, haqiqiy joyni
+		// 1 daqiqa rad ettirardi (2026-11-30 logi).
+		if err := c.phone.courierOnline(); err != nil {
+			return fmt.Errorf("telefon (OnDexGO): %w", err)
+		}
+		if err := c.until(15*time.Second, func() (bool, error) {
+			var k map[string]any
+			err := c.a.call("GET", "/couriers/"+c.courierID, c.cour, nil, &k)
+			return k["available"] == true, err
+		}); err != nil {
+			return errors.New("telefonda liniyaga chiqildi, lekin serverda kuryer bo'sh emas")
+		}
+		c.ok("telefon: OnDexGO'da \"Liniyaga chiqish\" bosildi — serverda kuryer liniyada")
+		return nil
+	}
+	if err := c.a.call("POST", "/couriers/"+c.courierID+"/location", c.cour,
+		map[string]float64{"lat": c.lat, "lng": c.lng}, nil); err != nil {
+		c.note("kuryer joylashuvi qabul qilinmadi (%v) — oxirgi joylashuvi bilan davom", err)
+	}
+	if err := c.a.call("POST", "/couriers/"+c.courierID+"/available", c.cour, map[string]bool{"available": true}, nil); err != nil {
+		return fmt.Errorf("kuryer liniyaga chiqmadi: %w", err)
+	}
+	c.ok("kuryer liniyada (restoran yonida)")
+	return nil
+}
+
 func (c *chain) delivery() error {
 	mf, err := c.listen("restoran", c.mer)
 	if err != nil {
@@ -279,28 +355,9 @@ func (c *chain) delivery() error {
 		return err
 	}
 	c.ok("jonli kanal (WebSocket) ulandi: restoran, kuryer, mijoz")
-
-	if err := c.a.call("POST", "/couriers/"+c.courierID+"/location", c.cour,
-		map[string]float64{"lat": c.lat, "lng": c.lng}, nil); err != nil {
-		c.note("kuryer joylashuvi qabul qilinmadi (%v) — oxirgi joylashuvi bilan davom", err)
-	}
-	if c.phone != nil {
-		if err := c.phone.courierOnline(); err != nil {
-			return fmt.Errorf("telefon (OnDexGO): %w", err)
-		}
-		if err := c.until(15*time.Second, func() (bool, error) {
-			var k map[string]any
-			err := c.a.call("GET", "/couriers/"+c.courierID, c.cour, nil, &k)
-			return k["available"] == true, err
-		}); err != nil {
-			return errors.New("telefonda liniyaga chiqildi, lekin serverda kuryer bo'sh emas")
-		}
-		c.ok("telefon: OnDexGO'da \"Liniyaga chiqish\" bosildi — serverda kuryer liniyada")
-	} else {
-		if err := c.a.call("POST", "/couriers/"+c.courierID+"/available", c.cour, map[string]bool{"available": true}, nil); err != nil {
-			return fmt.Errorf("kuryer liniyaga chiqmadi: %w", err)
-		}
-		c.ok("kuryer liniyada (restoran yonida)")
+	c.panelOrigins()
+	if err := c.courierShift(); err != nil {
+		return err
 	}
 
 	if err := c.a.call("POST", "/me/address", c.cust, map[string]any{"lat": c.lat + 0.003, "lng": c.lng + 0.003,
