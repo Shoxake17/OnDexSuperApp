@@ -265,6 +265,17 @@ class RestaurantApi extends ApiClient {
   Future<void> generateModel3D(String productId) =>
       send('POST', '/restaurants/$rid/products/$productId/model3d');
 
+  /// Serverda qaysi modul yoqilgan (`GET /config/features`,
+  /// ONDEXECOSY-545) — o'chiq xizmat tugmasi yashiriladi. Xato yoki eski
+  /// server — bo'sh xarita: bilinmagan modul "o'chiq" deb olinadi.
+  Future<Map<String, dynamic>> features() async {
+    try {
+      return Map<String, dynamic>.from(await send('GET', '/config/features') as Map);
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// Modelni taomdan uzadi (natija sifatsiz chiqqan bo'lsa).
   Future<void> removeModel3D(String productId) =>
       send('DELETE', '/restaurants/$rid/products/$productId/model3d');

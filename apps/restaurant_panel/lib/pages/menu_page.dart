@@ -12,6 +12,11 @@ enum _StatusFilter { all, active, inactive }
 
 const _pageSizeOptions = [10, 20, 50];
 
+/// 3D model xizmati serverda yoqilganmi (`GET /config/features`). Bilinmaguncha
+/// YO'Q: 2026-12-01 prod'da Tripo kaliti yo'q edi, tugma esa ko'rinib turardi —
+/// restoran bosib faqat xato olardi (ONDEXECOSY-545).
+bool _model3dEnabled = false;
+
 /// Menyu boshqaruvi — image/menyu.png (ro'yxat) va image/maxqosh.png
 /// (mahsulot qo'shish sahifasi) namunalariga mos: 4 ta statistika
 /// kartochkasi, bir qatorli qidiruv+filtr, ustunli jadval, o'rtalangan
@@ -59,6 +64,7 @@ class MenuPageState extends State<MenuPage> {
     super.initState();
     _load();
     _loadCategories();
+    _loadFeatures();
     _live = LiveRefresher(
       bus: restaurantLive,
       onRefresh: _load,
@@ -99,6 +105,12 @@ class MenuPageState extends State<MenuPage> {
       setState(() => _loading = false);
       _snack('Xato: $e');
     }
+  }
+
+  Future<void> _loadFeatures() async {
+    final f = await api.features();
+    if (!mounted) return;
+    setState(() => _model3dEnabled = f['model3d'] == true);
   }
 
   Future<void> _loadCategories() async {
@@ -429,8 +441,9 @@ class MenuPageState extends State<MenuPage> {
                 onPreview: _showPreview,
                 onToggleAvailable: _toggleAvailable,
                 onDelete: _confirmDelete,
-                onModel3D: (p, remove) =>
-                    remove ? _remove3D(p) : _generate3D(p),
+                onModel3D: _model3dEnabled
+                    ? (p, remove) => remove ? _remove3D(p) : _generate3D(p)
+                    : null,
               ),
             if (filtered.isNotEmpty) ...[
               const SizedBox(height: 16),
@@ -661,7 +674,8 @@ class _ProductTable extends StatelessWidget {
   /// 3D model amali. `remove: true` — modelni uzish, aks holda
   /// generatsiyani boshlash. Ikkita alohida callback o'rniga bitta:
   /// ular doim juft yuradi va parametrlar ro'yxatini shishirmasin.
-  final void Function(Map<String, dynamic> product, bool remove) onModel3D;
+  /// `null` — 3D xizmati serverda o'chiq: menyu bandlari ko'rsatilmaydi.
+  final void Function(Map<String, dynamic> product, bool remove)? onModel3D;
 
   const _ProductTable({
     required this.products,
@@ -701,7 +715,7 @@ class _ProductTable extends StatelessWidget {
               onPreview: () => onPreview(products[i]),
               onToggleAvailable: () => onToggleAvailable(products[i]),
               onDelete: () => onDelete(products[i]),
-              onModel3D: (remove) => onModel3D(products[i], remove),
+              onModel3D: onModel3D == null ? null : (remove) => onModel3D!(products[i], remove),
             ),
           ],
         ],
@@ -744,7 +758,7 @@ class _ProductRow extends StatelessWidget {
   final VoidCallback onPreview;
   final VoidCallback onToggleAvailable;
   final VoidCallback onDelete;
-  final void Function(bool remove) onModel3D;
+  final void Function(bool remove)? onModel3D;
 
   const _ProductRow({
     required this.product,
@@ -895,8 +909,8 @@ class _ProductRow extends StatelessWidget {
                   onSelected: (v) {
                     if (v == 'toggle') onToggleAvailable();
                     if (v == 'delete') onDelete();
-                    if (v == 'gen3d') onModel3D(false);
-                    if (v == 'rm3d') onModel3D(true);
+                    if (v == 'gen3d') onModel3D?.call(false);
+                    if (v == 'rm3d') onModel3D?.call(true);
                   },
                   itemBuilder: (context) => [
                     PopupMenuItem(
@@ -907,7 +921,7 @@ class _ProductRow extends StatelessWidget {
                     // yaratish" + "o'chirish", tayyorlanayotgan bo'lsa
                     // umuman ko'rsatilmaydi (ikkinchi marta bosish
                     // faqat kredit sarflardi).
-                    if (model3DStatus != 'pending') ...[
+                    if (onModel3D != null && model3DStatus != 'pending') ...[
                       PopupMenuItem(
                         value: 'gen3d',
                         enabled: imgUrl.isNotEmpty,
@@ -1707,6 +1721,7 @@ class _ProductFormPageState extends State<_ProductFormPage> {
   /// └───────────────────────────────────────────────────────────────┘
   Future<void> _maybeOfferModel3D(
       Map<String, dynamic> saved, String imageUrl) async {
+    if (!_model3dEnabled) return; // xizmat serverda o'chiq — taklif qilinmaydi
     if (imageUrl.trim().isEmpty) return;
     if (((saved['model_3d_url'] as String?) ?? '').isNotEmpty) return;
     if (saved['model_3d_status'] == 'pending') return;
