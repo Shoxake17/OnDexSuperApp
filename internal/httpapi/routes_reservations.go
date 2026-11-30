@@ -9,10 +9,23 @@ import (
 	"strconv"
 	"time"
 
+	"chustapp/internal/catalog"
 	"chustapp/internal/modules/reservation"
+	"chustapp/internal/orders"
 	"chustapp/internal/payments"
 	"chustapp/internal/users"
 )
+
+// cardAccepted — restoran "Onlayn karta" to'lovini qabul qiladimi (panel
+// sozlamasi). Buyurtmada bu tekshiruv bor edi, bron zakladi va hisob ulushida
+// YO'Q edi: 2026-11-30 da onlayn karta o'chiq Book Cafe'da 7 ta Octo to'lovi
+// ochilib, hammasi "failed" bo'ldi (ONDEXECOSY-543).
+func (s *Server) cardAccepted(ctx context.Context, restaurantID string) error {
+	if s.CatalogSvc == nil {
+		return nil
+	}
+	return s.CatalogSvc.CheckPayment(ctx, restaurantID, orders.PaymentCard)
+}
 
 // ┌─ STOL BRONI (RS-3/RS-4) ──────────────────────────────────────────────┐
 // Mijoz:
@@ -36,7 +49,8 @@ func reservationStatus(err error) int {
 	case errors.Is(err, reservation.ErrInvalid), errors.Is(err, reservation.ErrClosed):
 		return http.StatusBadRequest
 	case errors.Is(err, reservation.ErrDisabled), errors.Is(err, reservation.ErrPaymentDisabled),
-		errors.Is(err, payments.ErrDepositsDisabled), errors.Is(err, payments.ErrNotConfigured):
+		errors.Is(err, payments.ErrDepositsDisabled), errors.Is(err, payments.ErrNotConfigured),
+		errors.Is(err, catalog.ErrPaymentNotAccepted):
 		return http.StatusUnprocessableEntity
 	case errors.Is(err, reservation.ErrNoTable), errors.Is(err, reservation.ErrSlotTaken),
 		errors.Is(err, reservation.ErrConflict), errors.Is(err, payments.ErrAlreadyPaid):
@@ -171,6 +185,12 @@ func (s *Server) registerReservationRoutes(mux *http.ServeMux) {
 			if !decodeJSON(w, r, &req) {
 				return
 			}
+			if reservation.Method(req.Method) == reservation.MethodCard {
+				if err := s.cardAccepted(r.Context(), r.PathValue("id")); err != nil {
+					fail(w, err)
+					return
+				}
+			}
 			res, err := s.ReservationSvc.Create(r.Context(), reservation.CreateInput{
 				RestaurantID: r.PathValue("id"), CustomerID: claimsFrom(r).Subject,
 				StartsAt: req.StartsAt, PartySize: req.PartySize, Zone: req.Zone,
@@ -239,6 +259,10 @@ func (s *Server) registerReservationRoutes(mux *http.ServeMux) {
 			}
 			if x.Status != reservation.StatusHeld || x.DepositMethod != reservation.MethodCard {
 				fail(w, reservation.ErrConflict)
+				return
+			}
+			if err := s.cardAccepted(r.Context(), x.RestaurantID); err != nil {
+				fail(w, err)
 				return
 			}
 			p, err := s.Payments.StartForReservation(r.Context(), x.ID, x.CustomerID, x.RestaurantID,

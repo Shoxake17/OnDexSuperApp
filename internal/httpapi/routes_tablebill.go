@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"chustapp/internal/catalog"
 	"chustapp/internal/modules/tablebill"
 	"chustapp/internal/payments"
 	"chustapp/internal/tables"
@@ -33,7 +34,8 @@ func billStatus(err error) int {
 		errors.Is(err, tablebill.ErrPendingPayments), errors.Is(err, payments.ErrAlreadyPaid):
 		return http.StatusConflict
 	case errors.Is(err, tablebill.ErrPaymentDisabled), errors.Is(err, payments.ErrBillsDisabled),
-		errors.Is(err, payments.ErrNotConfigured), errors.Is(err, tables.ErrInactive):
+		errors.Is(err, payments.ErrNotConfigured), errors.Is(err, tables.ErrInactive),
+		errors.Is(err, catalog.ErrPaymentNotAccepted):
 		return http.StatusUnprocessableEntity
 	}
 	return http.StatusInternalServerError

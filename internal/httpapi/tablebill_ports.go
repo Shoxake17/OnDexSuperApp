@@ -82,6 +82,11 @@ func billLines(o *orders.Order) []tablebill.Line {
 type tbPayments struct{ s *Server }
 
 func (a tbPayments) StartShare(ctx context.Context, shareID, customerID, restaurantID, channel string) (*tablebill.PayLink, error) {
+	// Restoran onlayn kartani o'chirgan bo'lsa ulush karta bilan to'lanmaydi
+	// (ONDEXECOSY-543): mehmon joyida (naqd/terminal) to'laydi.
+	if err := a.s.cardAccepted(ctx, restaurantID); err != nil {
+		return nil, err
+	}
 	p, err := a.s.Payments.StartForBillShare(ctx, shareID, customerID, restaurantID, channel)
 	if err != nil {
 		return nil, err
