@@ -186,7 +186,13 @@ func childLabel(n xmlNode) string {
 func (s *Screen) Signature() string {
 	var labels []string
 	for _, e := range s.Elements {
-		if e.Clickable || e.Editable {
+		switch {
+		case e.Editable:
+			// Maydon nomi hint yo'q bo'lsa uning MATNI — yozilgach o'zgaradi va
+			// o'sha sahifa "yangi ekran" bo'lib qolardi (2026-11-30: manzil
+			// formasi cheksiz qayta to'ldirildi). Faqat barqaror hint olinadi.
+			labels = append(labels, "✎"+digits.ReplaceAllString(e.Hint, "#"))
+		case e.Clickable:
 			labels = append(labels, digits.ReplaceAllString(e.Label, "#"))
 		}
 	}
@@ -221,6 +227,12 @@ func (s *Screen) Interactive() bool {
 		}
 	}
 	return false
+}
+
+// HasValue — maydonda allaqachon qiymat bor (namuna/hint emas).
+func (e Element) HasValue() bool {
+	t := strings.TrimSpace(e.Text)
+	return t != "" && t != e.Hint
 }
 
 // HasText — ekranda shu matn bormi.

@@ -193,6 +193,29 @@ func TestLoginWaitsSplashAndFindsButtonUnderKeyboard(t *testing.T) {
 	}
 }
 
+// OnDex manzil formasi: nomi hintsiz maydon yozilgach nomi matnga aylanadi —
+// sahifa o'sha bo'lib qoladi va qiymatli maydon qayta to'ldirilmaydi.
+func TestFilledFormSameScreenNoRefill(t *testing.T) {
+	btn := Element{Label: "Saqlash", Clickable: true, Bounds: Rect{0, 0, 9, 9}}
+	empty := &Screen{Package: "p", Elements: []Element{btn, {Label: "Podyezd", Editable: true, Bounds: Rect{0, 10, 9, 19}}}}
+	filled := &Screen{Package: "p", Elements: []Element{btn, {Label: "test", Text: "test", Editable: true, Bounds: Rect{0, 10, 9, 19}}}}
+	hinted := &Screen{Package: "p", Elements: []Element{btn, {Label: "Podyezd", Hint: "Podyezd", Editable: true, Bounds: Rect{0, 10, 9, 19}}}}
+	hintedFilled := &Screen{Package: "p", Elements: []Element{btn, {Label: "Podyezd", Hint: "Podyezd", Text: "test", Editable: true, Bounds: Rect{0, 10, 9, 19}}}}
+	if hinted.Signature() != hintedFilled.Signature() {
+		t.Fatal("hintli maydon: yozilgach imzo o'zgarmasligi kerak")
+	}
+	if empty.Signature() != filled.Signature() {
+		t.Fatal("hintsiz maydon: yozilgach imzo o'zgarmasligi kerak")
+	}
+	f := &fakeApp{}
+	x := &Explorer{Dev: f, Pace: time.Millisecond, Fill: DefaultFill}
+	x.fillFields(context.Background(), filled, nil)
+	x.fillFields(context.Background(), hintedFilled, nil)
+	if len(f.typed) != 0 {
+		t.Fatalf("qiymatli maydonga qayta yozildi: %v", f.typed)
+	}
+}
+
 // OnDex web: yozilgandan keyin maydon nomi yo'qoladi, qiymati "00 000 01 01" —
 // u hali ham telefon maydoni va raqam QAYTA yozilmaydi.
 func TestWebPhoneFieldAfterTyping(t *testing.T) {

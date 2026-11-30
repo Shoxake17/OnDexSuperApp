@@ -473,7 +473,7 @@ func (x *Explorer) fillFields(ctx context.Context, scr *Screen, path []string) {
 		return
 	}
 	for _, e := range scr.Elements {
-		if !e.Editable || x.denied(e.Label) || (x.SkipIDPrefix != "" && strings.HasPrefix(e.ID, x.SkipIDPrefix)) {
+		if !e.Editable || e.HasValue() || x.denied(e.Label) || (x.SkipIDPrefix != "" && strings.HasPrefix(e.ID, x.SkipIDPrefix)) {
 			continue // brauzer manzil qatori — sahifa maydoni emas
 		}
 		v := x.Fill(e.Label)

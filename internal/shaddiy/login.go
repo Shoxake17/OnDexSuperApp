@@ -117,12 +117,32 @@ func (x *Explorer) Login(ctx context.Context, acc Account, codes Codes) error {
 		if scr, err = x.fillLogin(ctx, scr, len(kinds), acc, codes); err != nil {
 			return err
 		}
+		before := scr.Signature()
 		if err := x.pressContinue(ctx, scr); err != nil {
 			return err
 		}
-		x.wait(ctx, 3)
+		if err := x.waitChange(ctx, before); err != nil {
+			return err
+		}
 	}
 	return errors.New("kirish juda ko'p qadam oldi")
+}
+
+// waitChange — tugmadan keyin ekran almashguncha kutadi (server javobi
+// sekin bo'lishi mumkin): aks holda o'sha forma qayta to'ldirilardi.
+func (x *Explorer) waitChange(ctx context.Context, before string) error {
+	x.wait(ctx, 1)
+	for i := 0; i < 10; i++ {
+		scr, err := x.screen(ctx)
+		if err != nil {
+			return err
+		}
+		if scr.Signature() != before {
+			return nil
+		}
+		x.wait(ctx, 0.5)
+	}
+	return nil
 }
 
 // pressContinue — "davom" tugmasini bosadi. Tugma klaviatura ostida qolsa
@@ -163,6 +183,9 @@ func (x *Explorer) fillLogin(ctx context.Context, scr *Screen, n int, acc Accoun
 		done[f.kind] = true
 		if f.kind == "telefon" && phoneFilled(acc.Phone, f.el.Text) {
 			continue // raqam allaqachon yozilgan (oldingi urinish) — qayta qo'shilmasin
+		}
+		if f.kind != "telefon" && f.el.HasValue() {
+			continue // parol/kod yozilgan — ustiga qo'shilsa noto'g'ri bo'ladi
 		}
 		value, err := x.loginValue(ctx, f.kind, acc, codes)
 		if err != nil {
