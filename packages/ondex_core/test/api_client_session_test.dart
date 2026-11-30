@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -100,7 +101,7 @@ void main() {
   );
 
   test(
-    'egasi (mfa_required) — aniq xato, token o\'rnatilmaydi',
+    'egasi (mfa_required) â€” aniq xato, token o\'rnatilmaydi',
     () => run(() async {
       final api = ApiClient(baseUrl: 'http://x');
       await expectLater(
@@ -125,6 +126,50 @@ void main() {
     }),
   );
 
+  // ONDEXECOSY-562: fonda refresh yuborilmaydi â€” ilova old planga chiqquncha
+  // kutadi (muzlatilgan jarayonda javob yo'qolib sessiya yopilardi).
+  test(
+    'deferRefreshInBackground: refresh old planni kutadi, keyin bitta yuboriladi',
+    () => run(() async {
+      final api = ApiClient(baseUrl: 'http://x');
+      await api.merchantVerify('+998900000000', '1', clientId: 'ondex-go');
+      final foreground = Completer<void>();
+      api
+        ..deferRefreshInBackground = true
+        ..foregroundGate = () => foreground.future;
+      validAccess = 'a2';
+      var done = false;
+      final f = Future.wait(
+        List.generate(3, (_) => api.send('GET', '/me')),
+      ).then((r) {
+        done = true;
+        return r;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(refreshCalls, 0, reason: 'fonda refresh yuborilmasligi kerak');
+      expect(done, isFalse);
+      foreground.complete();
+      final res = await f;
+      expect(res.every((m) => m['id'] == 'u1'), isTrue);
+      expect(refreshCalls, 1);
+      expect(api.refreshToken, 'ort_2');
+    }),
+  );
+
+  test(
+    'bayroq o\'chiq (kuryer ilovasi) â€” eshik chaqirilmaydi, refresh darhol',
+    () => run(() async {
+      final api = ApiClient(baseUrl: 'http://x');
+      await api.merchantVerify('+998900000000', '1', clientId: 'ondex-go');
+      var gated = false;
+      api.foregroundGate = () async => gated = true;
+      validAccess = 'a2';
+      expect((await api.send('GET', '/me'))['id'], 'u1');
+      expect(gated, isFalse);
+      expect(refreshCalls, 1);
+    }),
+  );
+
   test(
     'parallel 401 lar BITTA refresh ni kutadi',
     () => run(() async {
@@ -140,7 +185,7 @@ void main() {
   );
 
   test(
-    'refresh rad etilsa — sessiya o\'chadi, onUnauthorized chaqiriladi',
+    'refresh rad etilsa â€” sessiya o\'chadi, onUnauthorized chaqiriladi',
     () => run(() async {
       final api = ApiClient(baseUrl: 'http://x');
       var lost = 0;
@@ -167,7 +212,7 @@ void main() {
   );
 
   test(
-    'refresh paytida tarmoq xatosi — sessiya SAQLANADI, chiqarilmaydi',
+    'refresh paytida tarmoq xatosi â€” sessiya SAQLANADI, chiqarilmaydi',
     () => run(() async {
       final api = ApiClient(baseUrl: 'http://x');
       var lost = 0;
@@ -204,7 +249,7 @@ void main() {
         lost,
         0,
         reason:
-            "noto'g'ri parol sessiya tugashi emas — onUnauthorized chaqirilmaydi",
+            "noto'g'ri parol sessiya tugashi emas â€” onUnauthorized chaqirilmaydi",
       );
       var s = await api.merchantLoginPassword(
         '+998900000000',

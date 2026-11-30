@@ -1,7 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show visibleForTesting, kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/widgets.dart'
+    show WidgetsBinding, AppLifecycleState, AppLifecycleListener;
 
 import 'analytics.dart';
 import 'config.dart';
@@ -445,8 +449,69 @@ class ApiClient {
     await _persist();
   }
 
+  // ┌─ FONDA REFRESH QILINMAYDI (ONDEXECOSY-562, FF-8A) ─────────────────┐
+  // 2026-11-30: mijoz ilovasi fonda refresh yubordi, server tokenni
+  // almashtirdi, Android esa jarayonni muzlatdi — javob ilovaga yetmadi.
+  // 7 soatdan keyin uyg'onganda 20 s timeout "tarmoq xatosi" deb ESKI
+  // tokenni qoldirdi; keyingi refresh "qayta ishlatish" deb ushlanib
+  // sessiya yopildi (mijoz chiqarib yuborildi).
+  //
+  // Bayroq yoqilgan ilovada refresh faqat ilova OLD PLANDA (resumed)
+  // yuboriladi; fonda kelgan 401 ilova ochilguncha kutadi. Faqat Android/
+  // iOS. Kuryer ilovasi BU BAYROQNI YOQMAYDI: u foreground service bilan
+  // fonda tirik ishlaydi va joylashuvni to'xtovsiz yuborishi shart.
+  // └────────────────────────────────────────────────────────────────────┘
+
+  /// Mobil ilova fonda bo'lsa refresh'ni old planga chiqquncha kechiktirish.
+  bool deferRefreshInBackground = false;
+
+  /// Testlar uchun: "old planni kutish" o'rnini bosadi.
+  @visibleForTesting
+  Future<void> Function()? foregroundGate;
+
   Future<_RefreshResult> _refresh() {
-    return _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+    return _refreshing ??= _gatedRefresh().whenComplete(
+      () => _refreshing = null,
+    );
+  }
+
+  Future<_RefreshResult> _gatedRefresh() async {
+    if (deferRefreshInBackground) {
+      await (foregroundGate ?? _waitForeground)();
+    }
+    return _doRefresh();
+  }
+
+  static Future<void> _waitForeground() async {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return;
+    }
+    final WidgetsBinding b;
+    try {
+      b = WidgetsBinding.instance;
+    } catch (_) {
+      return; // binding yo'q (sof Dart test) — kutilmaydi
+    }
+    final s = b.lifecycleState;
+    if (s == null ||
+        s == AppLifecycleState.resumed ||
+        s == AppLifecycleState.inactive) {
+      return;
+    }
+    final done = Completer<void>();
+    final l = AppLifecycleListener(
+      binding: b,
+      onResume: () {
+        if (!done.isCompleted) done.complete();
+      },
+    );
+    try {
+      await done.future;
+    } finally {
+      l.dispose();
+    }
   }
 
   /// Boshqa OnDex servisiga (masalan OnDexMap admin serveri) yuboriladigan

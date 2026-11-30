@@ -29,6 +29,8 @@ void main() async {
   // yangilangan ilova foydalanuvchini chiqarib yubormaydi.
   api.attachStore(tokenStore);
   api.wantCentralSession = true;
+  // Fonda refresh yo'q — javob yo'qolib sessiya yopilmasin (ONDEXECOSY-562).
+  api.deferRefreshInBackground = true;
 
   // MapLibre'ni birinchi xaritadan OLDIN to'g'ri rejimga o'tkazamiz —
   // keyin kech (`map/ondex_brand.dart` izohiga qarang). Har doim:
