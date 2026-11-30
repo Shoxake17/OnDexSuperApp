@@ -52,8 +52,9 @@ type releaseChannel struct {
 }
 
 var releaseChannels = map[string]releaseChannel{
-	"android": {Prefix: "releases/android/", Pubspec: "apps/customer_app/pubspec.yaml", File: "ondex", Name: "OnDex", Route: "/download/android"},
-	"ondexgo": {Prefix: "releases/ondexgo/", Pubspec: "apps/courier_app/pubspec.yaml", File: "ondexgo", Name: "OnDexGO", Route: "/download/ondexgo"},
+	"android":  {Prefix: "releases/android/", Pubspec: "apps/customer_app/pubspec.yaml", File: "ondex", Name: "OnDex", Route: "/download/android"},
+	"ondexgo":  {Prefix: "releases/ondexgo/", Pubspec: "apps/courier_app/pubspec.yaml", File: "ondexgo", Name: "OnDexGO", Route: "/download/ondexgo"},
+	"ondexpro": {Prefix: "releases/ondexpro/", Pubspec: "apps/waiter_app/pubspec.yaml", File: "ondexpro", Name: "OnDexPro", Route: "/download/ondexpro"},
 }
 
 func (c releaseChannel) manifestKey() string { return c.Prefix + "latest.json" }
@@ -61,7 +62,7 @@ func (c releaseChannel) manifestKey() string { return c.Prefix + "latest.json" }
 func channelByName(name string) (releaseChannel, error) {
 	c, ok := releaseChannels[strings.TrimSpace(name)]
 	if !ok {
-		return releaseChannel{}, fmt.Errorf("noma'lum kanal %q (android yoki ondexgo)", name)
+		return releaseChannel{}, fmt.Errorf("noma'lum kanal %q (android, ondexgo yoki ondexpro)", name)
 	}
 	return c, nil
 }

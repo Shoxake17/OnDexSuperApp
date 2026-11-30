@@ -83,7 +83,7 @@ func main() {
 		// (`android_release.go`).
 		androidRelease = flag.String("android-release", "", "ilova APK relizini saytga joylash")
 		releaseVersion = flag.String("release-version", "", "reliz versiyasi X.Y.Z+N (bo'sh — pubspec.yaml dan)")
-		channel        = flag.String("channel", "android", "android (mijoz, /download/android) yoki ondexgo (kuryer, /download/ondexgo)")
+		channel        = flag.String("channel", "android", "android (mijoz, /download/android), ondexgo (kuryer, /download/ondexgo) yoki ondexpro (ofitsiant, /download/ondexpro)")
 	)
 	flag.Parse()
 

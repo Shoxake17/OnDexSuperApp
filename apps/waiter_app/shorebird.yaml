@@ -1,0 +1,20 @@
+# OnDexFlow - o'z OTA yangilanish tizimimiz (Plane ONDEXECOSY-472, OnDexPro: 541).
+#
+# Ilova Shorebird dvigateli bilan yig'iladi, lekin yamoqlarni Shorebird
+# bulutidan EMAS, bizning serverimizdan oladi (`base_url`). Fayllar R2 da.
+#
+# Bu faylda sir yo'q. Yamoqni tekshiradigan OCHIQ kalit build vaqtida
+# `SHOREBIRD_PUBLIC_KEY` dan qo'shiladi (`patch_public_key`) - imzosiz yoki
+# boshqa kalitli yamoq qurilmada o'rnatilmaydi. Kalit ID: cc9e27a357b2fe1f
+# (shaxsiy kalit: %USERPROFILE%\.ondexflow\keys\waiter_app.pem).
+#
+# app_id - admin panel -> OnDexFlow -> "Ilova ulash" da shu qiymat bilan
+# ro'yxatga olinadi.
+app_id: 9bd4a0e1-da16-4f81-b735-4477a5336198
+
+# Yamoq tekshiruvi va yuklash FAQAT shu manzildan.
+base_url: https://api.ondex.uz/flow
+
+# Ilova ochilganda fonda yangi yamoqni tekshiradi va yuklaydi; yamoq
+# KEYINGI ochilishda qo'llanadi.
+auto_update: true

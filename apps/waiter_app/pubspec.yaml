@@ -77,3 +77,5 @@ flutter:
     # ko'rsatmaydi), shuning uchun ovoz — affitsiantning e'tiborini
     # tortadigan yagona vosita.
     - assets/sound/ready.mp3
+    # OnDexFlow (o'z OTA): app_id va server manzili — `shorebird.yaml` izohi.
+    - shorebird.yaml

@@ -18,6 +18,10 @@ func TestReleaseChannels(t *testing.T) {
 	if err != nil || g.manifestKey() != "releases/ondexgo/latest.json" || g.Pubspec != "apps/courier_app/pubspec.yaml" {
 		t.Fatalf("ondexgo: %+v %v", g, err)
 	}
+	p, err := channelByName("ondexpro")
+	if err != nil || p.manifestKey() != "releases/ondexpro/latest.json" || p.Pubspec != "apps/waiter_app/pubspec.yaml" {
+		t.Fatalf("ondexpro: %+v %v", p, err)
+	}
 	if _, err := channelByName("boshqa"); err == nil {
 		t.Fatal("noma'lum kanal rad etilishi kerak")
 	}
