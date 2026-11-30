@@ -168,10 +168,11 @@ func readAPK(path string) (*apkInfo, error) {
 	}
 	defer z.Close()
 	info := &apkInfo{libapps: map[string][]byte{}, entries: map[string]string{}, yaml: map[string]string{}}
+	aab := strings.EqualFold(filepath.Ext(path), ".aab")
 	for _, f := range z.File {
-		name := f.Name
-		if strings.HasPrefix(name, "META-INF/") {
-			continue // imzo fayllari har build'da boshqacha
+		name, ok := entryName(f.Name, aab)
+		if !ok {
+			continue
 		}
 		rc, err := f.Open()
 		if err != nil {
@@ -219,6 +220,30 @@ func checkFlowBuild(info *apkInfo, pub, api string) error {
 		return errors.New("APK dagi patch_public_key shu kalitniki emas — build SHOREBIRD_PUBLIC_KEY bilan qilinmagan")
 	}
 	return nil
+}
+
+// entryName — arxiv ichidagi fayl nomi (APK ko'rinishida). AAB (Play Market,
+// OnDexPro — Plane 541) da modul fayllari `base/` ichida: `base/lib/<abi>/
+// libapp.so`, `base/assets/flutter_assets/shorebird.yaml` — prefiks olib
+// tashlanadi, shunda APK uchun yozilgan tekshiruvlar o'zgarmaydi.
+// Imzo (META-INF) va AAB build metama'lumotlari (BUNDLE-METADATA,
+// BundleConfig.pb) solishtirishdan chiqariladi — har build'da farq qiladi
+// yoki yamoqqa aloqasi yo'q. Reliz va uning yamoqlari BIR XIL formatda
+// (ikkalasi AAB yoki ikkalasi APK) yig'ilishi kerak: fayl ro'yxati farqlanadi.
+func entryName(name string, aab bool) (string, bool) {
+	if strings.HasPrefix(name, "META-INF/") {
+		return "", false
+	}
+	if !aab {
+		return name, true
+	}
+	if strings.HasPrefix(name, "BUNDLE-METADATA/") || name == "BundleConfig.pb" {
+		return "", false
+	}
+	if rest, ok := strings.CutPrefix(name, "base/"); ok {
+		return strings.TrimPrefix(rest, "root/"), true
+	}
+	return name, true
 }
 
 func cmdInspect(args []string) error {
