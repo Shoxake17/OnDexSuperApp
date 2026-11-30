@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"sync"
@@ -46,6 +47,7 @@ type chain struct {
 
 	n        int
 	problems []string
+	created  []string // shu yugurishda yaratilgan buyurtmalar (xatoda yopiladi)
 	feeds    []*feed
 	// phone — bo'lsa kuryer va ofitsiant qadamlari telefondagi HAQIQIY
 	// OnDexGO/OnDexPro'da bosiladi (`-telefon`), API faqat tekshiradi.
@@ -89,12 +91,14 @@ func runZanjir(which string, onPhone bool) error {
 	if which == "" || which == "yetkazish" {
 		fmt.Println("\n━━━ 1. Yetkazish zanjiri ━━━")
 		if err := c.delivery(); err != nil {
+			c.abandonOpen()
 			return fmt.Errorf("yetkazish zanjiri: %w", err)
 		}
 	}
 	if which == "" || which == "stol" {
 		fmt.Println("\n━━━ 2. Stol (QR) zanjiri ━━━")
 		if err := c.dineIn(); err != nil {
+			c.abandonOpen()
 			return fmt.Errorf("stol zanjiri: %w", err)
 		}
 	}
@@ -108,6 +112,45 @@ func runZanjir(which string, onPhone bool) error {
 func (c *chain) ok(format string, args ...any) {
 	c.n++
 	fmt.Printf("  ✔ %2d. %s\n", c.n, fmt.Sprintf(format, args...))
+}
+
+// courierDistanceKM — kuryerning serverdagi oxirgi joylashuvidan test
+// restorangacha (joylashuv yo'q bo'lsa — cheksiz).
+func (c *chain) courierDistanceKM() float64 {
+	var k map[string]any
+	if c.a.call("GET", "/couriers/"+c.courierID, c.cour, nil, &k) != nil || num(k, "lat") == 0 {
+		return math.Inf(1)
+	}
+	la1, lo1 := num(k, "lat")*math.Pi/180, num(k, "lng")*math.Pi/180
+	la2, lo2 := c.lat*math.Pi/180, c.lng*math.Pi/180
+	h := math.Pow(math.Sin((la2-la1)/2), 2) + math.Cos(la1)*math.Cos(la2)*math.Pow(math.Sin((lo2-lo1)/2), 2)
+	return 2 * 6371 * math.Asin(math.Sqrt(h))
+}
+
+// abandonOpen — zanjir yiqilsa, shu yugurishda yaratilgan va yakunlanmagan
+// buyurtmalar osilib qolmasin (2026-11-30: #7898858 kuryer qidiruvida qoldi).
+// Mijoz "yaratildi/qabul qilindi" da bekor qila oladi; tayyor stol
+// buyurtmasini restoran "olib borildi" deb yopadi. Boshqasi — ID bilan aytiladi.
+func (c *chain) abandonOpen() {
+	for _, id := range c.created {
+		st := c.status(id)
+		var err error
+		switch st {
+		case "", "delivered", "served", "cancelled", "rejected", "not_picked_up":
+			continue
+		case "created", "accepted":
+			err = c.move(c.cust, id, "cancelled", 0)
+		case "ready":
+			err = c.move(c.mer, id, "served", 0) // faqat stol buyurtmasida o'tadi
+		default:
+			err = fmt.Errorf("holat %q — avtomatik yopib bo'lmaydi", st)
+		}
+		if err != nil {
+			c.note("buyurtma %s ochiq qoldi (%s): %v", id, st, err)
+		} else {
+			c.note("yiqilgan zanjir buyurtmasi yopildi: %s (%s edi)", id, st)
+		}
+	}
 }
 
 // fail — zanjirni to'xtatmaydigan, lekin yakunda xato sifatida qaytadigan muammo.
@@ -316,9 +359,21 @@ func (c *chain) panelOrigins() {
 // courierShift — kuryer liniyaga chiqadi (telefonda yoki API orqali).
 func (c *chain) courierShift() error {
 	if c.phone != nil {
-		// Joylashuvni telefon O'ZI yuboradi (haqiqiy GPS): soxta restoran
-		// nuqtasi "teleport" himoyasini ishga tushirib, haqiqiy joyni
-		// 1 daqiqa rad ettirardi (2026-11-30 logi).
+		// Test restoran Chustda, sinov telefoni esa boshqa shaharda bo'lishi
+		// mumkin: dispatch kuryerni restorandan 7 km ichida qidiradi va
+		// telefonning haqiqiy GPS'i bilan taklif umuman kelmaydi (2026-11-30
+		// 23:05). Shuning uchun telefon liniyaga chiqishidan OLDIN joylashuv
+		// restoran yoniga yoziladi; keyingi haqiqiy GPS nuqtalari "teleport"
+		// himoyasida ~1 daqiqa rad etiladi (logda WARN) — taklif shu oraliqda.
+		if km := c.courierDistanceKM(); km > 7 {
+			if err := c.a.call("POST", "/couriers/"+c.courierID+"/location", c.cour,
+				map[string]float64{"lat": c.lat, "lng": c.lng}, nil); err != nil {
+				c.fail("telefon restorandan %.0f km uzoqda va joylashuvni restoran yoniga qo'yib bo'lmadi (%v) — "+
+					"taklif kelmaydi; test restoranni sinov joyiga ko'chirish kerak", km, err)
+			} else {
+				c.note("telefon restorandan %.0f km uzoqda — sinov uchun kuryer joylashuvi restoran yoniga qo'yildi", km)
+			}
+		}
 		if err := c.phone.courierOnline(); err != nil {
 			return fmt.Errorf("telefon (OnDexGO): %w", err)
 		}
@@ -380,6 +435,7 @@ func (c *chain) delivery() error {
 		return fmt.Errorf("buyurtma berish: %w", err)
 	}
 	id := str(o, "id")
+	c.created = append(c.created, id)
 	if str(o, "status") != "created" || num(o, "total_tiyin") != num(q, "total_tiyin") {
 		return fmt.Errorf("buyurtma noto'g'ri: holat %v, jami %v (narx %v)", o["status"], o["total_tiyin"], q["total_tiyin"])
 	}
@@ -498,6 +554,7 @@ func (c *chain) dineIn() error {
 		return fmt.Errorf("stol buyurtmasi: %w", err)
 	}
 	id := str(o, "id")
+	c.created = append(c.created, id)
 	if str(o, "type") != "dine_in" || num(o, "delivery_fee_tiyin") != 0 {
 		return fmt.Errorf("stol buyurtmasi noto'g'ri: tur %v, yetkazish %v", o["type"], o["delivery_fee_tiyin"])
 	}
