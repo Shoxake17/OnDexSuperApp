@@ -32,6 +32,7 @@ import (
 const usage = `foydalanish:
   shaddiy kalit                          (bir marta: QA kaliti + raqamlar config.json'ga)
   shaddiy tayyorla                       (QA akkauntlari, test restoran xodimlari, menyu)
+  shaddiy zanjir [yetkazish|stol]        (buyurtma zanjiri: mijoz -> restoran -> kuryer / ofitsiant)
   shaddiy run [-faqat ondex,go,pro,web,merchant,admin,tma] [-sekin|-tez] [-qadam 400]
   shaddiy ssenariy [-yangi 3] [-sekin|-tez]
   shaddiy maqsad -ilova ondex "o'zbekcha maqsad" [-sekin|-tez]`
@@ -60,6 +61,11 @@ func main() {
 		return
 	case "tayyorla":
 		if err := runTayyorla(); err != nil {
+			fail(err)
+		}
+		return
+	case "zanjir":
+		if err := runZanjir(strings.TrimSpace(fs.Arg(0))); err != nil {
 			fail(err)
 		}
 		return

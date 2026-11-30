@@ -356,19 +356,36 @@ func (a *qaAPI) merchant(acc *shaddiy.Account, cfg *shaddiy.Config) (string, err
 			}
 		}
 	}
-	// Menyu: kamida 2 taom.
-	var menu []json.RawMessage
-	_ = a.call("GET", "/restaurants/"+rid+"/products", tok, nil, &menu)
-	for i, p := range []map[string]any{{"name": "Shaddiy osh", "category": "Taomlar", "price_tiyin": 100000},
-		{"name": "Shaddiy choy", "category": "Ichimliklar", "price_tiyin": 50000}} {
+	return rid, a.menu(tok, rid)
+}
+
+// menu — kamida 2 ta SOTUVDAGI taom. `available` berilmasa taom o'chiq
+// yaratiladi (2026-11-30: zanjir "sotuvdagi taom yo'q" deb to'xtadi) —
+// mavjud o'chiq QA taomlari ham yoqiladi (POST to'liq yozuv bilan yangilaydi).
+func (a *qaAPI) menu(tok, rid string) error {
+	var menu []map[string]any
+	if err := a.call("GET", "/restaurants/"+rid+"/products", tok, nil, &menu); err != nil {
+		return fmt.Errorf("menyu: %w", err)
+	}
+	for _, p := range menu {
+		if p["available"] == true {
+			continue
+		}
+		p["available"] = true
+		if err := a.call("POST", "/restaurants/"+rid+"/products", tok, p, nil); err != nil {
+			return fmt.Errorf("taomni sotuvga qo'yish: %w", err)
+		}
+	}
+	for i, p := range []map[string]any{{"name": "Shaddiy osh", "category": "Taomlar", "price_tiyin": 100000, "available": true},
+		{"name": "Shaddiy choy", "category": "Ichimliklar", "price_tiyin": 50000, "available": true}} {
 		if i < len(menu) {
 			continue
 		}
 		if err := a.call("POST", "/restaurants/"+rid+"/products", tok, p, nil); err != nil {
-			return rid, fmt.Errorf("taom: %w", err)
+			return fmt.Errorf("taom: %w", err)
 		}
 	}
-	return rid, nil
+	return nil
 }
 
 func (a *qaAPI) admin(acc *shaddiy.Account) error {
