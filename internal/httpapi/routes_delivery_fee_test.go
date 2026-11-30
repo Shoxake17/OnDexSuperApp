@@ -51,6 +51,51 @@ func courierBody(phone, extra string) string {
 	return `{"first_name":"Jasur","phone":"` + phone + `","position":"courier","app_access":true` + extra + `}`
 }
 
+// listedFee — GET /restaurants dagi A restoranning ko'rsatilgan yetkazish haqi.
+func listedFee(t *testing.T, f staffFixture) int64 {
+	t.Helper()
+	w := do(t, f.h, "GET", "/restaurants", f.jwt["customer"], "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /restaurants: %d — %s", w.Code, w.Body.String())
+	}
+	var list []struct {
+		ID  string `json:"id"`
+		Fee *int64 `json:"delivery_fee_tiyin"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range list {
+		if r.ID == testRestA {
+			if r.Fee == nil {
+				t.Fatal("A restoranda delivery_fee_tiyin yo'q")
+			}
+			return *r.Fee
+		}
+	}
+	t.Fatal("A restoran ro'yxatda yo'q")
+	return 0
+}
+
+// ONDEXECOSY-551: ro'yxatdagi haq endi 60 s keshda — xodim o'zgarsa
+// kesh DARHOL tozalanishi shart, aks holda mijoz eski haqni ko'radi.
+func TestListedDeliveryFeeFollowsStaffChangeImmediately(t *testing.T) {
+	f := staffServer(t)
+	if got := listedFee(t, f); got != 0 {
+		t.Fatalf("kuryersiz haq %d, 0 kutilgan", got)
+	}
+	m := createStaff(t, f, courierBody("+998901110009", `"delivery_pay_tiyin":800000`))
+	if got := listedFee(t, f); got != 800_000 {
+		t.Fatalf("kuryer qo'shilgach haq %d, 800000 kutilgan", got)
+	}
+	if code, body := patchStaff(t, f, m.ID, `{"delivery_pay_tiyin":600000}`); code != http.StatusOK {
+		t.Fatalf("patch: %d %s", code, body)
+	}
+	if got := listedFee(t, f); got != 600_000 {
+		t.Fatalf("tahrirdan keyin haq %d, 600000 kutilgan (eski kesh)", got)
+	}
+}
+
 func patchStaff(t *testing.T, f staffFixture, id, body string) (int, string) {
 	t.Helper()
 	w := do(t, f.h, "PATCH", staffPathA+"/"+id, f.jwt["a"], body)

@@ -2,8 +2,10 @@ package httpapi
 
 import (
 	"context"
+	"sync"
 	"time"
 
+	"chustapp/internal/catalog"
 	"chustapp/internal/orders"
 	"chustapp/internal/ttlcache"
 )
@@ -38,6 +40,13 @@ type restaurantDerived struct {
 	etaMin      int
 	etaMax      int
 	reservable  bool // bron yoqilgan + sig'imli stol bor
+	// Yetkazish haqi (kuryer maoshi rejimi, staff.DeliveryFee) — FAQAT
+	// ro'yxatda ko'rsatish uchun; checkout uni o'zi qayta hisoblaydi.
+	// ONDEXECOSY-551: avval har so'rovda har restoran uchun keshsiz
+	// staff so'rovi edi (N restoran = N so'rov). Xodim o'zgarsa kalit
+	// darhol bekor qilinadi (routes_staff.go audit).
+	fee   int64
+	feeOK bool
 }
 
 func newRestaurantDerivedCache() *ttlcache.Cache[restaurantDerived] {
@@ -74,6 +83,11 @@ func (s *Server) derivedFor(reqCtx context.Context, restaurantID string) restaur
 				d.reservable = s.bookableTablesCtx(ctx, restaurantID) > 0
 			}
 		}
+		if s.StaffSvc != nil {
+			if fee, err := s.StaffSvc.DeliveryFee(ctx, restaurantID); err == nil {
+				d.fee, d.feeOK = fee, true
+			}
+		}
 		return d, nil
 	}
 	if s.restDerived == nil {
@@ -85,6 +99,30 @@ func (s *Server) derivedFor(reqCtx context.Context, restaurantID string) restaur
 		return restaurantDerived{}
 	}
 	return d
+}
+
+// prefetchDerived — ro'yxatdagi restoranlar keshini PARALLEL to'ldiradi
+// (eng ko'pi 8 tadan). Kesh muddati tugaganda `sceneViewMany` har restoran
+// uchun 4-5 ta so'rovni KETMA-KET kutardi — GET /restaurants dumidagi
+// 0.7-1.1 s (ONDEXECOSY-551). Keshda bori darhol qaytadi.
+func (s *Server) prefetchDerived(ctx context.Context, list []*catalog.Restaurant) {
+	if s.restDerived == nil || len(list) < 2 {
+		return
+	}
+	sem := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for _, rest := range list {
+		if rest == nil {
+			continue
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(id string) {
+			defer func() { <-sem; wg.Done() }()
+			s.derivedFor(ctx, id)
+		}(rest.ID)
+	}
+	wg.Wait()
 }
 
 // invalidateRestaurantDerived — restoran ko'rsatkichlari o'zgardi (yangi baho).

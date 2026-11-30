@@ -146,6 +146,10 @@ func (s *Server) registerStaffRoutes(mux *http.ServeMux) {
 	}
 
 	audit := func(r *http.Request, action, restaurantID string, m *staff.Member) {
+		// Har xodim o'zgarishi (yaratish/tahrir/holat) shu yerdan o'tadi:
+		// kuryer maoshi yetkazish haqini belgilaydi, u esa restoran
+		// ro'yxatida keshlangan (restaurant_derived.go) — darhol yangilansin.
+		s.invalidateRestaurantDerived(restaurantID)
 		c := claimsFrom(r)
 		// Ism va telefon LOGGA YOZILMAYDI (shaxsiy ma'lumot) — faqat ID'lar.
 		slog.Info("xodimlar: "+action, "restaurant", restaurantID, "staff", m.ID,

@@ -67,6 +67,12 @@ func (s *Server) withDeliveryFee(ctx context.Context, v catalog.Restaurant) cata
 	if s.StaffSvc == nil {
 		return v
 	}
+	if d := s.derivedFor(ctx, v.ID); d.feeOK {
+		fee := d.fee
+		v.DeliveryFeeTiyin = &fee
+		return v
+	}
+	// Kesh yuklanmadi (masalan reyting so'rovi yiqildi) — haqni to'g'ridan.
 	fee, err := s.StaffSvc.DeliveryFee(ctx, v.ID)
 	if err != nil {
 		return v
@@ -125,6 +131,7 @@ func (s *Server) withRating(ctx context.Context, v catalog.Restaurant) catalog.R
 func (s *Server) sceneViewMany(r *http.Request, list []*catalog.Restaurant) []catalog.Restaurant {
 	out := make([]catalog.Restaurant, 0, len(list))
 	signed := s.hasValidSession(r)
+	s.prefetchDerived(r.Context(), list)
 	for _, rest := range list {
 		if rest == nil {
 			continue
