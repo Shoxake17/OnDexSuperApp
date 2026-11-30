@@ -541,7 +541,19 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
         _handleOrderStatus(e);
       case 'auto_offline':
         _handleAutoOffline(e);
+      case 'courier_status':
+        _handleCourierStatus(e);
     }
+  }
+
+  /// Liniya holati serverda o'zgardi (boshqa qurilma, admin, avtomatik).
+  /// Busiz ochiq ilova "Liniyada" ko'rsatib turaverardi, server esa kuryerni
+  /// bo'sh deb bilmasdi — taklif kelmasdi (2026-11-30).
+  void _handleCourierStatus(Map<String, dynamic> e) {
+    final available = e['available'];
+    if (available is! bool || available == _online) return;
+    setState(() => _online = available);
+    _applyOnlineSideEffects(available);
   }
 
   /// Server kuryerni ketma-ket javobsiz takliflardan keyin liniyadan chiqardi

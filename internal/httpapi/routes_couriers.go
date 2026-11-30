@@ -248,11 +248,18 @@ func (s *Server) registerCourierRoutes(mux *http.ServeMux) {
 			// tugatadi), ya'ni kanalni to'ldirmaydi — joylashuv
 			// yangilanishlari esa bu yerga ATAYLAB yuborilmaydi
 			// (ular sekundiga bir necha marta keladi).
-			s.Hub.Send(adminTopic(), map[string]any{
+			status := map[string]any{
 				"type":       "courier_status",
 				"courier_id": courierID,
 				"available":  req.Available,
-			})
+			}
+			s.Hub.Send(adminTopic(), status)
+			// Kuryerning O'Z ilovasiga ham (boshqa qurilma, admin yoki
+			// avtomatik o'zgartirsa). Avval faqat admin kanaliga ketardi:
+			// ochiq turgan OnDexGO "Liniyada" ko'rsatib turaverardi, server
+			// esa kuryerni bo'sh deb bilmasdi — taklif kelmas, kuryer sababini
+			// bilmasdi (2026-11-30, Shaddiy zanjir -telefon).
+			s.Hub.Send(restaurantTopic(courierID), status)
 			writeJSON(w, http.StatusOK, map[string]bool{"available": req.Available})
 		}))
 
