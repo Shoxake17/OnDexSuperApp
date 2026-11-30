@@ -263,4 +263,10 @@ func TestPanelWebBFFRootPrefixAndLegacy(t *testing.T) {
 	if metricSurface("/apix") != "api" || metricSurface("/v2/me") != "api" {
 		t.Fatal("BFF tashqarisi api bo'lishi kerak")
 	}
+	// ONDEXECOSY-549: admin BFF o'z yorlig'ida, api ichida emas.
+	for _, p := range []string{adminWebPrefix, adminWebPrefix + "/v2/me"} {
+		if got := metricSurface(p); got != "admin_web" {
+			t.Fatalf("admin metrika yuzasi %s = %q", p, got)
+		}
+	}
 }

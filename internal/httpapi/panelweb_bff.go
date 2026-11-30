@@ -56,6 +56,7 @@ const (
 // webBFF — bitta web panel BFF sozlamasi.
 type webBFF struct {
 	name        string // log va xatolar uchun
+	surface     string // metrika yorlig'i (ondex_http_* surface)
 	prefixes    []string
 	cookieName  string
 	clientID    string
@@ -68,6 +69,7 @@ type webBFF struct {
 
 var merchantWebBFF = webBFF{
 	name:       "merchant",
+	surface:    "panel_web",
 	prefixes:   []string{panelWebPrefix, panelWebLegacyPrefix},
 	cookieName: panelWebCookieName,
 	clientID:   identity.PanelWebClientID,
@@ -94,6 +96,7 @@ var merchantWebBFF = webBFF{
 
 var adminWebBFF = webBFF{
 	name:       "admin",
+	surface:    "admin_web",
 	prefixes:   []string{adminWebPrefix},
 	cookieName: adminWebCookieName,
 	clientID:   identity.AdminPanelWebClientID,

@@ -142,11 +142,16 @@ func withMetrics(next http.Handler) http.Handler {
 	})
 }
 
-// metricSurface — so'rov qaysi yuzadan kelgan (BFF yoki to'g'ridan-to'g'ri).
+// metricSurface — so'rov qaysi yuzadan kelgan: merchant BFF (panel_web),
+// admin BFF (admin_web) yoki to'g'ridan-to'g'ri (api). admin_web avval
+// "api" ichiga qo'shilib ketardi — admin panel sekinligi alohida
+// ko'rinmasdi (ONDEXECOSY-549).
 func metricSurface(path string) string {
-	for _, p := range merchantWebBFF.prefixes {
-		if path == p || strings.HasPrefix(path, p+"/") {
-			return "panel_web"
+	for _, b := range []*webBFF{&merchantWebBFF, &adminWebBFF} {
+		for _, p := range b.prefixes {
+			if path == p || strings.HasPrefix(path, p+"/") {
+				return b.surface
+			}
 		}
 	}
 	return "api"
