@@ -7,13 +7,17 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
+
+	"chustapp/internal/payments"
 )
 
 // NewID — 8 baytlik kriptografik tasodifiy identifikator.
@@ -84,6 +88,9 @@ func humanDuration(secs int) string {
 	return strconv.Itoa(m) + " daqiqa " + strconv.Itoa(s) + " soniya"
 }
 
+// statusClientClosed — mijoz javobni kutmay uzdi (nginx'dagi 499 odati).
+const statusClientClosed = 499
+
 // httpError — xatoni mijozga qaytaradi.
 //
 // MUHIM: 5xx (server ichidagi nosozlik) uchun xatoning HAQIQIY matni
@@ -93,6 +100,26 @@ func humanDuration(secs int) string {
 // xabar boradi. 4xx — domen xatolari (masalan "savat bo'sh") — mijozga
 // tushunarli bo'lishi kerak, shuning uchun ular o'zgarishsiz uzatiladi.
 func httpError(w http.ResponseWriter, status int, err error) {
+	// Mijoz so'rovni o'zi uzdi (ekrandan chiqdi, tarmoq) — server nosozligi
+	// EMAS: 500/ERROR sifatida yozilsa haqiqiy xatolarni ko'mib, 5xx
+	// metrikasini soxta oshirardi (2026-11-30 logida 3 ta).
+	if errors.Is(err, context.Canceled) {
+		slog.Info("mijoz so'rovni bekor qildi", "err", err)
+		writeJSON(w, statusClientClosed, map[string]string{"error": "so'rov bekor qilindi"})
+		return
+	}
+	// To'lov provayderi RAD ETDI (masalan do'kon hisobi hali ochilmagan:
+	// "opening_account") — bizning nosozlik emas va qayta urinish yordam
+	// bermaydi. Avval 500 "server xatosi" qaytardi: mijoz sababini bilmasdi.
+	var pe *payments.ProviderError
+	if errors.As(err, &pe) {
+		slog.Warn("to'lov provayderi rad etdi", "code", pe.Code, "msg", pe.Message)
+		writeJSON(w, http.StatusBadGateway, map[string]string{
+			"error": "karta orqali to'lov hozircha ishlamayapti — naqd to'lovni tanlang yoki keyinroq urinib ko'ring",
+			"code":  "payment_provider_rejected",
+		})
+		return
+	}
 	if status >= 500 {
 		slog.Error("server xatosi", "status", status, "err", err)
 		writeJSON(w, status, map[string]string{"error": "server xatosi, keyinroq urinib ko'ring"})

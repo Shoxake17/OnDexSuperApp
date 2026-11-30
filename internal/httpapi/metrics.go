@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"strconv"
@@ -104,6 +105,9 @@ func captureRoute(mux *http.ServeMux) http.Handler {
 	})
 }
 
+// slowRequest — bundan uzoq davom etgan so'rov logga yoziladi.
+const slowRequest = 700 * time.Millisecond
+
 // withMetrics — har so'rovni hisoblaydi va vaqtini o'lchaydi.
 func withMetrics(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -122,7 +126,16 @@ func withMetrics(next http.Handler) http.Handler {
 				mw.count(code)
 			}
 			if !mw.hijacked {
-				httpDuration.WithLabelValues(mw.route(), mw.surface).Observe(time.Since(start).Seconds())
+				d := time.Since(start)
+				httpDuration.WithLabelValues(mw.route(), mw.surface).Observe(d.Seconds())
+				// Sekin so'rov — QAYSI endpoint ekanini logdan bilish uchun
+				// (gistogramma faqat taqsimotni beradi). 2026-11-30 qo'lda
+				// sinovda kirish endpointlari p95 0.5-1.9 s edi, sababi
+				// aniqlanmadi — shu qator aniqlaydi.
+				if d >= slowRequest {
+					slog.Warn("sekin so'rov", "route", mw.route(), "surface", mw.surface,
+						"status", mw.status, "ms", d.Milliseconds())
+				}
 			}
 		}()
 		next.ServeHTTP(mw, r.WithContext(context.WithValue(r.Context(), routeBoxKey{}, box)))
