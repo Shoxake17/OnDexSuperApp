@@ -53,6 +53,27 @@ void main() {
       }
       expect(taps, 0);
     });
+
+    // 2026-11-30 (ONDEXECOSY-535): panel ichida tugma yorlig'i sarlavha matni
+    // bilan bitta tugunga qo'shilib ketardi — TalkBack butun panelning
+    // markazini bosardi va kuryer liniyaga chiqolmasdi.
+    testWidgets('power — panel ichida O\'Z semantik tuguni, tor joyda', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(_host(CourierBottomPanel(
+        maxHeight: 600,
+        expanded: false,
+        onExpandedChanged: (_) {},
+        // Haqiqiy ilovadagidek tafsilot bor — sarlavhadagi vertikal surish
+        // detektori o'z semantik tugunini oladi (aynan shunga qo'shilib ketardi).
+        cards: const Text('Restoran'),
+        header: CourierStatusHeader(online: false, enabled: true, busy: false, onPowerTap: () {}),
+      )));
+      final node = find.bySemanticsLabel('Liniyaga chiqish');
+      expect(node, findsOneWidget);
+      final size = tester.getSemantics(node).rect.size;
+      expect(size.width, lessThan(100), reason: 'tugma butun sarlavhaga cho\'zilmasin');
+      handle.dispose();
+    });
   });
 
   group('CourierInfoCards', () {

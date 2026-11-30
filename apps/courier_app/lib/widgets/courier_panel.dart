@@ -72,7 +72,13 @@ class CourierStatusHeader extends StatelessWidget {
         : (online ? 'Buyurtmalar qabul qilinmoqda' : 'Buyurtma olish uchun liniyaga chiqing');
     return Row(
       children: [
+        // container: true — tugma O'Z semantik tuguni bo'lsin. Busiz yorliq
+        // ota tugunga (panelning vertikal surish detektori) qo'shilib, butun
+        // sarlavha bitta "tugma"ga aylanardi: TalkBack va Shaddiy uning
+        // markazini bosardi — quvvat tugmasi esa chap chetda, bosilmasdi
+        // (2026-11-30, ONDEXECOSY-535).
         Semantics(
+          container: true,
           button: true,
           enabled: enabled && !busy,
           label: online ? 'Liniyadan chiqish' : 'Liniyaga chiqish',
