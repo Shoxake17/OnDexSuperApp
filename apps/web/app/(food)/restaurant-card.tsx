@@ -3,6 +3,7 @@
 import { Clock, MapPin, Star, Store } from "lucide-react";
 import Link from "next/link";
 import { fullImageUrl } from "@/lib/images";
+import { restaurantPath } from "@/lib/restaurant-url";
 import type { Restaurant } from "@/lib/types";
 import { useRestaurantOpenStatus } from "@/lib/use-restaurant-open-status";
 
@@ -138,7 +139,7 @@ export default function RestaurantCard({
 
   if (!status.open) return card;
   return (
-    <Link href={`/restaurants/${r.id}`} className="block">
+    <Link href={restaurantPath(r)} className="block">
       {card}
     </Link>
   );

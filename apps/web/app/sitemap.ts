@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { publicFetch } from "@/lib/api";
+import { restaurantPath } from "@/lib/restaurant-url";
 import type { Restaurant } from "@/lib/types";
 
 // Ochiq (auth talab qilmaydigan) sahifalar — Home + har bir restoran
@@ -35,7 +36,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.5,
     },
     ...restaurants.map((r) => ({
-      url: `${SITE_URL}/restaurants/${r.id}`,
+      url: `${SITE_URL}${restaurantPath(r)}`, // WEB-SLUG (565)
       changeFrequency: "hourly" as const,
       priority: 0.8,
     })),

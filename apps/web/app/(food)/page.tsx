@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { publicFetch } from "@/lib/api";
 import { safeJsonLdHtml } from "@/lib/json-ld";
 import { getSessionToken } from "@/lib/session";
+import { restaurantPath } from "@/lib/restaurant-url";
+import { SITE_URL } from "@/lib/site";
 import type { Restaurant } from "@/lib/types";
 import HomeContent from "./home-content";
 
@@ -65,7 +67,7 @@ export default async function HomePage() {
         "@type": "Restaurant",
         name: r.name,
         address: r.address || undefined,
-        url: `https://eats.ondex.uz/restaurants/${r.id}`,
+        url: `${SITE_URL}${restaurantPath(r)}`,
       },
     })),
   };
