@@ -88,7 +88,9 @@ func (x *Explorer) Login(ctx context.Context, acc Account, codes Codes) error {
 		if err := x.Control.Wait(ctx); err != nil {
 			return err
 		}
-		scr, err := x.Dev.Dump(ctx)
+		// Tinch ekran: splash yoki o'tish paytidagi bo'sh surat "kirildi" deb
+		// o'qilmasin (2026-11-30: OnDex 0 qadam, OnDex web soxta "kirildi").
+		scr, err := x.settled(ctx)
 		if err != nil {
 			return err
 		}
@@ -115,18 +117,38 @@ func (x *Explorer) Login(ctx context.Context, acc Account, codes Codes) error {
 		if scr, err = x.fillLogin(ctx, scr, len(kinds), acc, codes); err != nil {
 			return err
 		}
-		if btn, ok := continueButton(scr); ok {
-			bx, by := btn.Bounds.Center()
-			if err := x.Dev.Tap(ctx, bx, by); err != nil {
-				return err
-			}
-			x.step("bosish", btn.Label, "")
-		} else {
-			_ = x.Dev.Key(ctx, "KEYCODE_ENTER")
+		if err := x.pressContinue(ctx, scr); err != nil {
+			return err
 		}
 		x.wait(ctx, 3)
 	}
 	return errors.New("kirish juda ko'p qadam oldi")
+}
+
+// pressContinue — "davom" tugmasini bosadi. Tugma klaviatura ostida qolsa
+// (OnDexPro: passkey bloki tufayli forma baland — tugma daraxtda o'lchamsiz)
+// ENTER bilan klaviatura yopiladi va tugma qayta qidiriladi.
+func (x *Explorer) pressContinue(ctx context.Context, scr *Screen) error {
+	btn, ok := continueButton(scr)
+	if !ok {
+		if err := x.Dev.Key(ctx, "KEYCODE_ENTER"); err != nil {
+			return err
+		}
+		x.wait(ctx, 1)
+		next, err := x.screen(ctx)
+		if err != nil {
+			return err
+		}
+		if btn, ok = continueButton(next); !ok {
+			return nil // ENTER o'zi yuborgan bo'lishi mumkin
+		}
+	}
+	bx, by := btn.Bounds.Center()
+	if err := x.Dev.Tap(ctx, bx, by); err != nil {
+		return err
+	}
+	x.step("bosish", btn.Label, "")
+	return nil
 }
 
 // fillLogin — ekrandagi barcha kirish maydonlarini to'ldiradi; har yozishdan
@@ -139,6 +161,9 @@ func (x *Explorer) fillLogin(ctx context.Context, scr *Screen, n int, acc Accoun
 			break
 		}
 		done[f.kind] = true
+		if f.kind == "telefon" && phoneFilled(acc.Phone, f.el.Text) {
+			continue // raqam allaqachon yozilgan (oldingi urinish) — qayta qo'shilmasin
+		}
 		value, err := x.loginValue(ctx, f.kind, acc, codes)
 		if err != nil {
 			return nil, fmt.Errorf("kirish (%s): %w", f.kind, err)
@@ -207,6 +232,18 @@ func phoneInput(phone string, e Element) string {
 	return phone
 }
 
+// phoneFilled — maydonda shu raqam allaqachon bor (web uni "00 000 01 01"
+// deb formatlaydi, native "+998000000101").
+func phoneFilled(phone, text string) bool {
+	d := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, text)
+	return len(d) >= 9 && strings.HasSuffix(phone, d[len(d)-9:])
+}
+
 // localPhoneHint — namuna mahalliy raqammi ("90 123 45 67": 9 raqam, +998'siz).
 func localPhoneHint(h string) bool {
 	if strings.Contains(h, "+") {
@@ -254,7 +291,8 @@ func fieldKind(e Element, totpScreen bool) string {
 	switch {
 	case strings.Contains(l, "telefon") || strings.Contains(l, "phone") ||
 		strings.HasPrefix(strings.TrimSpace(e.Text), "+998") || strings.HasPrefix(strings.TrimSpace(e.Label), "+998") ||
-		localPhoneHint(e.Hint):
+		localPhoneHint(e.Hint) || localPhoneHint(e.Text):
+		// Text: yozilgandan keyin web maydon nomini yo'qotadi, qiymati "00 000 01 01".
 		return "telefon"
 	case strings.Contains(l, "parol") || strings.Contains(l, "password") || e.Password:
 		return "parol"

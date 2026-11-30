@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -204,19 +205,42 @@ func (a *ADB) Errors(ctx context.Context, pkg string) []string {
 	if err != nil {
 		return nil
 	}
-	return filterErrors(string(out), pkg)
+	pids, _ := a.Shell(ctx, "pidof", pkg)
+	return filterErrors(string(out), pkg, strings.Fields(pids))
 }
 
-// filterErrors — faqat ilovaga tegishli va ma'noli xato qatorlari.
-func filterErrors(logcat, pkg string) []string {
+// logPid — `-v time` qatoridagi jarayon raqami: "E/flutter(23256): ...".
+var logPid = regexp.MustCompile(`^\S+ \S+ [A-Z]/[^(]*\(\s*(\d+)\)`)
+
+// filterErrors — faqat ILOVA jarayonining ma'noli xato qatorlari. Boshqa
+// jarayonlar hisobga olinmaydi: 2026-11-30 da `uiautomator` ning o'z
+// yiqilishi ("FATAL EXCEPTION: UiAutomation") OnDexGO xatosi deb ikki
+// soxta bug ochdi (ONDEXECOSY-533/534). Ilova yiqilgan bo'lsa pidof bo'sh —
+// uning PID'i "Process: <pkg>, PID: N" qatoridan olinadi.
+func filterErrors(logcat, pkg string, pids []string) []string {
+	lines := strings.Split(logcat, "\n")
+	own := map[string]bool{}
+	for _, p := range pids {
+		own[p] = true
+	}
+	for _, l := range lines {
+		if strings.Contains(l, "Process: "+pkg+",") {
+			if m := logPid.FindStringSubmatch(strings.TrimSpace(l)); m != nil {
+				own[m[1]] = true
+			}
+		}
+	}
 	var out []string
-	for _, l := range strings.Split(logcat, "\n") {
+	for _, l := range lines {
 		l = strings.TrimSpace(l)
+		m := logPid.FindStringSubmatch(l)
+		mine := m != nil && own[m[1]]
 		switch {
 		case l == "":
-		case strings.Contains(l, "E/flutter"), strings.Contains(l, "FATAL EXCEPTION"),
-			strings.Contains(l, "AndroidRuntime"), strings.Contains(l, "ANR in "+pkg),
+		case strings.Contains(l, "ANR in "+pkg),
 			strings.Contains(l, "chromium") && strings.Contains(l, "Uncaught"):
+			out = append(out, l)
+		case mine && (strings.Contains(l, "E/flutter") || strings.Contains(l, "AndroidRuntime")):
 			out = append(out, l)
 		}
 		if len(out) >= 20 {

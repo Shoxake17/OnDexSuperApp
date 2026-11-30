@@ -212,6 +212,17 @@ func (s *Screen) Find(label string) (Element, bool) {
 	return Element{}, false
 }
 
+// Interactive — ekranda bosiladigan yoki yoziladigan element bormi
+// (splash/yuklanish ekranida yo'q).
+func (s *Screen) Interactive() bool {
+	for _, e := range s.Elements {
+		if e.Clickable || e.Editable {
+			return true
+		}
+	}
+	return false
+}
+
 // HasText — ekranda shu matn bormi.
 func (s *Screen) HasText(sub string) bool {
 	sub = strings.ToLower(sub)

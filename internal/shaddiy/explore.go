@@ -191,9 +191,88 @@ func (x *Explorer) bug(ctx context.Context, b Bug) {
 	}
 }
 
+// screen — joriy ekran. Tizim ruxsat oynasi (joylashuv, bildirishnoma)
+// chiqsa — "ilovadan foydalanilganda"/"ruxsat" bosiladi. U ilova ekrani
+// EMAS: 2026-11-30 yugurishida u OnDexGO ildiz ekrani bo'lib yo'lga yozildi,
+// ruxsatdan keyin esa qayta ochilganda yo'l topilmay har bosish begona
+// ekranga tushdi (250 qadam behuda).
+func (x *Explorer) screen(ctx context.Context) (*Screen, error) {
+	for i := 0; ; i++ {
+		scr, err := x.Dev.Dump(ctx)
+		if err != nil || i >= 3 {
+			return scr, err
+		}
+		btn, ok := permissionAllow(scr)
+		if !ok {
+			return scr, nil
+		}
+		cx, cy := btn.Bounds.Center()
+		if err := x.Dev.Tap(ctx, cx, cy); err != nil {
+			return nil, err
+		}
+		x.step("ruxsat", btn.Label, "tizim oynasi")
+		x.wait(ctx, 1)
+	}
+}
+
+// settled — ekran tinchlanguncha kutadi (ilova ochilishi, sahifa yuklanishi):
+// ketma-ket ikki surat bir xil va bosiladigan element bor. Aks holda splash
+// ekranida "kirgan" deb hisoblanardi (OnDex: 0 qadam).
+func (x *Explorer) settled(ctx context.Context) (*Screen, error) {
+	prev := ""
+	var last *Screen
+	for i := 0; i < 8; i++ {
+		scr, err := x.screen(ctx)
+		if err != nil {
+			return nil, err
+		}
+		last = scr
+		sig := scr.Signature()
+		if sig == prev && scr.Interactive() {
+			return scr, nil
+		}
+		prev = sig
+		x.wait(ctx, 0.5)
+	}
+	return last, nil
+}
+
+// permissionAllow — Android ruxsat oynasining "ruxsat berish" tugmasi.
+func permissionAllow(s *Screen) (Element, bool) {
+	dialog := strings.Contains(s.Package, "permissioncontroller")
+	for _, e := range s.Elements {
+		if strings.Contains(e.ID, "permissioncontroller:id/") {
+			dialog = true
+		}
+	}
+	if !dialog {
+		return Element{}, false
+	}
+	for _, id := range []string{"permission_allow_foreground_only_button", "permission_allow_button", "permission_allow_one_time_button"} {
+		for _, e := range s.Elements {
+			if e.Clickable && strings.HasSuffix(e.ID, ":id/"+id) {
+				return e, true
+			}
+		}
+	}
+	for _, want := range []string{"при использовании", "while using", "foydalanilganda", "разрешить", "allow", "ruxsat"} {
+		for _, e := range s.Elements {
+			l := strings.ToLower(e.Label)
+			if e.Clickable && strings.HasPrefix(l, want) {
+				return e, true
+			}
+		}
+	}
+	return Element{}, false
+}
+
 // visit — `path` orqali yetib kelingan joriy ekranni aylanib chiqadi.
 func (x *Explorer) visit(ctx context.Context, path []string, depth int) error {
-	scr, err := x.Dev.Dump(ctx)
+	read := x.screen
+	if depth == 0 {
+		read = x.settled
+	}
+	scr, err := read(ctx)
 	if err != nil {
 		return err
 	}
@@ -231,8 +310,12 @@ func (x *Explorer) visit(ctx context.Context, path []string, depth int) error {
 			return err
 		}
 		if after == nil { // ilova yopildi — qayta ochib, shu ekranga qaytamiz
-			if err := x.reopen(ctx, path); err != nil {
+			ok, err := x.reopenTo(ctx, sig, path)
+			if err != nil {
 				return err
+			}
+			if !ok && depth > 0 {
+				return nil
 			}
 			continue
 		}
@@ -244,8 +327,14 @@ func (x *Explorer) visit(ctx context.Context, path []string, depth int) error {
 				return err
 			}
 		}
-		if err := x.back(ctx, sig, path); err != nil {
+		ok, err := x.back(ctx, sig, path)
+		if err != nil {
 			return err
+		}
+		// Ekranga qaytib bo'lmadi — eski koordinatalar endi BEGONA ekranda:
+		// bu bo'lim tashlanadi (ildiz bundan mustasno — u ilova boshi).
+		if !ok && depth > 0 {
+			return nil
 		}
 	}
 	return nil
@@ -279,7 +368,7 @@ func (x *Explorer) check(ctx context.Context, path []string) (*Screen, error) {
 			Details: x.Dev.Errors(ctx, x.App.Package)})
 		return nil, nil
 	}
-	scr, err := x.Dev.Dump(ctx)
+	scr, err := x.screen(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -314,22 +403,39 @@ func looksLikeError(t string) bool {
 }
 
 // back — oldingi ekranga qaytish; bo'lmasa qayta ochib yo'lni yurish.
-func (x *Explorer) back(ctx context.Context, want string, path []string) error {
+// false — `want` ekraniga qaytib bo'lmadi.
+func (x *Explorer) back(ctx context.Context, want string, path []string) (bool, error) {
 	for i := 0; i < 2; i++ {
 		x.step("orqaga", "", "")
 		if err := x.Dev.Key(ctx, "KEYCODE_BACK"); err != nil {
-			return err
+			return false, err
 		}
 		x.wait(ctx, 0.8)
-		scr, err := x.Dev.Dump(ctx)
+		scr, err := x.screen(ctx)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if scr.Signature() == want {
-			return nil
+			return true, nil
 		}
 	}
-	return x.reopen(ctx, path)
+	return x.reopenTo(ctx, want, path)
+}
+
+// reopenTo — qayta ochib yo'lni yuradi va `want` ekraniga yetganini tekshiradi.
+func (x *Explorer) reopenTo(ctx context.Context, want string, path []string) (bool, error) {
+	if err := x.reopen(ctx, path); err != nil {
+		return false, err
+	}
+	scr, err := x.settled(ctx)
+	if err != nil {
+		return false, err
+	}
+	if scr.Signature() == want {
+		return true, nil
+	}
+	x.step("yo'l", strings.Join(path, " › "), "ekranga qaytib bo'lmadi — keyingi bo'limga o'tadi")
+	return false, nil
 }
 
 // reopen — ilovani qayta ochib `path` bo'yicha qayta yuradi.
@@ -338,8 +444,12 @@ func (x *Explorer) reopen(ctx context.Context, path []string) error {
 	if err := x.open(ctx); err != nil {
 		return err
 	}
-	for _, label := range path {
-		scr, err := x.Dev.Dump(ctx)
+	for i, label := range path {
+		read := x.screen
+		if i == 0 {
+			read = x.settled
+		}
+		scr, err := read(ctx)
 		if err != nil {
 			return err
 		}
@@ -363,8 +473,8 @@ func (x *Explorer) fillFields(ctx context.Context, scr *Screen, path []string) {
 		return
 	}
 	for _, e := range scr.Elements {
-		if !e.Editable || x.denied(e.Label) {
-			continue
+		if !e.Editable || x.denied(e.Label) || (x.SkipIDPrefix != "" && strings.HasPrefix(e.ID, x.SkipIDPrefix)) {
+			continue // brauzer manzil qatori — sahifa maydoni emas
 		}
 		v := x.Fill(e.Label)
 		if v == "" {
