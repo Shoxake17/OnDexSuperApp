@@ -46,7 +46,7 @@ func (s *Server) registerTableBillRoutes(mux *http.ServeMux) {
 	staff := []users.Role{users.RoleRestaurant, users.RoleWaiter, users.RoleAdmin}
 	ready := func(w http.ResponseWriter) bool {
 		if s.TableBillSvc == nil || s.TableSvc == nil {
-			httpError(w, http.StatusServiceUnavailable, errors.New("stol hisobi sozlanmagan"))
+			unavailable(w, "stol hisobi sozlanmagan")
 			return false
 		}
 		return true

@@ -213,8 +213,7 @@ func (s *Server) registerBookRoutes(mux *http.ServeMux) {
 // esa buni ochiq aytadi.
 func (s *Server) requireBooks(w http.ResponseWriter) bool {
 	if s.BookRepo == nil {
-		httpError(w, http.StatusServiceUnavailable,
-			errors.New("kitoblar ombori ulanmagan"))
+		unavailable(w, "kitoblar ombori ulanmagan")
 		return false
 	}
 	return true

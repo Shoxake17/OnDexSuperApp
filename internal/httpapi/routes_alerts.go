@@ -65,7 +65,7 @@ func (s *Server) registerAlertRoutes(mux *http.ServeMux) {
 			return "", false
 		}
 		if s.AlertsSvc == nil {
-			httpError(w, http.StatusServiceUnavailable, errors.New("bildirishnomalar xizmati sozlanmagan"))
+			unavailable(w, "bildirishnomalar xizmati sozlanmagan")
 			return "", false
 		}
 		if _, err := s.CatalogRepo.GetRestaurant(r.Context(), restaurantID); err != nil {
@@ -213,7 +213,7 @@ func (s *Server) registerAlertRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/restaurant-notifications", s.auth([]users.Role{users.RoleAdmin},
 		func(w http.ResponseWriter, r *http.Request) {
 			if s.AlertsSvc == nil {
-				httpError(w, http.StatusServiceUnavailable, errors.New("bildirishnomalar xizmati sozlanmagan"))
+				unavailable(w, "bildirishnomalar xizmati sozlanmagan")
 				return
 			}
 			var req struct {

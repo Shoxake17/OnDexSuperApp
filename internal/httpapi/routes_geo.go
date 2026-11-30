@@ -55,8 +55,7 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 			// kalitda birga bo'la olmaydi.
 			key := os.Getenv("GOOGLE_GEOCODING_API_KEY")
 			if key == "" {
-				httpError(w, http.StatusServiceUnavailable,
-					errors.New("geokodlash kaliti sozlanmagan (.env: GOOGLE_GEOCODING_API_KEY)"))
+				unavailable(w, "geokodlash kaliti sozlanmagan (.env: GOOGLE_GEOCODING_API_KEY)")
 				return
 			}
 			geoURL := "https://maps.googleapis.com/maps/api/geocode/json" +
@@ -108,8 +107,7 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 			}
 			key := os.Getenv("GOOGLE_GEOCODING_API_KEY")
 			if key == "" {
-				httpError(w, http.StatusServiceUnavailable,
-					errors.New("geokodlash kaliti sozlanmagan (.env: GOOGLE_GEOCODING_API_KEY)"))
+				unavailable(w, "geokodlash kaliti sozlanmagan (.env: GOOGLE_GEOCODING_API_KEY)")
 				return
 			}
 			acURL := "https://maps.googleapis.com/maps/api/place/autocomplete/json" +
@@ -164,8 +162,7 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 			}
 			key := os.Getenv("GOOGLE_GEOCODING_API_KEY")
 			if key == "" {
-				httpError(w, http.StatusServiceUnavailable,
-					errors.New("geokodlash kaliti sozlanmagan (.env: GOOGLE_GEOCODING_API_KEY)"))
+				unavailable(w, "geokodlash kaliti sozlanmagan (.env: GOOGLE_GEOCODING_API_KEY)")
 				return
 			}
 			detURL := "https://maps.googleapis.com/maps/api/place/details/json" +

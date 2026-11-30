@@ -135,7 +135,7 @@ func (s *Server) registerStaffRoutes(mux *http.ServeMux) {
 			return "", false
 		}
 		if s.StaffSvc == nil {
-			httpError(w, http.StatusServiceUnavailable, errors.New("xodimlar bo'limi sozlanmagan"))
+			unavailable(w, "xodimlar bo'limi sozlanmagan")
 			return "", false
 		}
 		if _, err := s.CatalogRepo.GetRestaurant(r.Context(), restaurantID); err != nil {

@@ -58,8 +58,7 @@ func (s *Server) registerAssistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /ai/chat", s.auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
 			if s.Assistant == nil {
-				httpError(w, http.StatusServiceUnavailable,
-					errors.New("AI yordamchi hozircha mavjud emas"))
+				unavailable(w, "AI yordamchi hozircha mavjud emas")
 				return
 			}
 			claims := claimsFrom(r)
@@ -89,8 +88,7 @@ func (s *Server) registerAssistantRoutes(mux *http.ServeMux) {
 				// Ruxsatlarni o'qib bo'lmasa suhbatni to'xtatmaymiz,
 				// lekin XAVFSIZ tomonga og'amiz: hech narsa
 				// o'chirilmagan deb hisoblash noto'g'ri bo'lardi.
-				httpError(w, http.StatusServiceUnavailable,
-					errors.New("ruxsatlarni o'qib bo'lmadi, qayta urining"))
+				unavailable(w, "ruxsatlarni o'qib bo'lmadi, qayta urining")
 				return
 			}
 

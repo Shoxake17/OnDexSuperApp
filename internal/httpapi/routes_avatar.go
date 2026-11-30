@@ -35,7 +35,7 @@ type AvatarStore interface {
 func (s *Server) registerAvatarRoutes(mux *http.ServeMux) {
 	ready := func(w http.ResponseWriter) bool {
 		if s.Avatars == nil || s.ImageStore == nil {
-			httpError(w, http.StatusServiceUnavailable, errors.New("profil rasmi xizmati yoqilmagan"))
+			unavailable(w, "profil rasmi xizmati yoqilmagan")
 			return false
 		}
 		return true

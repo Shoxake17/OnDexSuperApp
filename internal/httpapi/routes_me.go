@@ -94,7 +94,7 @@ func (s *Server) registerMeRoutes(mux *http.ServeMux) {
 			// ham yopiladi va shu qurilmaga YANGI sessiya beriladi —
 			// parolni almashtirgan odam o'zi chiqib ketmaydi.
 			if s.Identity == nil {
-				httpError(w, http.StatusServiceUnavailable, errors.New("sessiya xizmati sozlanmagan"))
+				unavailable(w, "sessiya xizmati sozlanmagan")
 				return
 			}
 			if users.RealmForRole(u.Role) == users.RealmCustomer {

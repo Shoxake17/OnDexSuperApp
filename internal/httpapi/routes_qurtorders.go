@@ -143,7 +143,7 @@ func parseLimit(q string, def, max int) int {
 
 func (s *Server) qurtOrdersReady(w http.ResponseWriter) bool {
 	if s.QurtOrderSvc == nil || s.QurtRepo == nil {
-		httpError(w, http.StatusServiceUnavailable, errors.New("qurt buyurtmalari sozlanmagan"))
+		unavailable(w, "qurt buyurtmalari sozlanmagan")
 		return false
 	}
 	return true

@@ -61,7 +61,7 @@ func shopFail(w http.ResponseWriter, err error) {
 // bog'langan akkaunt bo'lishi SHART.
 func (s *Server) shopStore(w http.ResponseWriter, r *http.Request) (shop.Store, bool) {
 	if s.ShopSvc == nil || s.UserRepo == nil {
-		httpError(w, http.StatusServiceUnavailable, errors.New("POS xizmati sozlanmagan"))
+		unavailable(w, "POS xizmati sozlanmagan")
 		return shop.Store{}, false
 	}
 	c := claimsFrom(r)

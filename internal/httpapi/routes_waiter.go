@@ -129,7 +129,7 @@ func (s *Server) registerWaiterRoutes(mux *http.ServeMux) {
 				return
 			}
 			if s.TableSvc == nil {
-				httpError(w, http.StatusServiceUnavailable, errors.New("stol buyurtmalari sozlanmagan"))
+				unavailable(w, "stol buyurtmalari sozlanmagan")
 				return
 			}
 			list, err := s.TableSvc.List(r.Context(), restaurantID)
@@ -185,7 +185,7 @@ func (s *Server) registerWaiterRoutes(mux *http.ServeMux) {
 				return
 			}
 			if s.TableSvc == nil {
-				httpError(w, http.StatusServiceUnavailable, errors.New("stol buyurtmalari sozlanmagan"))
+				unavailable(w, "stol buyurtmalari sozlanmagan")
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, maxWaiterOrderBody)

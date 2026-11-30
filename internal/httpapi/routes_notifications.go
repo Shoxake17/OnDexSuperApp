@@ -22,8 +22,7 @@ func (s *Server) registerNotificationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /notifications", s.auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
 			if s.Notifications == nil {
-				httpError(w, http.StatusServiceUnavailable,
-					errors.New("bildirishnomalar sozlanmagan"))
+				unavailable(w, "bildirishnomalar sozlanmagan")
 				return
 			}
 			limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
@@ -64,8 +63,7 @@ func (s *Server) registerNotificationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /notifications/{id}/read", s.auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
 			if s.Notifications == nil {
-				httpError(w, http.StatusServiceUnavailable,
-					errors.New("bildirishnomalar sozlanmagan"))
+				unavailable(w, "bildirishnomalar sozlanmagan")
 				return
 			}
 			id := r.PathValue("id")
@@ -80,8 +78,7 @@ func (s *Server) registerNotificationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /notifications/read-all", s.auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
 			if s.Notifications == nil {
-				httpError(w, http.StatusServiceUnavailable,
-					errors.New("bildirishnomalar sozlanmagan"))
+				unavailable(w, "bildirishnomalar sozlanmagan")
 				return
 			}
 			if err := s.Notifications.MarkAllRead(r.Context(), claimsFrom(r).Subject); err != nil {

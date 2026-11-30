@@ -36,7 +36,7 @@ func (s *Server) writeLogin(w http.ResponseWriter, r *http.Request, amr string, 
 	noStore(w)
 	if u == nil || s.Identity == nil {
 		slog.Error("kirish: markaziy sessiya xizmati yo'q", "user_nil", u == nil)
-		httpError(w, http.StatusServiceUnavailable, errors.New("sessiya ochilmadi, birozdan so'ng qayta urining"))
+		unavailable(w, "sessiya ochilmadi, birozdan so'ng qayta urining")
 		return
 	}
 	if users.RealmForRole(u.Role) != users.RealmCustomer {
@@ -50,7 +50,7 @@ func (s *Server) writeLogin(w http.ResponseWriter, r *http.Request, amr string, 
 		AMR: []string{amr}, Meta: identity.Meta{IP: clientIP(r), UserAgent: r.UserAgent(), DeviceName: r.Header.Get("X-Ondex-Client")}})
 	if err != nil {
 		slog.Error("mijoz markaziy sessiyasi ochilmadi", "user", u.ID, "err", err)
-		httpError(w, http.StatusServiceUnavailable, errors.New("sessiya ochilmadi, birozdan so'ng qayta urining"))
+		unavailable(w, "sessiya ochilmadi, birozdan so'ng qayta urining")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

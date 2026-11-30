@@ -21,7 +21,6 @@ package httpapi
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 
 	"chustapp/internal/agentapi"
@@ -198,8 +197,7 @@ func (s *Server) registerMeAgentRoutes(mux *http.ServeMux) {
 func (s *Server) agentEnabled(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.AgentSvc == nil {
-			httpError(w, http.StatusServiceUnavailable,
-				errors.New("agent integratsiyasi sozlanmagan"))
+			unavailable(w, "agent integratsiyasi sozlanmagan")
 			return
 		}
 		next(w, r)

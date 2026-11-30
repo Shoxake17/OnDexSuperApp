@@ -249,7 +249,7 @@ func (s *Server) supportMarkRead(w http.ResponseWriter, r *http.Request, restaur
 
 func (s *Server) supportUnavailable(w http.ResponseWriter) bool {
 	if s.SupportSvc == nil {
-		httpError(w, http.StatusServiceUnavailable, errors.New("qo'llab-quvvatlash xizmati sozlanmagan"))
+		unavailable(w, "qo'llab-quvvatlash xizmati sozlanmagan")
 		return true
 	}
 	return false

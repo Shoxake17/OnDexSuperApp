@@ -40,8 +40,7 @@ func (s *Server) createDineInOrder(
 	paymentMethod orders.PaymentMethod,
 ) {
 	if s.TableSvc == nil {
-		httpError(w, http.StatusServiceUnavailable,
-			errors.New("stol buyurtmalari sozlanmagan"))
+		unavailable(w, "stol buyurtmalari sozlanmagan")
 		return
 	}
 	table, err := s.TableSvc.Resolve(r.Context(), strings.TrimSpace(tableToken))
@@ -165,8 +164,7 @@ func (s *Server) registerOrderRoutes(mux *http.ServeMux) {
 				return
 			}
 			if paymentMethod.RequiresPrepayment() && s.Payments == nil {
-				httpError(w, http.StatusServiceUnavailable,
-					errors.New("karta orqali to'lov hozircha mavjud emas"))
+				unavailable(w, "karta orqali to'lov hozircha mavjud emas")
 				return
 			}
 			if len(req.IdempotencyKey) > 128 {

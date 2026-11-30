@@ -113,8 +113,7 @@ func agentStatus(err error) int {
 func (s *Server) agentPartner(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.AgentSvc == nil {
-			httpError(w, http.StatusServiceUnavailable,
-				errors.New("agent integratsiyasi sozlanmagan"))
+			unavailable(w, "agent integratsiyasi sozlanmagan")
 			return
 		}
 		// ┌─ ★ BRAUZERDAN KELGAN SO'ROV RAD ETILADI ───────────────┐

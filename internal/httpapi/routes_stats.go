@@ -59,7 +59,7 @@ func (s *Server) registerStatsRoutes(mux *http.ServeMux) {
 				return
 			}
 			if s.StatsSource == nil {
-				httpError(w, http.StatusServiceUnavailable, errors.New("statistika xizmati ulanmagan"))
+				unavailable(w, "statistika xizmati ulanmagan")
 				return
 			}
 
@@ -138,7 +138,7 @@ func (s *Server) registerStatsRoutes(mux *http.ServeMux) {
 				return
 			}
 			if s.HistorySource == nil {
-				httpError(w, http.StatusServiceUnavailable, errors.New("buyurtmalar tarixi xizmati ulanmagan"))
+				unavailable(w, "buyurtmalar tarixi xizmati ulanmagan")
 				return
 			}
 

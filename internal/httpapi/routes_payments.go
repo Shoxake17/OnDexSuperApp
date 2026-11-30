@@ -35,8 +35,7 @@ func (s *Server) registerPaymentRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /orders/{id}/pay", s.auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
 			if s.Payments == nil {
-				httpError(w, http.StatusServiceUnavailable,
-					errors.New("karta orqali to'lov sozlanmagan"))
+				unavailable(w, "karta orqali to'lov sozlanmagan")
 				return
 			}
 			orderID := r.PathValue("id")
@@ -127,8 +126,7 @@ func (s *Server) registerPaymentRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /orders/{id}/payment", s.auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
 			if s.Payments == nil {
-				httpError(w, http.StatusServiceUnavailable,
-					errors.New("karta orqali to'lov sozlanmagan"))
+				unavailable(w, "karta orqali to'lov sozlanmagan")
 				return
 			}
 			orderID := r.PathValue("id")

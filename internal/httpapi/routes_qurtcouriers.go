@@ -73,7 +73,7 @@ func toCourierView(o *qurtorders.Order) courierOrderView {
 // bu bo'lim yopiq: 403.
 func (s *Server) qurtCourier(w http.ResponseWriter, r *http.Request) (*couriers.Courier, bool) {
 	if s.QurtOrderSvc == nil || s.CourierRepo == nil {
-		httpError(w, http.StatusServiceUnavailable, errors.New("qurt logistikasi sozlanmagan"))
+		unavailable(w, "qurt logistikasi sozlanmagan")
 		return nil, false
 	}
 	c, err := s.CourierRepo.GetByID(r.Context(), claimsFrom(r).EntityID)

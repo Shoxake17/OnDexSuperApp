@@ -121,7 +121,7 @@ func (s *Server) registerReservationRoutes(mux *http.ServeMux) {
 
 	ready := func(w http.ResponseWriter) bool {
 		if s.ReservationSvc == nil {
-			httpError(w, http.StatusServiceUnavailable, errors.New("stol broni sozlanmagan"))
+			unavailable(w, "stol broni sozlanmagan")
 			return false
 		}
 		return true

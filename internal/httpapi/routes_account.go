@@ -116,7 +116,7 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 	guard := func(write bool, next func(w http.ResponseWriter, r *http.Request, sso *identity.Session)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if !s.oidcReady(w) || s.MerchantAuth == nil {
-				httpError(w, http.StatusServiceUnavailable, errors.New("akkaunt xizmati yoqilmagan"))
+				unavailable(w, "akkaunt xizmati yoqilmagan")
 				return
 			}
 			if rateLimited(w, accountLimiter, clientIP(r)) {

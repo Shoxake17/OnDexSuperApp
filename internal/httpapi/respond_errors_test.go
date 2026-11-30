@@ -28,6 +28,14 @@ func TestHTTPErrorClassifiesCanceledAndProvider(t *testing.T) {
 		t.Fatalf("provayder rad etdi: %d %s", w.Code, w.Body.String())
 	}
 
+	// 503 (funksiya o'chiq): xabar mijozga ko'rinadi, sozlama nomi — yo'q (ONDEXECOSY-544).
+	w = httptest.NewRecorder()
+	unavailable(w, "geokodlash kaliti sozlanmagan (.env: GOOGLE_GEOCODING_API_KEY)")
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "geokodlash kaliti sozlanmagan") ||
+		strings.Contains(w.Body.String(), "GOOGLE_GEOCODING_API_KEY") || strings.Contains(w.Body.String(), "server xatosi") {
+		t.Fatalf("o'chiq funksiya: %d %s", w.Code, w.Body.String())
+	}
+
 	w = httptest.NewRecorder()
 	httpError(w, http.StatusInternalServerError, fmt.Errorf("pgx: ulanish uzildi host=db"))
 	if w.Code != 500 || strings.Contains(w.Body.String(), "pgx") {

@@ -156,8 +156,7 @@ func (s *Server) emailLoginReady(w http.ResponseWriter) bool {
 
 func (s *Server) telegramReady(w http.ResponseWriter) bool {
 	if s.Telegram == nil || !s.Telegram.Configured() {
-		httpError(w, http.StatusServiceUnavailable,
-			errors.New("Telegram bot sozlanmagan"))
+		unavailable(w, "Telegram bot sozlanmagan")
 		return false
 	}
 	return true
@@ -165,7 +164,7 @@ func (s *Server) telegramReady(w http.ResponseWriter) bool {
 
 func (s *Server) firebaseReady(w http.ResponseWriter, what string) bool {
 	if s.Firebase == nil || s.Firebase.ProjectID() == "" {
-		httpError(w, http.StatusServiceUnavailable, errors.New(what+" sozlanmagan"))
+		unavailable(w, what+" sozlanmagan")
 		return false
 	}
 	return true

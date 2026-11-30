@@ -80,7 +80,7 @@ func flowFail(w http.ResponseWriter, err error) {
 
 func (s *Server) flowReady(w http.ResponseWriter) bool {
 	if s.FlowSvc == nil {
-		httpError(w, http.StatusServiceUnavailable, errors.New("OnDexFlow sozlanmagan"))
+		unavailable(w, "OnDexFlow sozlanmagan")
 		return false
 	}
 	return true

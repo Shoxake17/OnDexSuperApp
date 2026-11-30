@@ -184,8 +184,7 @@ func (s *Server) handleMapsConfig(w http.ResponseWriter, _ *http.Request) {
 	key := os.Getenv("GOOGLE_MAPS_API_KEY")
 	provider := s.mapProvider()
 	if key == "" && provider == mapprovider.Google {
-		httpError(w, http.StatusServiceUnavailable,
-			errors.New("xarita kaliti sozlanmagan (.env: GOOGLE_MAPS_API_KEY)"))
+		unavailable(w, "xarita kaliti sozlanmagan (.env: GOOGLE_MAPS_API_KEY)")
 		return
 	}
 	body := map[string]any{

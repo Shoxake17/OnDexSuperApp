@@ -35,7 +35,7 @@ const claimsV2Key ctxKey = 1
 // identityReady — markaziy sessiya xizmati ulanganmi.
 func (s *Server) identityReady(w http.ResponseWriter) bool {
 	if s.Identity == nil {
-		httpError(w, http.StatusServiceUnavailable, errors.New("yangi kirish tizimi hali yoqilmagan"))
+		unavailable(w, "yangi kirish tizimi hali yoqilmagan")
 		return false
 	}
 	return true

@@ -44,7 +44,7 @@ var (
 
 func (s *Server) oidcReady(w http.ResponseWriter) bool {
 	if s.OIDC == nil || s.Identity == nil {
-		httpError(w, http.StatusServiceUnavailable, errors.New("OnDex orqali kirish (OIDC) hali yoqilmagan"))
+		unavailable(w, "OnDex orqali kirish (OIDC) hali yoqilmagan")
 		return false
 	}
 	return true

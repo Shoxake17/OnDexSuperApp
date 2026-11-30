@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"chustapp/internal/payments"
@@ -86,6 +87,21 @@ func humanDuration(secs int) string {
 		return strconv.Itoa(m) + " daqiqa"
 	}
 	return strconv.Itoa(m) + " daqiqa " + strconv.Itoa(s) + " soniya"
+}
+
+// unavailable — funksiya o'chiq yoki sozlanmagan (503). Xabar foydalanuvchiga
+// KO'RSATILADI: u qo'lda yozilgan qisqa matn ("stol broni sozlanmagan").
+// Avval barcha 5xx `httpError` orqali yashirilardi va mijoz ~55 joyda
+// faqat "server xatosi, keyinroq urinib ko'ring" ko'rardi (ONDEXECOSY-544).
+// Matndagi sozlama nomi (" (.env: X)") mijozga chiqmaydi — faqat logga.
+// Ichki xato (`err`) bu yerga BERILMAYDI: u `httpError` da yashirin qoladi.
+func unavailable(w http.ResponseWriter, msg string) {
+	user := msg
+	if i := strings.Index(user, " (.env:"); i >= 0 {
+		user = user[:i]
+	}
+	slog.Warn("funksiya o'chiq", "xabar", msg)
+	writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": user, "code": "unavailable"})
 }
 
 // statusClientClosed — mijoz javobni kutmay uzdi (nginx'dagi 499 odati).

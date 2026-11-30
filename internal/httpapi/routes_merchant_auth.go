@@ -36,7 +36,7 @@ import (
 // merchantAuthReady — merchant kirishi ulanganmi (identity + authz + mfa + shifr kaliti).
 func (s *Server) merchantAuthReady(w http.ResponseWriter) bool {
 	if s.MerchantAuth == nil {
-		httpError(w, http.StatusServiceUnavailable, errors.New("biznes kabinetiga yangi kirish hali yoqilmagan"))
+		unavailable(w, "biznes kabinetiga yangi kirish hali yoqilmagan")
 		return false
 	}
 	return true

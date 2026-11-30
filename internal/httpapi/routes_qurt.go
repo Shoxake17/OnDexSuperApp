@@ -59,7 +59,7 @@ type qurtStore struct {
 // └───────────────────────────────────────────────────────────────────┘
 func (s *Server) merchantQurtStore(w http.ResponseWriter, r *http.Request) (*qurtStore, bool) {
 	if s.QurtRepo == nil || s.UserRepo == nil {
-		httpError(w, http.StatusServiceUnavailable, errors.New("qurt xizmati sozlanmagan"))
+		unavailable(w, "qurt xizmati sozlanmagan")
 		return nil, false
 	}
 	if rateLimited(w, qurtMerchantLimiter, clientIP(r)) {
@@ -98,7 +98,7 @@ func (s *Server) registerQurtRoutes(mux *http.ServeMux) {
 	// Ulgurji narx va POS kaliti javobda YO'Q.
 	mux.HandleFunc("GET /qurt/products", func(w http.ResponseWriter, r *http.Request) {
 		if s.QurtRepo == nil {
-			httpError(w, http.StatusServiceUnavailable, errors.New("qurt xizmati sozlanmagan"))
+			unavailable(w, "qurt xizmati sozlanmagan")
 			return
 		}
 		if rateLimited(w, qurtListLimiter, clientIP(r)) {
@@ -177,7 +177,7 @@ func (s *Server) registerQurtRoutes(mux *http.ServeMux) {
 	// GET /qurt/categories — sotuvdagi mahsulotlar kategoriyalari.
 	mux.HandleFunc("GET /qurt/categories", func(w http.ResponseWriter, r *http.Request) {
 		if s.QurtRepo == nil {
-			httpError(w, http.StatusServiceUnavailable, errors.New("qurt xizmati sozlanmagan"))
+			unavailable(w, "qurt xizmati sozlanmagan")
 			return
 		}
 		if rateLimited(w, qurtListLimiter, clientIP(r)) {
@@ -275,7 +275,7 @@ func (s *Server) registerQurtRoutes(mux *http.ServeMux) {
 			return
 		}
 		if s.ImageStore == nil {
-			httpError(w, http.StatusServiceUnavailable, errors.New("rasm ombori sozlanmagan"))
+			unavailable(w, "rasm ombori sozlanmagan")
 			return
 		}
 		if s.UploadLimiter != nil && !s.UploadLimiter.Allow("upload:qurt:"+id.EntityID) {

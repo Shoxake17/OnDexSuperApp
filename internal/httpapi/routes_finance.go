@@ -348,9 +348,8 @@ func (s *Server) registerFinanceRoutes(mux *http.ServeMux) {
 				return
 			}
 			if !s.canConnectFinance() {
-				httpError(w, http.StatusServiceUnavailable, errors.New(
-					"to'lov tizimiga ulanish OnDex tomonida hali sozlanmagan — "+
-						"OnDex bilan bog'laning"))
+				unavailable(w, "to'lov tizimiga ulanish OnDex tomonida hali sozlanmagan — "+
+					"OnDex bilan bog'laning")
 				return
 			}
 

@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 
@@ -15,8 +14,7 @@ func (s *Server) registerWalletRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /wallet", s.auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
 			if s.WalletSvc == nil {
-				httpError(w, http.StatusServiceUnavailable,
-					errors.New("OnDex Wallet sozlanmagan"))
+				unavailable(w, "OnDex Wallet sozlanmagan")
 				return
 			}
 			userID := claimsFrom(r).Subject

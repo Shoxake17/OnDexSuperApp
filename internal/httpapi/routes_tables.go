@@ -75,8 +75,7 @@ func (s *Server) registerTableRoutes(mux *http.ServeMux) {
 	// requireTables — TableSvc ulanmagan bo'lsa aniq xato beradi.
 	requireTables := func(w http.ResponseWriter) bool {
 		if s.TableSvc == nil {
-			httpError(w, http.StatusServiceUnavailable,
-				errors.New("stol buyurtmalari sozlanmagan"))
+			unavailable(w, "stol buyurtmalari sozlanmagan")
 			return false
 		}
 		return true

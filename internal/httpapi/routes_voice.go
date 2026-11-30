@@ -38,7 +38,7 @@ func (s *Server) registerVoiceRoutes(mux *http.ServeMux) {
 				return
 			}
 			if s.Voice == nil {
-				httpError(w, http.StatusServiceUnavailable, errors.New("ovozli yo'l ko'rsatish sozlanmagan"))
+				unavailable(w, "ovozli yo'l ko'rsatish sozlanmagan")
 				return
 			}
 			if !voiceLimiter.Allow(courierID) {
@@ -65,7 +65,7 @@ func (s *Server) registerVoiceRoutes(mux *http.ServeMux) {
 			data, err := s.Voice.Clip(ctx, text)
 			if err != nil {
 				slog.Warn("voice: restoran iborasi tayyor emas", "restaurant", o.RestaurantID, "err", err)
-				httpError(w, http.StatusServiceUnavailable, errors.New("ovoz hozircha tayyor emas — keyinroq urinib ko'ring"))
+				unavailable(w, "ovoz hozircha tayyor emas — keyinroq urinib ko'ring")
 				return
 			}
 			w.Header().Set("Content-Type", "audio/wav")

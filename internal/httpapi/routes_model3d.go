@@ -88,8 +88,7 @@ func (s *Server) registerModel3DRoutes(mux *http.ServeMux) {
 // boshqa restoranning taom ID'sini qo'shib yuborishi mumkin edi.
 func (s *Server) productForStaff(w http.ResponseWriter, r *http.Request) (*catalog.Product, string, bool) {
 	if s.Model3D == nil {
-		httpError(w, http.StatusServiceUnavailable,
-			errors.New("3D model xizmati sozlanmagan"))
+		unavailable(w, "3D model xizmati sozlanmagan")
 		return nil, "", false
 	}
 
