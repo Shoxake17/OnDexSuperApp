@@ -756,6 +756,8 @@ jobs:
       # `-I` — ogohlantirishlar quvurni to'xtatmaydi, faqat FAIL
       # darajasidagilar to'xtatadi. Nozik sozlash: .zap/rules.tsv
       - name: Run OWASP ZAP Baseline Scan
+        env:
+          ZAP_ALLOW_TOOL_FAILURE: ${{ vars.ZAP_ALLOW_TOOL_FAILURE }}
         run: |
           set +e
 
@@ -774,17 +776,36 @@ jobs:
             exit 1
           fi
 
-          docker run --rm --network host \
-            -v "$(pwd)/zap-report:/zap/wrk:rw" \
-            ghcr.io/zaproxy/zaproxy:stable \
-            zap-baseline.py \
-              -t http://localhost:8080/restaurants \
-              -c /zap/wrk/rules.tsv \
-              -r zap-report.html \
-              -J zap-report.json \
-              -I
-          RC=$?
-          echo "ZAP chiqish kodi: $RC"
+          # ┌─ QAYTA URINISH VA ICHKI LOG (ONDEXECOSY-563) ─────────────┐
+          # 2026-11-30 22:42: ZAP 26 s ishlab "Failed to access summary
+          # file" bilan kod 3 qaytardi — image, qoidalar va workflow
+          # o'zgarmagan, 11:22 dagi run toza o'tgan edi. Sabab ZAP'ning
+          # ichki logida (/home/zap/zap.out) edi, u esa `--rm` bilan
+          # yo'qolardi. Endi: kod 3 da 2 marta qayta urinish, har
+          # urinishning zap.out'i artefaktga saqlanadi.
+          # └───────────────────────────────────────────────────────────┘
+          RC=3
+          for attempt in 1 2 3; do
+            docker rm -f zapscan >/dev/null 2>&1
+            docker run --name zapscan --network host \
+              -v "$(pwd)/zap-report:/zap/wrk:rw" \
+              ghcr.io/zaproxy/zaproxy:stable \
+              zap-baseline.py \
+                -t http://localhost:8080/restaurants \
+                -c /zap/wrk/rules.tsv \
+                -r zap-report.html \
+                -J zap-report.json \
+                -I
+            RC=$?
+            docker cp zapscan:/home/zap/zap.out "zap-report/zap-attempt$attempt.out" >/dev/null 2>&1
+            docker rm -f zapscan >/dev/null 2>&1
+            echo "ZAP chiqish kodi: $RC (urinish $attempt)"
+            [ "$RC" -ne 3 ] && break
+            echo "::group::ZAP ichki logi (urinish $attempt, oxirgi 60 qator)"
+            tail -60 "zap-report/zap-attempt$attempt.out" 2>/dev/null || echo "zap.out yo'q"
+            echo "::endgroup::"
+            sleep 10
+          done
 
           # ┌─ CHIQISH KODLARI AJRATILADI ──────────────────────────────┐
           # zap-baseline.py:
@@ -793,16 +814,24 @@ jobs:
           #   2 — faqat ogohlantirish (`-I` bilan bu holat bo'lmaydi)
           #   3 — ZAP'NING O'ZI ishlamadi (tarmoq, xotira, ichki xato)
           #
-          # 3 ni 1 bilan bir xil ko'rish XATO edi: vositaning buzilishi
-          # zaiflik topilgani bilan bir xil emas va butun quvurni
-          # to'xtatib, deploy'ni bloklashi shart emas. Lekin u
-          # KO'RINMAY ham qolmasligi kerak — shuning uchun aniq
-          # ogohlantirish va loglar chiqariladi.
+          # 3 — zaiflik EMAS, vosita buzilishi. Lekin 3 urinishdan keyin
+          # ham ishlamasa — DAST tekshiruvi umuman bo'lmadi, deploy
+          # "tekshirilgan" deb davom etmasligi kerak (ONDEXECOSY-563:
+          # avval faqat sariq ogohlantirish edi = jim o'chiq darvoza).
+          # Favqulodda holat uchun ongli istisno: repo o'zgaruvchisi
+          # ZAP_ALLOW_TOOL_FAILURE=true (keyin olib tashlansin).
           # └───────────────────────────────────────────────────────────┘
           case "$RC" in
             0) echo "DAST toza — FAIL darajasidagi topilma yo'q" ;;
             1) echo "::error::ZAP zaiflik topdi (rules.tsv dagi FAIL qoidalari)"; exit 1 ;;
-            3) echo "::warning::ZAP ISHGA TUSHMADI (kod 3) — bu xavfsizlik topilmasi EMAS, vosita xatosi. Hisobot artefaktini ko'ring." ;;
+            3)
+              if [ "${ZAP_ALLOW_TOOL_FAILURE}" = "true" ]; then
+                echo "::warning::ZAP 3 urinishda ham ishlamadi — ZAP_ALLOW_TOOL_FAILURE=true sababli o'tkazildi. zap-attempt*.out ni ko'ring."
+              else
+                echo "::error::ZAP 3 urinishda ham ISHGA TUSHMADI (kod 3) — DAST bajarilmadi. Sabab: artefakt zap-report/zap-attempt*.out. Favqulodda: repo o'zgaruvchisi ZAP_ALLOW_TOOL_FAILURE=true."
+                exit 1
+              fi
+              ;;
             *) echo "::error::ZAP kutilmagan kod qaytardi: $RC"; exit 1 ;;
           esac
 
