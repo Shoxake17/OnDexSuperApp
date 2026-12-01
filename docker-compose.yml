@@ -15,7 +15,7 @@
 # └─────────────────────────────────────────────────────────────────────┘
 services:
   db:
-    image: postgis/postgis:16-3.4
+    image: postgis/postgis:16-3.4@sha256:44126d872ac91993766c341e369c539e8196614321765d36a6f1bab0419a5fa5
     environment:
       POSTGRES_USER: chust
       POSTGRES_PASSWORD: chust_dev_parol
@@ -31,7 +31,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:e7723ff73d963f5cc6d9c4643ea3d989527a402a319239054e9472a7fb9219a2
     ports:
       # 6379 emas — kompyuterda ALLAQACHON eski, tashlab qo'yilgan Windows
       # Redis xizmati (v3.0.504, ko'p-maydonli HSET'ni qo'llamaydigan)
@@ -59,7 +59,7 @@ services:
     command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
 
   mongo:
-    image: mongo:7
+    image: mongo:7@sha256:444d798458e5aa40f3667230a9c631974fa169c32ae4a2d924658ac72b753122
     ports:
       # 27017 emas — Redis'dagi (6380) bilan AYNAN bir xil sabab:
       # kompyuterda mustaqil Windows MongoDB xizmati bor
