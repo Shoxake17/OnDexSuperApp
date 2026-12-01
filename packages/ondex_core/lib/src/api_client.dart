@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show Random;
 
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart'
@@ -166,6 +167,24 @@ class ApiClient {
   /// Refresh token; `null` — eski (HS256) sessiya yoki kirilmagan.
   String? refreshToken;
 
+  /// Javobi hali kelmagan refresh so'rovining qayta urinish kaliti
+  /// (ONDEXECOSY-550). So'rovdan OLDIN token bilan birga saqlanadi va
+  /// faqat javob kelganda o'chiriladi: javob yo'qolsa (tarmoq uzildi,
+  /// Android jarayonni muzlatdi) keyingi refresh xuddi shu eski token +
+  /// shu kalit bilan boradi va server uni o'g'irlik emas, takror deb biladi.
+  String? _retryKey;
+
+  @visibleForTesting
+  String? get pendingRetryKey => _retryKey;
+
+  static String _newRetryKey() {
+    final r = Random.secure();
+    return List.generate(
+      32,
+      (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+  }
+
   TokenStore? _store;
   Future<_RefreshResult>? _refreshing;
 
@@ -192,6 +211,7 @@ class ApiClient {
       token = d['token'] as String;
       refreshToken = null;
     }
+    _retryKey = null; // yangi sessiya — eski takror kaliti ma'nosiz
     await _persist();
   }
 
@@ -223,6 +243,7 @@ class ApiClient {
         final m = jsonDecode(raw) as Map<String, dynamic>;
         token = m['a'] as String?;
         refreshToken = m['r'] as String?;
+        _retryKey = m['k'] as String?;
       } catch (_) {
         await clearSession();
         return false;
@@ -243,7 +264,11 @@ class ApiClient {
       await s.write(
         refreshToken == null
             ? token!
-            : jsonEncode({'a': token, 'r': refreshToken}),
+            : jsonEncode({
+                'a': token,
+                'r': refreshToken,
+                if (_retryKey != null) 'k': _retryKey,
+              }),
       );
     }
   }
@@ -252,6 +277,7 @@ class ApiClient {
   Future<void> clearSession() async {
     token = null;
     refreshToken = null;
+    _retryKey = null;
     businessId = null;
     await _store?.clear();
   }
@@ -446,6 +472,7 @@ class ApiClient {
   Future<void> _setCentral(Map<String, dynamic> d) async {
     token = d['access_token'] as String;
     refreshToken = d['refresh_token'] as String?;
+    _retryKey = null;
     await _persist();
   }
 
@@ -553,6 +580,15 @@ class ApiClient {
   Future<_RefreshResult> _doRefresh() async {
     final rt = refreshToken;
     if (rt == null) return _RefreshResult.rejected;
+    // Kalit so'rovdan OLDIN diskka: jarayon javobdan oldin o'lsa ham keyingi
+    // urinish shu kalit bilan boradi. Mavjud kalit (oldingi javobsiz urinish)
+    // QAYTA ishlatiladi — yangisi server uchun "boshqa qurilma" bo'lardi.
+    final key = _retryKey ??= _newRetryKey();
+    try {
+      await _persist();
+    } catch (_) {
+      // Saqlab bo'lmasa ham refresh davom etadi (kalitsiz holatdagidek).
+    }
     http.Response r;
     try {
       r = await http
@@ -562,7 +598,7 @@ class ApiClient {
               'Content-Type': 'application/json',
               'X-Ondex-Client': clientHeaderValue,
             },
-            body: jsonEncode({'refresh_token': rt}),
+            body: jsonEncode({'refresh_token': rt, 'retry_key': key}),
           )
           .timeout(timeout);
     } catch (_) {
@@ -573,6 +609,7 @@ class ApiClient {
         final d = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
         token = d['access_token'] as String;
         refreshToken = d['refresh_token'] as String;
+        _retryKey = null;
         await _persist();
         return _RefreshResult.ok;
       } catch (_) {
@@ -585,6 +622,7 @@ class ApiClient {
       // jarayonidagi xato" deb hech narsa qilmaydi; tokenni o'sha handler
       // (`clearSession`) tozalaydi va login ekraniga o'tkazadi.
       refreshToken = null;
+      _retryKey = null;
       await _store?.clear();
       return _RefreshResult.rejected;
     }
@@ -599,7 +637,8 @@ class ApiClient {
     // server hech qanday huquqni bu qiymatga bog'lamaydi.
     'X-Ondex-Client': clientHeaderValue,
     if (wantCentralSession) 'X-Ondex-Session': 'v2',
-    if (businessId != null && businessId!.isNotEmpty) 'X-Business-ID': businessId!,
+    if (businessId != null && businessId!.isNotEmpty)
+      'X-Business-ID': businessId!,
   };
 
   Future<dynamic> send(
@@ -921,7 +960,8 @@ class ApiClient {
         http.MultipartFile.fromBytes(field, bytes, filename: filename),
       );
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
-    if (businessId != null && businessId!.isNotEmpty) req.headers['X-Business-ID'] = businessId!;
+    if (businessId != null && businessId!.isNotEmpty)
+      req.headers['X-Business-ID'] = businessId!;
 
     http.Response resp;
     try {

@@ -101,7 +101,7 @@ void main() {
   );
 
   test(
-    'egasi (mfa_required) â€” aniq xato, token o\'rnatilmaydi',
+    'egasi (mfa_required) — aniq xato, token o\'rnatilmaydi',
     () => run(() async {
       final api = ApiClient(baseUrl: 'http://x');
       await expectLater(
@@ -126,7 +126,7 @@ void main() {
     }),
   );
 
-  // ONDEXECOSY-562: fonda refresh yuborilmaydi â€” ilova old planga chiqquncha
+  // ONDEXECOSY-562: fonda refresh yuborilmaydi — ilova old planga chiqquncha
   // kutadi (muzlatilgan jarayonda javob yo'qolib sessiya yopilardi).
   test(
     'deferRefreshInBackground: refresh old planni kutadi, keyin bitta yuboriladi',
@@ -139,12 +139,11 @@ void main() {
         ..foregroundGate = () => foreground.future;
       validAccess = 'a2';
       var done = false;
-      final f = Future.wait(
-        List.generate(3, (_) => api.send('GET', '/me')),
-      ).then((r) {
-        done = true;
-        return r;
-      });
+      final f = Future.wait(List.generate(3, (_) => api.send('GET', '/me')))
+          .then((r) {
+            done = true;
+            return r;
+          });
       await Future<void>.delayed(const Duration(milliseconds: 80));
       expect(refreshCalls, 0, reason: 'fonda refresh yuborilmasligi kerak');
       expect(done, isFalse);
@@ -156,8 +155,60 @@ void main() {
     }),
   );
 
+  // ONDEXECOSY-550: javob yo'qolsa (jarayon o'ldi) qayta ishga tushgan ilova
+  // xuddi shu eski token + SHU kalit bilan qayta so'raydi; muvaffaqiyatdan
+  // keyin kalit o'chadi.
   test(
-    'bayroq o\'chiq (kuryer ilovasi) â€” eshik chaqirilmaydi, refresh darhol',
+    'retry_key: javob yo\'qolsa kalit saqlanadi va takrorda qayta ishlatiladi',
+    () async {
+      final store = _MemTokenStore();
+      final bodies = <Map<String, dynamic>>[];
+      var lose = true;
+      final mock = MockClient((req) async {
+        if (req.url.path == '/v2/auth/token/refresh') {
+          bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
+          if (lose) throw http.ClientException('javob yo\'qoldi');
+          return json(200, {'access_token': 'a2', 'refresh_token': 'ort_2'});
+        }
+        if (req.url.path == '/me') {
+          return req.headers['Authorization'] == 'Bearer a2'
+              ? json(200, {'id': 'u1'})
+              : json(401, {'error': 'eskirgan'});
+        }
+        return json(404, {});
+      });
+      await http.runWithClient(() async {
+        final api = ApiClient(baseUrl: 'http://x')..attachStore(store);
+        await api.adoptLogin({'access_token': 'a1', 'refresh_token': 'ort_1'});
+        await expectLater(api.send('GET', '/me'), throwsA(anything));
+        expect(bodies.single['refresh_token'], 'ort_1');
+        final key = bodies.single['retry_key'] as String;
+        expect(key, hasLength(64));
+        expect(
+          (jsonDecode(store.value!) as Map)['k'],
+          key,
+          reason: 'kalit so\'rovdan OLDIN saqlanishi shart',
+        );
+
+        // "Qayta ishga tushish": yangi klient diskdan tiklaydi.
+        lose = false;
+        final api2 = ApiClient(baseUrl: 'http://x')..attachStore(store);
+        expect(await api2.restoreSession(), isTrue);
+        expect((await api2.send('GET', '/me'))['id'], 'u1');
+        expect(bodies[1]['refresh_token'], 'ort_1');
+        expect(bodies[1]['retry_key'], key, reason: 'takror xuddi shu kalit');
+        expect(api2.pendingRetryKey, isNull);
+        expect((jsonDecode(store.value!) as Map).containsKey('k'), isFalse);
+        expect(api2.refreshToken, 'ort_2');
+
+        // Keyingi (yangi) refresh — YANGI kalit.
+        expect(bodies.length, 2);
+      }, () => mock);
+    },
+  );
+
+  test(
+    'bayroq o\'chiq (kuryer ilovasi) — eshik chaqirilmaydi, refresh darhol',
     () => run(() async {
       final api = ApiClient(baseUrl: 'http://x');
       await api.merchantVerify('+998900000000', '1', clientId: 'ondex-go');
@@ -185,7 +236,7 @@ void main() {
   );
 
   test(
-    'refresh rad etilsa â€” sessiya o\'chadi, onUnauthorized chaqiriladi',
+    'refresh rad etilsa — sessiya o\'chadi, onUnauthorized chaqiriladi',
     () => run(() async {
       final api = ApiClient(baseUrl: 'http://x');
       var lost = 0;
@@ -212,7 +263,7 @@ void main() {
   );
 
   test(
-    'refresh paytida tarmoq xatosi â€” sessiya SAQLANADI, chiqarilmaydi',
+    'refresh paytida tarmoq xatosi — sessiya SAQLANADI, chiqarilmaydi',
     () => run(() async {
       final api = ApiClient(baseUrl: 'http://x');
       var lost = 0;
@@ -249,7 +300,7 @@ void main() {
         lost,
         0,
         reason:
-            "noto'g'ri parol sessiya tugashi emas â€” onUnauthorized chaqirilmaydi",
+            "noto'g'ri parol sessiya tugashi emas — onUnauthorized chaqirilmaydi",
       );
       var s = await api.merchantLoginPassword(
         '+998900000000',
@@ -297,4 +348,15 @@ void main() {
       expect(lost, 1);
     }),
   );
+}
+
+class _MemTokenStore extends TokenStore {
+  _MemTokenStore() : super('test');
+  String? value;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String token) async => value = token;
+  @override
+  Future<void> clear() async => value = null;
 }
