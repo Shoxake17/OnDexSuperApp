@@ -7,9 +7,11 @@ import (
 	"testing"
 
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
 	"chustapp/internal/modules/realtime/ws"
-	"chustapp/internal/storage"
 )
 
 // `GET /products/search` testlari (bug.md 12-band).
@@ -22,19 +24,19 @@ import (
 
 func searchServer(t *testing.T, products ...catalog.Product) http.Handler {
 	t.Helper()
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{{ID: "r1", Name: "Test kafe", Open: true}},
 		products,
 	)
 	return New(Deps{
-		UserRepo:       storage.NewMemoryUserRepo(),
+		UserRepo:       identitystore.NewMemoryUserRepo(),
 		CatalogRepo:    catalogRepo,
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
-		OrderRepo:      storage.NewMemoryOrderRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
+		OrderRepo:      ordersstore.NewMemoryOrderRepo(),
 		Identity:       newTestTokens(t).Identity(),
 		CatalogSvc:     catalog.NewService(catalogRepo),
-		OrderSvc: orders.NewService(storage.NewMemoryOrderRepo(), nil, NewID,
-			storage.NewMemoryPromotionsRepo()),
+		OrderSvc: orders.NewService(ordersstore.NewMemoryOrderRepo(), nil, NewID,
+			catalogstore.NewMemoryPromotionsRepo()),
 		Hub:     ws.NewHub(nil),
 		DevMode: true,
 	}).Routes(nil)

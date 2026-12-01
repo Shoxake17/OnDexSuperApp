@@ -36,8 +36,8 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
+	"chustapp/internal/modules/catalog/catalogstore"
 	"chustapp/internal/modules/media/images"
-	"chustapp/internal/storage"
 )
 
 func main() {
@@ -217,7 +217,7 @@ func main() {
 //
 // Ulanish ikki joyda kerak (ko'rish va yozish), shuning uchun u bir
 // marta yozilgan: takrorlansa sozlama qoidalari ikki nusxada bo'lardi.
-func openCatalog() (*storage.MongoCatalogRepo, func(), error) {
+func openCatalog() (*catalogstore.MongoCatalogRepo, func(), error) {
 	uri := os.Getenv("MONGODB_URI")
 	dbName := os.Getenv("MONGODB_DB")
 	if uri == "" || dbName == "" {
@@ -230,7 +230,7 @@ func openCatalog() (*storage.MongoCatalogRepo, func(), error) {
 		return nil, nil, err
 	}
 	stop := func() { _ = client.Disconnect(context.Background()) }
-	return storage.NewMongoCatalogRepo(client.Database(dbName)), stop, nil
+	return catalogstore.NewMongoCatalogRepo(client.Database(dbName)), stop, nil
 }
 
 // showScene — restoranning maket maydonlarini bosib chiqaradi.

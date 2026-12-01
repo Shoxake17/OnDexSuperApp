@@ -10,7 +10,7 @@ import (
 )
 
 // AwaitingCourierLister — kuryer kutayotgan buyurtmalar manbai
-// (`storage.PgOrderRepo`, `storage.MemoryOrderRepo`).
+// (`ordersstore.PgOrderRepo`, `ordersstore.MemoryOrderRepo`).
 type AwaitingCourierLister interface {
 	ListAwaitingCourier(ctx context.Context, limit int) ([]*orders.Order, error)
 }

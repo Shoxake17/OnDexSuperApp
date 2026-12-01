@@ -5,9 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/orders/ordersstore"
 )
 
 // Mijozni o'chirishdan oldingi "band emasmi" tekshiruvi
@@ -26,7 +27,7 @@ import (
 
 func TestBlockIfBusy_FindsActiveOrderBeyondRecentWindow(t *testing.T) {
 	ctx := context.Background()
-	repo := storage.NewMemoryOrderRepo()
+	repo := ordersstore.NewMemoryOrderRepo()
 
 	base := time.Now().Add(-90 * 24 * time.Hour)
 	// ESKI, lekin HALI FAOL buyurtma.
@@ -49,7 +50,7 @@ func TestBlockIfBusy_FindsActiveOrderBeyondRecentWindow(t *testing.T) {
 		}
 	}
 
-	s := New(Deps{OrderRepo: repo, UserRepo: storage.NewMemoryUserRepo(), DevMode: true})
+	s := New(Deps{OrderRepo: repo, UserRepo: identitystore.NewMemoryUserRepo(), DevMode: true})
 	u := &users.User{ID: "u-cust", Role: users.RoleCustomer}
 
 	if err := s.blockIfBusy(ctx, u); err == nil {
@@ -60,7 +61,7 @@ func TestBlockIfBusy_FindsActiveOrderBeyondRecentWindow(t *testing.T) {
 // Barcha buyurtmalar yakunlangan bo'lsa o'chirishga to'siq bo'lmasin.
 func TestBlockIfBusy_AllowsWhenEverythingTerminal(t *testing.T) {
 	ctx := context.Background()
-	repo := storage.NewMemoryOrderRepo()
+	repo := ordersstore.NewMemoryOrderRepo()
 
 	// Har bir terminal holat bo'yicha — `served` ham (45-band).
 	for i, st := range []orders.Status{
@@ -75,7 +76,7 @@ func TestBlockIfBusy_AllowsWhenEverythingTerminal(t *testing.T) {
 		}
 	}
 
-	s := New(Deps{OrderRepo: repo, UserRepo: storage.NewMemoryUserRepo(), DevMode: true})
+	s := New(Deps{OrderRepo: repo, UserRepo: identitystore.NewMemoryUserRepo(), DevMode: true})
 	u := &users.User{ID: "u-cust", Role: users.RoleCustomer}
 
 	if err := s.blockIfBusy(ctx, u); err != nil {
@@ -87,7 +88,7 @@ func TestBlockIfBusy_AllowsWhenEverythingTerminal(t *testing.T) {
 // kerak.
 func TestBlockIfBusy_IgnoresOtherCustomers(t *testing.T) {
 	ctx := context.Background()
-	repo := storage.NewMemoryOrderRepo()
+	repo := ordersstore.NewMemoryOrderRepo()
 	if err := repo.Save(ctx, &orders.Order{
 		ID: "begona", CustomerID: "u-boshqa",
 		Status: orders.StatusPreparing, CreatedAt: time.Now(),
@@ -95,7 +96,7 @@ func TestBlockIfBusy_IgnoresOtherCustomers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New(Deps{OrderRepo: repo, UserRepo: storage.NewMemoryUserRepo(), DevMode: true})
+	s := New(Deps{OrderRepo: repo, UserRepo: identitystore.NewMemoryUserRepo(), DevMode: true})
 	u := &users.User{ID: "u-cust", Role: users.RoleCustomer}
 
 	if err := s.blockIfBusy(ctx, u); err != nil {

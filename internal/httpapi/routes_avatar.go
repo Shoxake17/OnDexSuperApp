@@ -25,7 +25,7 @@ import (
 // va rasm ichiga yashirilgan yuk o'chadi; asl fayl saqlanmaydi.
 const maxAvatarSize = 2 << 20
 
-// AvatarStore — `storage.PgAvatarStore` / `MemoryAvatarStore` (httpapi
+// AvatarStore — `identitystore.PgAvatarStore` / `MemoryAvatarStore` (httpapi
 // storage paketini import qilmaydi). Bo'sh satr — rasm yo'q.
 type AvatarStore interface {
 	Get(ctx context.Context, userID string) (string, error)

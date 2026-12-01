@@ -15,13 +15,16 @@ import (
 
 	"chustapp/internal/kit/secretstore"
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
 	"chustapp/internal/modules/payments"
 	"chustapp/internal/modules/payments/mcconnect"
 	"chustapp/internal/modules/payments/multicard"
 	"chustapp/internal/modules/payments/multicardpay"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/payments/paymentsstore"
 )
 
 // MULTICARD (RAHMAT) ORQALI KARTA TO'LOVI — HTTP qatlami.
@@ -107,7 +110,7 @@ func mcPaymentsServer(t *testing.T, statusFails bool) *mcFixture {
 	t.Helper()
 	ctx := context.Background()
 
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	customer := &users.User{
 		ID: "cust-mc", Phone: "+998901234567",
@@ -130,7 +133,7 @@ func mcPaymentsServer(t *testing.T, statusFails bool) *mcFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{{
 			ID: mcTestRestID, Name: "To'lov kafe", Open: true,
 			MulticardAppID: mcTestAppID, MulticardSecretEnc: enc,
@@ -142,8 +145,8 @@ func mcPaymentsServer(t *testing.T, statusFails bool) *mcFixture {
 			PriceTiyin: 1000, Available: true,
 		}},
 	)
-	orderRepo := storage.NewMemoryOrderRepo()
-	orderSvc := orders.NewService(orderRepo, nil, NewID, storage.NewMemoryPromotionsRepo())
+	orderRepo := ordersstore.NewMemoryOrderRepo()
+	orderSvc := orders.NewService(orderRepo, nil, NewID, catalogstore.NewMemoryPromotionsRepo())
 
 	stand := newMCStand(t)
 	stand.statusFails = statusFails
@@ -160,7 +163,7 @@ func mcPaymentsServer(t *testing.T, statusFails bool) *mcFixture {
 			}, nil
 		}, box, stand.srv.URL, nil)
 
-	payRepo := storage.NewMemoryPaymentRepo()
+	payRepo := paymentsstore.NewMemoryPaymentRepo()
 	paySvc, err := payments.NewService(payRepo, multicardpay.New(reg), orderSvc, NewID,
 		payments.Options{NotifyURL: "https://api.example/payments/multicard/callback"})
 	if err != nil {

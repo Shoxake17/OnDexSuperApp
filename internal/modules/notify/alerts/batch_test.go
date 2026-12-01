@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"chustapp/internal/modules/notify/alerts"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/notify/notifystore"
 )
 
 // slowStore — har yozish 20 ms (yuk ostidagi baza) va paketlar sanaladi.
 type slowStore struct {
-	*storage.MemoryAlertStore
+	*notifystore.MemoryAlertStore
 	batches, rows atomic.Int64
 }
 
@@ -29,7 +29,7 @@ func (s *slowStore) InsertBatch(ctx context.Context, ns []*alerts.Notification) 
 // alohida yozilardi (500 x 20 ms = 10 s). Endi paketlanadi — hammasi
 // yoziladi, tez tugaydi va jonli kanal tartibi buzilmaydi.
 func TestPublishBurstIsBatchedAndOrdered(t *testing.T) {
-	store := &slowStore{MemoryAlertStore: storage.NewMemoryAlertStore()}
+	store := &slowStore{MemoryAlertStore: notifystore.NewMemoryAlertStore()}
 	hub := &fakeHub{}
 	var id atomic.Int64
 	svc := alerts.NewService(store, hub, func() string { return fmt.Sprintf("n%04d", id.Add(1)) })
@@ -79,7 +79,7 @@ func TestPublishBurstIsBatchedAndOrdered(t *testing.T) {
 
 // Kutishdan voz kechgan chaqiruvchi (kontekst bekor) navbatni to'xtatmaydi.
 func TestPublishCanceledCallerDoesNotBlockQueue(t *testing.T) {
-	store := &slowStore{MemoryAlertStore: storage.NewMemoryAlertStore()}
+	store := &slowStore{MemoryAlertStore: notifystore.NewMemoryAlertStore()}
 	svc := alerts.NewService(store, &fakeHub{}, func() string { return fmt.Sprintf("x%d", time.Now().UnixNano()) })
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

@@ -34,7 +34,7 @@ type StaffLink struct {
 	Status       string // staff.Status: active | on_leave | dismissed ...
 }
 
-// Input — eski holat (storage.LoadLegacyMerchants).
+// Input — eski holat (identitystore.LoadLegacyMerchants).
 type Input struct {
 	Users           []*users.User     // restaurant/store/waiter/courier, o'chirilmagan
 	RestaurantNames map[string]string // restoran ID -> nom (katalog); yo'q bo'lsa akkaunt nomi

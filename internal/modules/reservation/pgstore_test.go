@@ -12,8 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"chustapp/internal/kit/storage"
 	"chustapp/internal/modules/reservation"
-	"chustapp/internal/storage"
 )
 
 func pgPool(t *testing.T) *pgxpool.Pool {

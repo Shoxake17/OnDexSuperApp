@@ -382,7 +382,7 @@ func normalizeText(raw string, allowEmpty bool) (string, error) {
 	return s, nil
 }
 
-// Store — Postgres (`storage.PgSupportStore`) yoki xotira.
+// Store — Postgres (`supportstore.PgSupportStore`) yoki xotira.
 type Store interface {
 	// GetContacts — hali saqlanmagan bo'lsa (nil, nil).
 	GetContacts(ctx context.Context) (*Contacts, error)

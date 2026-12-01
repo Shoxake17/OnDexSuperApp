@@ -9,8 +9,9 @@ import (
 	"sync"
 	"testing"
 
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/notify/notifystore"
 )
 
 // Push tokeni endpointlari — HTTP DARAJASIDA.
@@ -23,7 +24,7 @@ import (
 // (`routes_auth_telegram_test.go` izohiga qarang).
 
 // recordingTokenStore — `platform` ni ham eslab qoladigan ombor.
-// `storage.MemoryTokenStore` uni ataylab tashlab yuboradi, shuning
+// `notifystore.MemoryTokenStore` uni ataylab tashlab yuboradi, shuning
 // uchun uzunlik cheklovini u bilan tekshirib bo'lmaydi.
 type recordingTokenStore struct {
 	mu       sync.Mutex
@@ -84,7 +85,7 @@ func pushTestServer(t *testing.T, store *recordingTokenStore) (
 	http.Handler, map[string]string) {
 	t.Helper()
 
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 
 	jwts := map[string]string{}
@@ -104,7 +105,7 @@ func pushTestServer(t *testing.T, store *recordingTokenStore) (
 	deps := Deps{
 		UserRepo:      userRepo,
 		Identity:      tokens.Identity(),
-		Notifications: storage.NewMemoryNotificationStore(),
+		Notifications: notifystore.NewMemoryNotificationStore(),
 		DevMode:       true,
 	}
 	// `nil` interfeys qiymatini ATAYLAB shunday beramiz: `store` nil
@@ -318,8 +319,8 @@ func TestPushTokenWithoutStore(t *testing.T) {
 
 // ★ XAVFSIZLIK: bildirishnomalar ro'yxati FAQAT o'ziniki bo'ladi.
 func TestNotificationsAreScopedToUser(t *testing.T) {
-	store := storage.NewMemoryNotificationStore()
-	userRepo := storage.NewMemoryUserRepo()
+	store := notifystore.NewMemoryNotificationStore()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	jwts := map[string]string{}
 	for _, id := range []string{"u1", "u2"} {

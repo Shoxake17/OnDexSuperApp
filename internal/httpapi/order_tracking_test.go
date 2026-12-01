@@ -10,14 +10,18 @@ import (
 	"time"
 
 	"chustapp/internal/modules/assistant/voice"
+	"chustapp/internal/modules/assistant/voicestore"
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
 	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/couriers/couriersstore"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/revoke"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
 	"chustapp/internal/modules/orders/tracking"
 	"chustapp/internal/modules/realtime/ws"
-	"chustapp/internal/storage"
 )
 
 // fakeDirections — Google o'rniga: har chaqiruvni sanaydi.
@@ -57,9 +61,9 @@ func (f *fakeDirections) setFail(v bool) {
 type trackingFixture struct {
 	h        http.Handler
 	jwt      map[string]string
-	orders   *storage.MemoryOrderRepo
-	couriers *storage.MemoryCourierRepo
-	routes   *storage.MemoryRouteRepo
+	orders   *ordersstore.MemoryOrderRepo
+	couriers *couriersstore.MemoryCourierRepo
+	routes   *ordersstore.MemoryRouteRepo
 	dir      *fakeDirections
 	tts      *fakeTTS
 }
@@ -73,7 +77,7 @@ var (
 func trackingServer(t *testing.T) trackingFixture {
 	t.Helper()
 	ctx := context.Background()
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	jwt := map[string]string{}
 	mk := func(key, id string, role users.Role, entityID, phone string) {
@@ -94,28 +98,28 @@ func trackingServer(t *testing.T) trackingFixture {
 	mk("admin", "u-track-admin", users.RoleAdmin, "", "+998900000185")
 	mk("courier", "u-track-k", users.RoleCourier, "k-track", "+998900000186")
 
-	catalogRepo := storage.NewMemoryCatalogRepo([]catalog.Restaurant{
+	catalogRepo := catalogstore.NewMemoryCatalogRepo([]catalog.Restaurant{
 		{ID: testRestA, Name: "Book Cafe", Open: true, Lat: trackRestaurant.Lat, Lng: trackRestaurant.Lng, LogoURL: "/uploads/book-cafe.png"},
 		{ID: testRestB, Name: "B", Open: true},
 	}, nil)
-	courierRepo := storage.NewMemoryCourierRepo(couriers.Courier{
+	courierRepo := couriersstore.NewMemoryCourierRepo(couriers.Courier{
 		ID: "k-track", Name: "Jasur Karimov", RestaurantID: testRestA, Approved: true,
 		Lat: trackCourier.Lat, Lng: trackCourier.Lng, VehicleType: couriers.VehicleMoped, Rating: 5,
 	})
-	orderRepo := storage.NewMemoryOrderRepo()
-	routes := storage.NewMemoryRouteRepo()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
+	routes := ordersstore.NewMemoryRouteRepo()
 	dir := &fakeDirections{duration: 540}
 	tts := &fakeTTS{}
 	h := New(Deps{
 		UserRepo:       userRepo,
 		CatalogRepo:    catalogRepo,
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
 		OrderRepo:      orderRepo,
-		OrderSvc:       orders.NewService(orderRepo, nil, NewID, storage.NewMemoryPromotionsRepo()),
+		OrderSvc:       orders.NewService(orderRepo, nil, NewID, catalogstore.NewMemoryPromotionsRepo()),
 		CourierRepo:    courierRepo,
 		RouteRepo:      routes,
 		Directions:     dir.fn,
-		Voice:          voice.NewService(tts, storage.NewMemoryClipStore()),
+		Voice:          voice.NewService(tts, voicestore.NewMemoryClipStore()),
 		Identity:       tokens.Identity(),
 		Revoked:        revoke.New(nil, time.Hour),
 		Hub:            ws.NewHub(nil),

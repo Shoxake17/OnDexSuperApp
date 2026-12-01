@@ -25,8 +25,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/storage"
 )
 
 func main() {
@@ -53,7 +53,7 @@ func main() {
 	}
 	defer pool.Close()
 
-	repo := storage.NewPgUserRepo(pool)
+	repo := identitystore.NewPgUserRepo(pool)
 	// ONDEXECOSY-483: eski HS256 yo'q — markaziy sessiya (AUTH_SIGNING_KEY_FILE, AUTH_ISSUER).
 	sessions, err := toolauth.New(pool, repo)
 	if err != nil {

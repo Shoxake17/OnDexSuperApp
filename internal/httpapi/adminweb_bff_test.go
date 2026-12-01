@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/storage"
 )
 
 // Admin web panel BFF (Plane 479): admin.ondex.uz/a/api, __Host-ondex_admin,
@@ -41,7 +41,7 @@ func newAdminBFFFixture(t *testing.T) *adminBFFFixture {
 	pkey, _ := identity.GenerateKey()
 	pks, _ := identity.NewKeySet(pkey)
 	issuer.WithPlatformKeys(pks) // admin tokenlari alohida kalit bilan (A6)
-	ur := storage.NewMemoryUserRepo()
+	ur := identitystore.NewMemoryUserRepo()
 	ctx := context.Background()
 	for _, u := range []*users.User{
 		{ID: "u_adm00001", Phone: "+998900000009", Role: users.RoleAdmin, PhoneVerified: true, CreatedAt: time.Now()},

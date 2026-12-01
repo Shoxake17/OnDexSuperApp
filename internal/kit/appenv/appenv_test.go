@@ -69,6 +69,11 @@ func sourceEnvNames(t *testing.T) map[string][]string {
 			if err != nil {
 				return err
 			}
+			// Test-yordamchi paketlar (storagetest, identitytest) production'da
+			// ishlamaydi - ularning TEST_DATABASE_URL/CI o'qishi reyestrga kirmaydi.
+			if info.IsDir() && strings.HasSuffix(info.Name(), "test") {
+				return filepath.SkipDir
+			}
 			if info.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 				return nil
 			}

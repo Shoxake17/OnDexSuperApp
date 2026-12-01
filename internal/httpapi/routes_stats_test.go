@@ -9,11 +9,13 @@ import (
 	"time"
 
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/merchant/stats"
 	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
 	"chustapp/internal/modules/realtime/ws"
-	"chustapp/internal/storage"
 )
 
 const (
@@ -23,10 +25,10 @@ const (
 
 // statsServer — ikki restoran; tokenlar: "a", "b" (restoran xodimlari),
 // "admin", "waiter" (rest-a), "customer".
-func statsServer(t *testing.T) (http.Handler, *storage.MemoryOrderRepo, map[string]string) {
+func statsServer(t *testing.T) (http.Handler, *ordersstore.MemoryOrderRepo, map[string]string) {
 	t.Helper()
 	ctx := context.Background()
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 
 	jwt := map[string]string{}
@@ -48,24 +50,24 @@ func statsServer(t *testing.T) (http.Handler, *storage.MemoryOrderRepo, map[stri
 	mk("waiter", "u-waiter", users.RoleWaiter, statsRestA, "+998900000034")
 	mk("customer", "u-cust", users.RoleCustomer, "", "+998900000035")
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{
 			{ID: statsRestA, Name: "A restoran", Open: true},
 			{ID: statsRestB, Name: "B restoran", Open: true},
 		}, nil)
-	orderRepo := storage.NewMemoryOrderRepo()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
 
 	h := New(Deps{
 		UserRepo:       userRepo,
 		CatalogRepo:    catalogRepo,
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
 		OrderRepo:      orderRepo,
 		StatsSource:    orderRepo,
 		HistorySource:  orderRepo,
 		Identity:       tokens.Identity(),
 		CatalogSvc:     catalog.NewService(catalogRepo),
 		OrderSvc: orders.NewService(orderRepo, nil, NewID,
-			storage.NewMemoryPromotionsRepo()),
+			catalogstore.NewMemoryPromotionsRepo()),
 		Hub:     ws.NewHub(nil),
 		DevMode: true,
 	}).Routes(nil)

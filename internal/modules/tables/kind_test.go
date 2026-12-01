@@ -43,7 +43,7 @@ func TestKindsMatchMigrationAndPanel(t *testing.T) {
 		goKinds = append(goKinds, string(k.Kind))
 	}
 
-	sql, err := os.ReadFile(repo.Path("internal", "storage", "migrations", "0044_table_kinds.sql"))
+	sql, err := os.ReadFile(repo.Path("internal", "kit", "storage", "migrations", "0044_table_kinds.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,7 @@ import (
 )
 
 // GuardStore — taqsimlangan xato urinishlar hisobi (Redis:
-// `storage.RedisGuardStore`). Bir nechta API nusxasi va restartlar bitta
+// `redisbackend.RedisGuardStore`). Bir nechta API nusxasi va restartlar bitta
 // hisobni ko'radi.
 type GuardStore interface {
 	Begin(ctx context.Context, key string, max int, window time.Duration) (bool, error)

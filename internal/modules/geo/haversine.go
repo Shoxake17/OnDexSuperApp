@@ -7,7 +7,7 @@ import "math"
 //
 // ── QAYERDA ISHLATILADI ────────────────────────────────────────────
 //   - `couriers` — Google Distance Matrix ishlamay qolganda zaxira ETA;
-//   - `storage.MemoryCourierRepo` — yaqinlik bo'yicha qidiruv
+//   - `couriersstore.MemoryCourierRepo` — yaqinlik bo'yicha qidiruv
 //     (Postgres'da bu ish PostGIS `ST_DWithin` bilan bajariladi,
 //     migration 0029).
 //

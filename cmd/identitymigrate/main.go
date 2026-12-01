@@ -25,9 +25,10 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 
 	"chustapp/internal/httpapi"
+	"chustapp/internal/modules/catalog/catalogstore"
 	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/legacymigrate"
-	"chustapp/internal/storage"
 )
 
 func main() {
@@ -53,11 +54,11 @@ func run(apply bool) error {
 	defer pool.Close()
 	// Migratsiya QILINMAYDI: quruq rejim bazaga hech narsa yozmasligi shart.
 	// Sxemani API ishga tushganda o'zi yangilaydi (0063–0070).
-	if err := storage.LegacySchemaReady(ctx, pool); err != nil {
+	if err := identitystore.LegacySchemaReady(ctx, pool); err != nil {
 		return err
 	}
 
-	in, err := storage.LoadLegacyMerchants(ctx, pool)
+	in, err := identitystore.LoadLegacyMerchants(ctx, pool)
 	if err != nil {
 		return fmt.Errorf("eski holatni o'qish: %w", err)
 	}
@@ -73,10 +74,10 @@ func run(apply bool) error {
 		fmt.Println("\nQURUQ ishga tushirish — bazaga HECH NARSA yozilmadi. Yozish uchun: --apply")
 		return nil
 	}
-	if err := authz.EnsureTemplates(ctx, storage.NewPgAuthzStore(pool)); err != nil {
+	if err := authz.EnsureTemplates(ctx, identitystore.NewPgAuthzStore(pool)); err != nil {
 		return fmt.Errorf("rol shablonlari: %w", err)
 	}
-	res, err := storage.ApplyLegacyPlan(ctx, pool, plan, in.Now)
+	res, err := identitystore.ApplyLegacyPlan(ctx, pool, plan, in.Now)
 	if err != nil {
 		return fmt.Errorf("qo'llash (hech narsa yozilmadi): %w", err)
 	}
@@ -100,7 +101,7 @@ func loadRestaurantNames(ctx context.Context, in *legacymigrate.Input) error {
 	if db == "" {
 		db = "chustapp"
 	}
-	list, err := storage.NewMongoCatalogRepo(client.Database(db)).ListRestaurants(ctx)
+	list, err := catalogstore.NewMongoCatalogRepo(client.Database(db)).ListRestaurants(ctx)
 	if err != nil {
 		return fmt.Errorf("katalog: %w", err)
 	}

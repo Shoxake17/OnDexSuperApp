@@ -9,16 +9,19 @@ import (
 	"time"
 
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders/ordersstore"
 	"chustapp/internal/modules/realtime/ws"
 	"chustapp/internal/modules/support"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/support/supportstore"
 )
 
 func supportServer(t *testing.T) (http.Handler, *support.Service, map[string]string) {
 	t.Helper()
 	ctx := context.Background()
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	jwt := map[string]string{}
 	mk := func(key, id string, role users.Role, entityID, phone string) {
@@ -39,16 +42,16 @@ func supportServer(t *testing.T) (http.Handler, *support.Service, map[string]str
 	mk("customer", "u-c", users.RoleCustomer, "", "+998900000095")
 	mk("courier", "u-k", users.RoleCourier, "cour-1", "+998900000096")
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{{ID: testRestA, Name: "Book Cafe", Address: "M. Fayozov ko'chasi", Open: true},
 			{ID: testRestB, Name: "B", Open: true}}, nil)
 	hub := ws.NewHub(nil)
-	svc := support.NewService(storage.NewMemorySupportStore(), hub, NewID)
+	svc := support.NewService(supportstore.NewMemorySupportStore(), hub, NewID)
 	h := New(Deps{
 		UserRepo:       userRepo,
 		CatalogRepo:    catalogRepo,
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
-		OrderRepo:      storage.NewMemoryOrderRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
+		OrderRepo:      ordersstore.NewMemoryOrderRepo(),
 		Identity:       tokens.Identity(),
 		SupportSvc:     svc,
 		Hub:            hub,

@@ -12,11 +12,11 @@ import (
 
 	"chustapp/internal/modules/geo/mapprovider"
 	"chustapp/internal/modules/geo/ondexmap"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/revoke"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders/tracking"
 	"chustapp/internal/modules/realtime/ws"
-	"chustapp/internal/storage"
 )
 
 // fakeOndex — OnDexMap o'rniga: javoblari sozlanadi, chaqiruvlar sanaladi.
@@ -49,7 +49,7 @@ func fptr(v float64) *float64 { return &v }
 func mapsServer(t *testing.T, mode mapprovider.Mode, od ondexmap.API) (http.Handler, string) {
 	t.Helper()
 	ctx := context.Background()
-	repo := storage.NewMemoryUserRepo()
+	repo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	u := &users.User{ID: "u-maps", Phone: "+998900000401", Role: users.RoleCustomer, PhoneVerified: true, CreatedAt: time.Now()}
 	if err := repo.Create(ctx, u); err != nil {

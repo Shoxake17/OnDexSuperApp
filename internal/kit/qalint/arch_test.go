@@ -17,19 +17,20 @@ import (
 // bo'lingan. Bu test qoidalarni CI'da MAJBURLAYDI - "kelishuv" emas:
 //
 //  R1. internal/ ildizida faqat: modules (domen), kit (umumiy
-//      infratuzilma), tools (dev vositalar) va tarkib qatlamlari httpapi
-//      (HTTP yig'uvchi), storage (baza implementatsiyalari), e2e (testlar).
+//      infratuzilma, jumladan kit/storage - pool va migratsiyalar), tools
+//      (dev vositalar), httpapi (HTTP yig'uvchi) va e2e (testlar).
 //      Yangi domen paketi ildizga QO'SHILMAYDI - modules/<modul>/ ga.
-//  R2. kit hech qaysi modulni / httpapi / storage ni import qilmaydi.
-//  R3. Modul (test bo'lmagan kod) httpapi, storage, e2e, tools ni import
-//      qilmaydi - bog'liqlik faqat tashqaridan ichkariga.
+//      Har domenning baza kodi o'z modulida: modules/<m>/<m>store (MM-1.2).
+//  R2. kit hech qaysi modulni va httpapi ni import qilmaydi.
+//  R3. Modul (test bo'lmagan kod) httpapi, e2e, tools ni import qilmaydi -
+//      bog'liqlik faqat tashqaridan ichkariga.
 //  R4. Boshqa modulning `internal/` paketini import qilish TAQIQ.
 //  R5. cmd/ dan tashqari hech kim cmd/ ni import qilmaydi.
 // └────────────────────────────────────────────────────────────────────────┘
 
 var allowedTop = map[string]bool{
 	"modules": true, "kit": true, "tools": true,
-	"httpapi": true, "storage": true, "e2e": true,
+	"httpapi": true, "e2e": true,
 }
 
 type goFile struct {
@@ -75,11 +76,11 @@ func violations(topDirs []string, files []goFile) []string {
 		inKit := strings.HasPrefix(f.rel, "internal/kit/")
 		srcMod := moduleOf(f.rel)
 		for _, ip := range f.imports {
-			if inKit && !f.test && (hasPrefixPkg(ip, "internal/modules") || hasPrefixPkg(ip, "internal/httpapi") || hasPrefixPkg(ip, "internal/storage")) {
+			if inKit && !f.test && (hasPrefixPkg(ip, "internal/modules") || hasPrefixPkg(ip, "internal/httpapi")) {
 				out = append(out, "R2: "+f.rel+" -> "+ip)
 			}
 			if srcMod != "" && !f.test {
-				for _, bad := range []string{"internal/httpapi", "internal/storage", "internal/e2e", "internal/tools"} {
+				for _, bad := range []string{"internal/httpapi", "internal/e2e", "internal/tools"} {
 					if hasPrefixPkg(ip, bad) {
 						out = append(out, "R3: "+f.rel+" -> "+ip)
 					}
@@ -155,13 +156,13 @@ func TestModularMonolithRules(t *testing.T) {
 func TestModularMonolithRulesCatchViolations(t *testing.T) {
 	bad := []goFile{
 		{rel: "internal/kit/x/a.go", imports: []string{"internal/modules/orders"}},                     // R2
-		{rel: "internal/modules/orders/a.go", imports: []string{"internal/storage"}},                   // R3
+		{rel: "internal/modules/orders/a.go", imports: []string{"internal/httpapi"}},                   // R3
 		{rel: "internal/modules/orders/a.go", imports: []string{"internal/modules/users/internal/pg"}}, // R4
 		{rel: "internal/httpapi/a.go", imports: []string{"cmd/api"}},                                   // R5
 	}
 	ok := []goFile{
 		{rel: "internal/modules/orders/a.go", imports: []string{"internal/modules/payments", "internal/kit/safego", "internal/modules/orders/internal/pg"}},
-		{rel: "internal/modules/orders/a_test.go", test: true, imports: []string{"internal/storage"}},
+		{rel: "internal/modules/orders/a_test.go", test: true, imports: []string{"internal/httpapi"}},
 		{rel: "internal/httpapi/a.go", imports: []string{"internal/modules/orders"}},
 	}
 	got := violations([]string{"modules", "kit", "orders"}, append(bad, ok...))

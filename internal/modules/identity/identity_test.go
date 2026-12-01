@@ -14,9 +14,9 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/identitytest"
 	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/storage"
 )
 
 const (
@@ -34,7 +34,7 @@ func (c *clock) add(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unloc
 
 type fixture struct {
 	svc    *identity.Service
-	users  *storage.MemoryUserRepo
+	users  *identitystore.MemoryUserRepo
 	store  *identity.MemoryStore
 	key    *identity.SigningKey
 	pkey   *identity.SigningKey // admin (platform) kaliti — A6
@@ -61,7 +61,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	pks, _ := identity.NewKeySet(pkey)
 	issuer.WithPlatformKeys(pks)
-	f := &fixture{users: storage.NewMemoryUserRepo(), store: identity.NewMemoryStore(), key: key, pkey: pkey,
+	f := &fixture{users: identitystore.NewMemoryUserRepo(), store: identity.NewMemoryStore(), key: key, pkey: pkey,
 		clk: &clock{t: time.Now().UTC().Truncate(time.Second)}, ctx: context.Background()}
 	f.svc, err = identity.NewService(f.store, issuer, f.users, identity.NopAuditor{}, f.nextID, nil)
 	if err != nil {

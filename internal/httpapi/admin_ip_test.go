@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/storage"
 )
 
 func TestParseAdminNets(t *testing.T) {
@@ -28,7 +28,7 @@ func TestParseAdminNets(t *testing.T) {
 // CC-0.2: cheklov yoqilsa admin tokeni faqat ruxsat etilgan tarmoqdan;
 // boshqa rollarga ta'sir qilmaydi; cheklov o'chiq — hammasi avvalgidek.
 func TestAdminIPRestriction(t *testing.T) {
-	repo := storage.NewMemoryUserRepo()
+	repo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	mk := func(id string, role users.Role) string {
 		u := &users.User{ID: id, Phone: "+99890000" + id[len(id)-4:], Role: role, PhoneVerified: true, CreatedAt: time.Now()}

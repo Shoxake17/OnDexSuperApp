@@ -5,7 +5,7 @@
 // haqiqiy pul yoki begona odamning ma'lumoti bilan tugaydi.
 //
 // `package agentapi_test` (ichki emas, tashqi) — ataylab: shu tarzda
-// testlar `storage.MemoryAgentRepo` ni ishlatadi, ya'ni xizmat
+// testlar `partnerstore.MemoryAgentRepo` ni ishlatadi, ya'ni xizmat
 // mantig'i bilan birga OMBOR ham tekshiriladi. Ichki testda soxta
 // repo yozilganda, ombordagi xato (masalan egalik shartini unutish)
 // ko'rinmay qolardi.
@@ -20,7 +20,7 @@ import (
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/orders"
 	"chustapp/internal/modules/partner/agentapi"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/partner/partnerstore"
 )
 
 // ── Soxta bog'liqliklar ──
@@ -59,13 +59,13 @@ func (fakeQuoter) Quote(_ context.Context, _ string, items []orders.Item, _ stri
 
 type fixture struct {
 	svc   *agentapi.Service
-	repo  *storage.MemoryAgentRepo
+	repo  *partnerstore.MemoryAgentRepo
 	clock time.Time
 }
 
 func newFixture(t *testing.T, unitTiyin int64) *fixture {
 	t.Helper()
-	repo := storage.NewMemoryAgentRepo()
+	repo := partnerstore.NewMemoryAgentRepo()
 	svc := agentapi.NewService(repo,
 		&fakePricer{restaurantID: "r1", unitTiyin: unitTiyin}, fakeQuoter{})
 	f := &fixture{svc: svc, repo: repo, clock: time.Date(2026, 8, 30, 12, 0, 0, 0, time.UTC)}

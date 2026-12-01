@@ -12,7 +12,7 @@ import (
 
 // fakeOCCRepo — Repository'ning to'g'ri optimistik parallel boshqaruv
 // semantikasiga ega minimal implementatsiyasi (xuddi internal/storage'dagi
-// Memory/Pg repolar kabi). Haqiqiy storage.MemoryOrderRepo'ni shu yerdan
+// Memory/Pg repolar kabi). Haqiqiy ordersstore.MemoryOrderRepo'ni shu yerdan
 // import qilib bo'lmaydi (storage paketi orders'ni import qiladi — tsikl
 // bo'lardi), shuning uchun testga xos kichik ekvivalenti yozilgan.
 type fakeOCCRepo struct {

@@ -9,19 +9,19 @@ import (
 
 	"chustapp/internal/modules/qurt"
 	"chustapp/internal/modules/qurt/qurtorders"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/qurt/qurtstore"
 )
 
 type fixture struct {
 	svc      *qurtorders.Service
-	products *storage.MemoryQurtRepo
+	products *qurtstore.MemoryQurtRepo
 	events   []string
 	a, b     *qurt.Product // a: do'kon S1, b: do'kon S2
 }
 
 func newFixture(t *testing.T, stockA, stockB int) *fixture {
 	t.Helper()
-	f := &fixture{products: storage.NewMemoryQurtRepo()}
+	f := &fixture{products: qurtstore.NewMemoryQurtRepo()}
 	put := func(store, ext string, price int64, stock int) *qurt.Product {
 		p, err := f.products.Upsert(context.Background(), &qurt.Product{
 			StoreID: store, ExternalID: ext, Name: "Qurt " + ext, Category: "Sho'r",
@@ -36,7 +36,7 @@ func newFixture(t *testing.T, stockA, stockB int) *fixture {
 	f.b = put("S2", "b", 2_000_000, stockB)
 	n := 0
 	f.svc = &qurtorders.Service{
-		Repo:     storage.NewMemoryQurtOrderRepo(),
+		Repo:     qurtstore.NewMemoryQurtOrderRepo(),
 		Products: f.products,
 		NewID:    func() string { n++; return "id" + strconv.Itoa(1000+n) },
 		Now:      func() time.Time { return time.Date(2026, 11, 2, 10, 0, 0, 0, qurtorders.Tashkent) }, // dushanba

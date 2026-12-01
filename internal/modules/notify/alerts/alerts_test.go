@@ -10,8 +10,8 @@ import (
 
 	"chustapp/internal/modules/merchant/staff"
 	"chustapp/internal/modules/notify/alerts"
+	"chustapp/internal/modules/notify/notifystore"
 	"chustapp/internal/modules/orders"
-	"chustapp/internal/storage"
 )
 
 type sent struct {
@@ -43,8 +43,8 @@ func (n *innerNotifier) OrderStatusChanged(*orders.Order, orders.Status) { n.cha
 
 var tashkent = alerts.Location
 
-func newSvc(now time.Time) (*alerts.Service, *storage.MemoryAlertStore, *fakeHub) {
-	store := storage.NewMemoryAlertStore()
+func newSvc(now time.Time) (*alerts.Service, *notifystore.MemoryAlertStore, *fakeHub) {
+	store := notifystore.NewMemoryAlertStore()
 	hub := &fakeHub{}
 	i := 0
 	var mu sync.Mutex

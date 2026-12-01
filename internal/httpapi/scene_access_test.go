@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/storage"
 )
 
 // Bu fayl bitta qoidani qo'riqlaydi: 3D maket havolasi
@@ -36,7 +36,7 @@ func sceneTestRestaurant() *catalog.Restaurant {
 func sceneTestServer(t *testing.T) (*Server, string) {
 	t.Helper()
 	tokens := newTestTokens(t)
-	ur := storage.NewMemoryUserRepo()
+	ur := identitystore.NewMemoryUserRepo()
 	u := &users.User{ID: "u1", Phone: "+998900000091", Role: users.RoleCustomer, PhoneVerified: true, CreatedAt: time.Now()}
 	if err := ur.Create(context.Background(), u); err != nil {
 		t.Fatal(err)

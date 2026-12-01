@@ -10,7 +10,7 @@ import (
 )
 
 // ReadyPickupLister — tayyor, olinmagan olib ketish buyurtmalari manbai
-// (`storage.PgOrderRepo`, `storage.MemoryOrderRepo`).
+// (`ordersstore.PgOrderRepo`, `ordersstore.MemoryOrderRepo`).
 type ReadyPickupLister interface {
 	ListReadyPickups(ctx context.Context, limit int) ([]*orders.Order, error)
 }

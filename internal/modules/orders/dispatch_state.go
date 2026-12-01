@@ -79,7 +79,7 @@ var ErrDispatchNotRestartable = errors.New(
 // AwaitsCourier — kuryer kutayotgan yetkazish buyurtmasimi: restoran
 // qabul qilgan, yakunlanmagan, kuryer hali biriktirilmagan.
 //
-// Holatlar ro'yxati `storage.PgOrderRepo.ListAwaitingCourier` dagi SQL
+// Holatlar ro'yxati `ordersstore.PgOrderRepo.ListAwaitingCourier` dagi SQL
 // va migration 0048 dagi qisman indeks bilan BIR XIL bo'lishi shart.
 func (o *Order) AwaitsCourier() bool {
 	if !o.NeedsCourier() || o.CourierID != "" {

@@ -9,7 +9,7 @@ import (
 )
 
 // abandonedUnpaidLister — to'lovi kutilayotgan eski karta buyurtmalari
-// (`storage.PgOrderRepo`, `storage.MemoryOrderRepo`).
+// (`ordersstore.PgOrderRepo`, `ordersstore.MemoryOrderRepo`).
 type abandonedUnpaidLister interface {
 	ListAbandonedUnpaid(ctx context.Context, before time.Time, limit int) ([]string, error)
 }

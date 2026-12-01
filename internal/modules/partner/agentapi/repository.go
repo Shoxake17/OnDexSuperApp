@@ -12,8 +12,8 @@ import (
 // ishlatiladi. Ajratish faqat qo'shimcha bog'lash kodini keltirib
 // chiqarardi.
 //
-// Implementatsiyalar: `storage.PgAgentRepo` (production) va
-// `storage.MemoryAgentRepo` (testlar va DATABASE_URL'siz dev).
+// Implementatsiyalar: `partnerstore.PgAgentRepo` (production) va
+// `partnerstore.MemoryAgentRepo` (testlar va DATABASE_URL'siz dev).
 type Repository interface {
 	// ── Sheriklar ──
 

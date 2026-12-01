@@ -15,13 +15,16 @@ import (
 
 	"chustapp/internal/kit/secretstore"
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
 	"chustapp/internal/modules/payments/mcconnect"
 	"chustapp/internal/modules/payments/multicard"
 	"chustapp/internal/modules/realtime/ws"
 	"chustapp/internal/modules/tables"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/tables/tablesstore"
 )
 
 // MOLIYA BO'LIMI TESTLARI.
@@ -212,7 +215,7 @@ func financeServerFull(t *testing.T, mc *multicard.Client, baseURL string,
 	restA catalog.Restaurant) (http.Handler, catalog.Repository, map[string]string) {
 	t.Helper()
 	ctx := context.Background()
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	jwt := map[string]string{}
 	mk := func(key, id string, role users.Role, entityID, phone string) {
@@ -234,20 +237,20 @@ func financeServerFull(t *testing.T, mc *multicard.Client, baseURL string,
 	mk("courier", "u-fc", users.RoleCourier, "", "+998900000075")
 	mk("customer", "u-fcu", users.RoleCustomer, "", "+998900000076")
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{restA, {ID: testRestB, Name: "B", Open: true}},
 		nil,
 	)
-	orderRepo := storage.NewMemoryOrderRepo()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
 	h := New(Deps{
 		UserRepo:       userRepo,
 		CatalogRepo:    catalogRepo,
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
 		OrderRepo:      orderRepo,
-		TableSvc:       tables.NewService(storage.NewMemoryTableRepo()),
+		TableSvc:       tables.NewService(tablesstore.NewMemoryTableRepo()),
 		Identity:       tokens.Identity(),
 		CatalogSvc:     catalog.NewService(catalogRepo),
-		OrderSvc:       orders.NewService(orderRepo, nil, NewID, storage.NewMemoryPromotionsRepo()),
+		OrderSvc:       orders.NewService(orderRepo, nil, NewID, catalogstore.NewMemoryPromotionsRepo()),
 		Hub:            ws.NewHub(nil),
 		MC:             mcconnect.NewRegistry(nil, testSecrets(t), baseURL, mc),
 		DevMode:        true,
@@ -998,9 +1001,9 @@ func TestFinanceConnectRefreshesCachedClient(t *testing.T) {
 // `secret` ochiq matnda yotardi).
 func TestFinanceConnectNeedsEncryptionKey(t *testing.T) {
 	g := newFakeGateway(t, 0, nil)
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{{ID: testRestA, Name: "Book Cafe", Open: true}}, nil)
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	u := &users.User{ID: "u-x", Phone: "+998900000099", Role: users.RoleRestaurant,
 		EntityID: testRestA, PhoneVerified: true, CreatedAt: time.Now()}
@@ -1011,13 +1014,13 @@ func TestFinanceConnectNeedsEncryptionKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	orderRepo := storage.NewMemoryOrderRepo()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
 	h := New(Deps{
 		UserRepo: userRepo, CatalogRepo: catalogRepo,
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(), OrderRepo: orderRepo,
-		TableSvc: tables.NewService(storage.NewMemoryTableRepo()), Identity: tokens.Identity(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(), OrderRepo: orderRepo,
+		TableSvc: tables.NewService(tablesstore.NewMemoryTableRepo()), Identity: tokens.Identity(),
 		CatalogSvc: catalog.NewService(catalogRepo),
-		OrderSvc:   orders.NewService(orderRepo, nil, NewID, storage.NewMemoryPromotionsRepo()),
+		OrderSvc:   orders.NewService(orderRepo, nil, NewID, catalogstore.NewMemoryPromotionsRepo()),
 		Hub:        ws.NewHub(nil),
 		MC:         mcconnect.NewRegistry(nil, nil, g.srv.URL, nil),
 		DevMode:    true,

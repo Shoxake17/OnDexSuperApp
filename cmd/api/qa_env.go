@@ -8,8 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/storage"
 )
 
 // splitCSV — vergul bilan ajratilgan ro'yxat (bo'sh elementlarsiz).
@@ -45,7 +45,7 @@ func promoteQAAdmin(pool *pgxpool.Pool, auth *users.Service, raw string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	promoted, err := storage.PromoteToAdmin(ctx, pool, phone)
+	promoted, err := identitystore.PromoteToAdmin(ctx, pool, phone)
 	switch {
 	case err != nil:
 		slog.Error("QA_ADMIN_PHONE qo'llanmadi", "err", err)

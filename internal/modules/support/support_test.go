@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"chustapp/internal/modules/support"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/support/supportstore"
 )
 
 func TestNormalizeTelegram(t *testing.T) {
@@ -97,7 +97,7 @@ func (h *fakeHub) Send(key string, v any) {
 
 func newService(hub support.Sender) *support.Service {
 	n := 0
-	return support.NewService(storage.NewMemorySupportStore(), hub, func() string { n++; return "m" + strconv.Itoa(n) }).
+	return support.NewService(supportstore.NewMemorySupportStore(), hub, func() string { n++; return "m" + strconv.Itoa(n) }).
 		WithClock(func() time.Time { return time.Date(2026, 9, 14, 12, 0, 0, 0, time.UTC) })
 }
 

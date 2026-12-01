@@ -15,8 +15,9 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
+	"chustapp/internal/kit/storage"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/storage"
 )
 
 // Haqiqiy Mongo (ShoxPos) -> Postgres (shop) ko'chirish; ikki marta ishga
@@ -51,7 +52,7 @@ func TestMigrateEndToEnd(t *testing.T) {
 
 	storeID := "st-mig-" + suffix
 	phone := fmt.Sprintf("+99877%07d", time.Now().UnixNano()%10000000)
-	if err := storage.NewPgUserRepo(pool).Create(ctx, &users.User{ID: "u-mig-" + suffix, Phone: phone, Name: "Mig Market",
+	if err := identitystore.NewPgUserRepo(pool).Create(ctx, &users.User{ID: "u-mig-" + suffix, Phone: phone, Name: "Mig Market",
 		Role: users.RoleStore, EntityID: storeID, StoreCategory: users.StoreCategoryStore, CreatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}

@@ -10,12 +10,15 @@ import (
 	"testing"
 	"time"
 
+	"chustapp/internal/modules/catalog/catalogstore"
 	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/couriers/couriersstore"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/revoke"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
 	"chustapp/internal/modules/realtime/ws"
-	"chustapp/internal/storage"
 )
 
 // ┌─ NEGA BU TEST BOR ──────────────────────────────────────────────────┐
@@ -126,8 +129,8 @@ func authzServer(t *testing.T) (http.Handler, map[users.Role]string) {
 	t.Helper()
 	ctx := context.Background()
 
-	userRepo := storage.NewMemoryUserRepo()
-	courierRepo := storage.NewMemoryCourierRepo(
+	userRepo := identitystore.NewMemoryUserRepo()
+	courierRepo := couriersstore.NewMemoryCourierRepo(
 		couriers.Courier{ID: "cour-ent-1", Name: "Kuryer", Approved: true})
 	tokens := newTestTokens(t)
 
@@ -162,26 +165,26 @@ func authzServer(t *testing.T) (http.Handler, map[users.Role]string) {
 	// murojaat qilganda nil-pointer panika bo'ladi va test avtorizatsiyaga
 	// umuman aloqasiz sababdan qulaydi. (Birinchi ishga tushirishda
 	// aynan shunday bo'ldi — `PromotionsRepo` va `Dispatcher` unutilgan edi.)
-	orderRepo := storage.NewMemoryOrderRepo()
-	promoRepo := storage.NewMemoryPromotionsRepo()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
+	promoRepo := catalogstore.NewMemoryPromotionsRepo()
 
 	deps := Deps{
 		UserRepo:       userRepo,
 		OrderRepo:      orderRepo,
 		CourierRepo:    courierRepo,
-		CatalogRepo:    storage.NewMemoryCatalogRepo(nil, nil),
+		CatalogRepo:    catalogstore.NewMemoryCatalogRepo(nil, nil),
 		PromotionsRepo: promoRepo,
-		FavoritesRepo:  storage.NewMemoryFavoritesRepo(),
-		BannerRepo:     storage.NewMemoryBannerRepo(),
-		RatingsRepo:    storage.NewMemoryRatingRepo(),
-		Devices:        storage.NewMemoryDeviceStore(),
+		FavoritesRepo:  catalogstore.NewMemoryFavoritesRepo(),
+		BannerRepo:     catalogstore.NewMemoryBannerRepo(),
+		RatingsRepo:    catalogstore.NewMemoryRatingRepo(),
+		Devices:        identitystore.NewMemoryDeviceStore(),
 		Identity:       tokens.Identity(),
 		Revoked:        revoke.New(nil, time.Hour),
 		Hub:            ws.NewHub(nil),
 		WsTickets:      ws.NewTicketStore(),
 		Dispatcher:     couriers.NewDispatcher(courierRepo, nil, nil, time.Second),
 		// Parol o'zgartirish endpointi shunga murojaat qiladi.
-		AuthSvc: users.NewService(userRepo, storage.NewMemoryCodeStore(),
+		AuthSvc: users.NewService(userRepo, identitystore.NewMemoryCodeStore(),
 			nil, "test-secret", func() string { return "gen-id" }),
 		// Buyurtma o'qish/o'tkazish endpointlari shunga murojaat qiladi.
 		OrderSvc: orders.NewService(orderRepo, nil,

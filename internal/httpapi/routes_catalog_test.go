@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
 	"chustapp/internal/modules/realtime/ws"
-	"chustapp/internal/storage"
 )
 
 // `POST /restaurants/{id}/products` testlari (bug.md 19 va 77-bandlar).
@@ -36,7 +38,7 @@ func catalogServer(t *testing.T) (http.Handler, string, string) {
 	t.Helper()
 	ctx := context.Background()
 
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 
 	mk := func(id, entityID, phone string) string {
@@ -54,7 +56,7 @@ func catalogServer(t *testing.T) (http.Handler, string, string) {
 	jwtA := mk("u-a", catTestRestA, "+998900000021")
 	jwtB := mk("u-b", catTestRestB, "+998900000022")
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{
 			{ID: catTestRestA, Name: "A restoran", Open: true},
 			{ID: catTestRestB, Name: "B restoran", Open: true},
@@ -73,12 +75,12 @@ func catalogServer(t *testing.T) (http.Handler, string, string) {
 	deps := Deps{
 		UserRepo:       userRepo,
 		CatalogRepo:    catalogRepo,
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
-		OrderRepo:      storage.NewMemoryOrderRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
+		OrderRepo:      ordersstore.NewMemoryOrderRepo(),
 		Identity:       tokens.Identity(),
 		CatalogSvc:     catalog.NewService(catalogRepo),
-		OrderSvc: orders.NewService(storage.NewMemoryOrderRepo(), nil, NewID,
-			storage.NewMemoryPromotionsRepo()),
+		OrderSvc: orders.NewService(ordersstore.NewMemoryOrderRepo(), nil, NewID,
+			catalogstore.NewMemoryPromotionsRepo()),
 		Hub:     ws.NewHub(nil),
 		DevMode: true,
 	}

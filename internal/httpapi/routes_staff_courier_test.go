@@ -11,13 +11,13 @@ import (
 	"chustapp/internal/modules/couriers"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/orders/ordersstore"
 )
 
 // Restoranning O'Z yetkazib beruvchilari ("Xodimlar" -> "OnDex Kuryer").
 
 // courierHasActiveOrder — `cmd/api/main.go` dagi `CourierBusy` bilan bir xil.
-func courierHasActiveOrder(ctx context.Context, repo *storage.MemoryOrderRepo, courierID string) (bool, error) {
+func courierHasActiveOrder(ctx context.Context, repo *ordersstore.MemoryOrderRepo, courierID string) (bool, error) {
 	_, err := repo.GetActiveByCourier(ctx, courierID)
 	if errors.Is(err, orders.ErrNotFound) {
 		return false, nil

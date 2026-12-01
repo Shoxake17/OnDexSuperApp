@@ -7,9 +7,11 @@ import (
 	"testing"
 
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/orders/ordersstore"
 )
 
 // `POST /orders` dagi `expected_total_tiyin` tekshiruvining HTTP
@@ -29,7 +31,7 @@ func totalCheckServer(t *testing.T) (http.Handler, string) {
 	t.Helper()
 	ctx := context.Background()
 
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 
 	customer := &users.User{
@@ -49,14 +51,14 @@ func totalCheckServer(t *testing.T) (http.Handler, string) {
 		t.Fatal(err)
 	}
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{{ID: "rest-1", Name: "Avigo", Open: true}},
 		[]catalog.Product{{
 			ID: "prod-1", RestaurantID: "rest-1", Name: "Osh",
 			PriceTiyin: 3000000, Available: true,
 		}},
 	)
-	orderRepo := storage.NewMemoryOrderRepo()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
 
 	deps := Deps{
 		UserRepo:    userRepo,
@@ -64,7 +66,7 @@ func totalCheckServer(t *testing.T) (http.Handler, string) {
 		CatalogRepo: catalogRepo,
 		Identity:    tokens.Identity(),
 		CatalogSvc:  catalog.NewService(catalogRepo),
-		OrderSvc:    orders.NewService(orderRepo, nil, NewID, storage.NewMemoryPromotionsRepo()),
+		OrderSvc:    orders.NewService(orderRepo, nil, NewID, catalogstore.NewMemoryPromotionsRepo()),
 		DevMode:     true,
 	}
 	return New(deps).Routes(nil), jwt

@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/storage"
 )
 
 // bffFixture — haqiqiy identity xizmati + soxta API (kirish va "kimman").
@@ -36,7 +36,7 @@ func newBFFFixture(t *testing.T) *bffFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ur := storage.NewMemoryUserRepo()
+	ur := identitystore.NewMemoryUserRepo()
 	ctx := context.Background()
 	for _, u := range []*users.User{
 		{ID: "u_bff00001", Phone: "+998900000001", Role: users.RoleRestaurant, PhoneVerified: true, CreatedAt: time.Now()},

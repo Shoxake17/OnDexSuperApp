@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Backend — taqsimlangan token-bucket (Redis: `storage.RedisRateBackend`).
+// Backend — taqsimlangan token-bucket (Redis: `redisbackend.RedisRateBackend`).
 // `key` allaqachon nom bilan ajratilgan va xeshlangan (IP/telefon ochiq
 // holda Redis'ga yozilmaydi).
 type Backend interface {

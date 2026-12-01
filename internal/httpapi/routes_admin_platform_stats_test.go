@@ -8,13 +8,16 @@ import (
 	"time"
 
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
 	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/couriers/couriersstore"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/revoke"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/merchant/stats"
 	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
 	"chustapp/internal/modules/realtime/ws"
-	"chustapp/internal/storage"
 )
 
 // Superadmin statistikasi (`GET /admin/stats?period=`): BARCHA restoranlar
@@ -60,7 +63,7 @@ type statsRow struct {
 func statsFixture(t *testing.T) (h http.Handler, adminJWT, customerJWT string) {
 	t.Helper()
 	ctx := context.Background()
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	admin := &users.User{ID: "admin-1", Phone: "+998900000001", Name: "Admin", Role: users.RoleAdmin,
 		PhoneVerified: true, CreatedAt: time.Now()}
@@ -79,7 +82,7 @@ func statsFixture(t *testing.T) (h http.Handler, adminJWT, customerJWT string) {
 		t.Fatal(err)
 	}
 
-	orderRepo := storage.NewMemoryOrderRepo()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
 	today := time.Now().In(stats.Location)
 	at := func(daysAgo int) time.Time {
 		return time.Date(today.Year(), today.Month(), today.Day(), 12, 0, 0, 0, stats.Location).
@@ -105,13 +108,13 @@ func statsFixture(t *testing.T) (h http.Handler, adminJWT, customerJWT string) {
 		}
 	}
 
-	catalogRepo := storage.NewMemoryCatalogRepo([]catalog.Restaurant{
+	catalogRepo := catalogstore.NewMemoryCatalogRepo([]catalog.Restaurant{
 		{ID: "rest-a", Name: "Book Cafe", Open: true},
 		{ID: "rest-b", Name: "Osh Markazi", Open: false},
 		{ID: "rest-empty", Name: "Yangi Restoran", Open: true},
 	}, nil)
 
-	courierRepo := storage.NewMemoryCourierRepo(
+	courierRepo := couriersstore.NewMemoryCourierRepo(
 		couriers.Courier{ID: "c-online", Name: "Online", Approved: true, Available: true},
 		couriers.Courier{ID: "c-pending", Name: "Kutmoqda", Approved: false},
 		// Restoranning o'z kuryeri (kirishi yopiq): admin tasdiqlay olmaydi,
@@ -121,7 +124,7 @@ func statsFixture(t *testing.T) (h http.Handler, adminJWT, customerJWT string) {
 
 	deps := Deps{
 		UserRepo: userRepo, OrderRepo: orderRepo, CourierRepo: courierRepo, CatalogRepo: catalogRepo,
-		Devices: storage.NewMemoryDeviceStore(), Identity: tokens.Identity(), Revoked: revoke.New(nil, time.Hour),
+		Devices: identitystore.NewMemoryDeviceStore(), Identity: tokens.Identity(), Revoked: revoke.New(nil, time.Hour),
 		Hub: ws.NewHub(nil), WsTickets: ws.NewTicketStore(), DevMode: true,
 	}
 	return New(deps).Routes(nil), adminJWT, customerJWT

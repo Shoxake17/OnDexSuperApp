@@ -23,50 +23,64 @@ import (
 	"chustapp/internal/kit/appenv"
 	"chustapp/internal/kit/cache"
 	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/kit/ratelimit/redisbackend"
 	"chustapp/internal/kit/safego"
 	"chustapp/internal/kit/secretstore"
+	"chustapp/internal/kit/storage"
 	"chustapp/internal/modules/assistant"
 	"chustapp/internal/modules/assistant/voice"
+	"chustapp/internal/modules/assistant/voicestore"
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/catalog/banners"
+	"chustapp/internal/modules/catalog/catalogstore"
 	"chustapp/internal/modules/catalog/favorites"
 	"chustapp/internal/modules/catalog/promotions"
 	"chustapp/internal/modules/catalog/ratings"
 	"chustapp/internal/modules/catalog/search"
 	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/couriers/couriersstore"
 	"chustapp/internal/modules/flow"
 	"chustapp/internal/modules/geo"
 	"chustapp/internal/modules/geo/mapprovider"
 	"chustapp/internal/modules/geo/ondexmap"
 	"chustapp/internal/modules/identity/firebaseauth"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/revoke"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/media/images"
 	"chustapp/internal/modules/media/model3d"
 	"chustapp/internal/modules/media/scenes"
 	"chustapp/internal/modules/merchant/staff"
+	"chustapp/internal/modules/merchant/staffstore"
 	"chustapp/internal/modules/merchant/stats"
 	"chustapp/internal/modules/notify"
 	"chustapp/internal/modules/notify/alerts"
+	"chustapp/internal/modules/notify/notifystore"
 	"chustapp/internal/modules/notify/telegram"
 	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
 	"chustapp/internal/modules/orders/tracking"
 	"chustapp/internal/modules/partner/agentapi"
+	"chustapp/internal/modules/partner/partnerstore"
 	"chustapp/internal/modules/payments"
 	"chustapp/internal/modules/payments/mcconnect"
 	"chustapp/internal/modules/payments/multicard"
 	"chustapp/internal/modules/payments/multicardpay"
 	"chustapp/internal/modules/payments/octo"
+	"chustapp/internal/modules/payments/paymentsstore"
 	"chustapp/internal/modules/qurt"
 	"chustapp/internal/modules/qurt/qurtorders"
+	"chustapp/internal/modules/qurt/qurtstore"
 	"chustapp/internal/modules/realtime/ws"
 	"chustapp/internal/modules/reservation"
 	"chustapp/internal/modules/shop"
 	"chustapp/internal/modules/support"
+	"chustapp/internal/modules/support/supportstore"
 	"chustapp/internal/modules/tablebill"
 	"chustapp/internal/modules/tables"
+	"chustapp/internal/modules/tables/tablesstore"
 	"chustapp/internal/modules/wallet"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/wallet/walletstore"
 )
 
 // devMode — SMS kodlarni HTTP javobda qaytarish va zaif sozlamalarga
@@ -250,8 +264,8 @@ func main() {
 	var bookRepo catalog.BookRepository
 	var promotionsRepo promotions.Repository
 	// Qurt do'konlari mahsulotlari: Mongo rejimida Mongo'da, aks holda xotirada.
-	var qurtRepo qurt.Repository = storage.NewMemoryQurtRepo()
-	var qurtOrderRepo qurtorders.Repository = storage.NewMemoryQurtOrderRepo()
+	var qurtRepo qurt.Repository = qurtstore.NewMemoryQurtRepo()
+	var qurtOrderRepo qurtorders.Repository = qurtstore.NewMemoryQurtOrderRepo()
 	var favoritesRepo favorites.Repository
 	var pgPool *pgxpool.Pool // katalog Mongo'da bo'lmasa zaxira sifatida ishlatiladi
 
@@ -290,11 +304,11 @@ func main() {
 		// qolgan demo akkauntlar qo'lda o'chirilishi kerak.
 		// └────────────────────────────────────────────────────────────┘
 		if devMode {
-			if err := storage.SeedDemoCouriers(ctx, pool); err != nil {
+			if err := couriersstore.SeedDemoCouriers(ctx, pool); err != nil {
 				slog.Error("seed xatosi", "err", err)
 				os.Exit(1)
 			}
-			if err := storage.SeedDemoUsers(ctx, pool); err != nil {
+			if err := identitystore.SeedDemoUsers(ctx, pool); err != nil {
 				slog.Error("users seed xatosi", "err", err)
 				os.Exit(1)
 			}
@@ -320,7 +334,7 @@ func main() {
 				slog.Error("BOOTSTRAP_ADMIN_PHONE noto'g'ri formatda", "err", err)
 				os.Exit(1)
 			}
-			promoted, err := storage.PromoteToAdmin(ctx, pool, phone)
+			promoted, err := identitystore.PromoteToAdmin(ctx, pool, phone)
 			switch {
 			case err != nil:
 				// TO'XTATILMAYDI (2026-11-21): bu yerdagi baza xatosi butun
@@ -340,30 +354,30 @@ func main() {
 			}
 		}
 		pgPool = pool
-		pgOrders := storage.NewPgOrderRepo(pool)
+		pgOrders := ordersstore.NewPgOrderRepo(pool)
 		orderRepo = pgOrders
 		statsSource = pgOrders
 		historySource = pgOrders
 		tableOrders = pgOrders
-		courierRepo = storage.NewPgCourierRepo(pool)
-		userRepo = storage.NewPgUserRepo(pool)
-		codeStore = storage.NewPgCodeStore(pool)
-		favoritesRepo = storage.NewPgFavoritesRepo(pool)
+		courierRepo = couriersstore.NewPgCourierRepo(pool)
+		userRepo = identitystore.NewPgUserRepo(pool)
+		codeStore = identitystore.NewPgCodeStore(pool)
+		favoritesRepo = catalogstore.NewPgFavoritesRepo(pool)
 		slog.Info("rejim: PostgreSQL (buyurtmalar, foydalanuvchilar, kuryerlar)")
 	} else {
-		courierRepo = storage.NewMemoryCourierRepo(
+		courierRepo = couriersstore.NewMemoryCourierRepo(
 			couriers.Courier{ID: "c1", Name: "Aziz", Lat: 41.0056, Lng: 71.2378, Available: true, Approved: true, VehicleType: couriers.VehicleMoped, Rating: 5.0},
 			couriers.Courier{ID: "c2", Name: "Bekzod", Lat: 41.0010, Lng: 71.2400, Available: true, Approved: true, VehicleType: couriers.VehicleBike, Rating: 5.0},
 			couriers.Courier{ID: "c3", Name: "Doniyor", Lat: 40.9980, Lng: 71.2330, Available: true, Approved: true, VehicleType: couriers.VehicleFoot, Rating: 5.0},
 		)
-		memOrders := storage.NewMemoryOrderRepo()
+		memOrders := ordersstore.NewMemoryOrderRepo()
 		orderRepo = memOrders
 		statsSource = memOrders
 		historySource = memOrders
 		tableOrders = memOrders
-		userRepo = storage.NewMemoryUserRepo(storage.DemoUsers()...)
-		codeStore = storage.NewMemoryCodeStore()
-		favoritesRepo = storage.NewMemoryFavoritesRepo()
+		userRepo = identitystore.NewMemoryUserRepo(identitystore.DemoUsers()...)
+		codeStore = identitystore.NewMemoryCodeStore()
+		favoritesRepo = catalogstore.NewMemoryFavoritesRepo()
 		slog.Warn("rejim: in-memory (DATABASE_URL berilmagan — ma'lumotlar server o'chsa yo'qoladi)")
 	}
 
@@ -400,11 +414,11 @@ func main() {
 			dbName = "chustapp"
 		}
 		mdb := client.Database(dbName)
-		if err := storage.EnsureMongoIndexes(ctx, mdb); err != nil {
+		if err := catalogstore.EnsureMongoIndexes(ctx, mdb); err != nil {
 			slog.Error("mongo indeks xatosi", "err", err)
 			os.Exit(1)
 		}
-		if err := storage.EnsureMongoPromotionsIndexes(ctx, mdb); err != nil {
+		if err := catalogstore.EnsureMongoPromotionsIndexes(ctx, mdb); err != nil {
 			slog.Error("mongo indeks xatosi (aksiyalar)", "err", err)
 			os.Exit(1)
 		}
@@ -413,23 +427,23 @@ func main() {
 		// namunaviy ma'lumot bilan to'lmasligi kerak. Mavjud
 		// hujjatlarni O'CHIRMAYDI (`scripts/cleanup_demo_data.sql`).
 		if devMode {
-			if err := storage.SeedDemoCatalogMongo(ctx, mdb); err != nil {
+			if err := catalogstore.SeedDemoCatalogMongo(ctx, mdb); err != nil {
 				slog.Error("catalog seed xatosi (mongo)", "err", err)
 				os.Exit(1)
 			}
 		}
-		mongoCatalogRepo := storage.NewMongoCatalogRepo(mdb)
+		mongoCatalogRepo := catalogstore.NewMongoCatalogRepo(mdb)
 		catalogRepo = mongoCatalogRepo
 		// Kitob ombori faqat Mongo rejimida: katalog ham shu yerda.
-		bookRepo = storage.NewMongoCatalogRepo(mdb)
-		promotionsRepo = storage.NewMongoPromotionsRepo(mdb)
-		qurtRepo = storage.NewMongoQurtRepo(mdb, httpapi.NewID)
-		qurtOrderRepo = storage.NewMongoQurtOrderRepo(mdb)
-		if err := storage.EnsureQurtOrderIndexes(ctx, mdb); err != nil {
+		bookRepo = catalogstore.NewMongoCatalogRepo(mdb)
+		promotionsRepo = catalogstore.NewMongoPromotionsRepo(mdb)
+		qurtRepo = qurtstore.NewMongoQurtRepo(mdb, httpapi.NewID)
+		qurtOrderRepo = qurtstore.NewMongoQurtOrderRepo(mdb)
+		if err := qurtstore.EnsureQurtOrderIndexes(ctx, mdb); err != nil {
 			slog.Error("qurt buyurtma indekslari yaratilmadi", "err", err)
 			os.Exit(1)
 		}
-		if err := storage.EnsureQurtIndexes(ctx, mdb); err != nil {
+		if err := qurtstore.EnsureQurtIndexes(ctx, mdb); err != nil {
 			slog.Error("qurt indekslari yaratilmadi", "err", err)
 			os.Exit(1)
 		}
@@ -465,8 +479,8 @@ func main() {
 			slog.Info("MeiliSearch o'chiq — MEILI_HOST berilmagan, qidiruv eski Mongo skaneri orqali ishlaydi")
 		}
 	} else if devMode {
-		catalogRepo = storage.NewMemoryCatalogRepo(storage.DemoRestaurants(), storage.DemoProducts())
-		promotionsRepo = storage.NewMemoryPromotionsRepo()
+		catalogRepo = catalogstore.NewMemoryCatalogRepo(catalogstore.DemoRestaurants(), catalogstore.DemoProducts())
+		promotionsRepo = catalogstore.NewMemoryPromotionsRepo()
 		slog.Warn("rejim: in-memory (katalog) — MONGODB_URI berilmagan; " +
 			"ma'lumot server o'chsa YO'QOLADI, faqat tez sinov uchun")
 	} else {
@@ -484,8 +498,8 @@ func main() {
 	// o'qilardi (yuklama sinovida aynan shular to'yinishga olib keldi).
 	// Dekoratorlar yozishda kalitni DARHOL bekor qiladi, shuning uchun
 	// o'zgarish shu jarayonda lahzada ko'rinadi (`storage/ttlcache.go`).
-	catalogRepo = storage.NewCachedCatalog(catalogRepo, entityCacheTTL)
-	promotionsRepo = storage.NewCachedPromotions(promotionsRepo, entityCacheTTL)
+	catalogRepo = catalogstore.NewCachedCatalog(catalogRepo, entityCacheTTL)
+	promotionsRepo = catalogstore.NewCachedPromotions(promotionsRepo, entityCacheTTL)
 
 	// ---------- Mahsulot rasmlari: Cloudflare R2 yoki lokal disk ----------
 	var imageStore images.Store
@@ -660,10 +674,10 @@ func main() {
 	redisClient := cache.Connect(os.Getenv("REDIS_ADDR"))
 	redisCache := cache.New(redisClient)
 	if redisClient != nil {
-		codeStore = storage.NewRedisCodeStore(redisClient)
+		codeStore = identitystore.NewRedisCodeStore(redisClient)
 		// SSO-Redis: nomlangan rate limiterlar barcha API nusxalarida umumiy
 		// (Redis xato bersa har biri o'z xotirasidagi cheklovga o'tadi).
-		ratelimit.UseBackend(storage.NewRedisRateBackend(redisClient))
+		ratelimit.UseBackend(redisbackend.NewRedisRateBackend(redisClient))
 		slog.Info("rejim: Redis (OTP kodlar, rate limit, urinishlar hisobi)")
 	} else if !devMode {
 		slog.Warn("XAVFSIZLIK: Redis yo'q — rate limit va urinishlar hisobi faqat jarayon xotirasida (bir nechta nusxada bo'linmaydi)")
@@ -716,8 +730,8 @@ func main() {
 	var notifStore notify.Store
 	var tokenStore notify.TokenStore
 	if pgPool != nil {
-		notifStore = storage.NewPgNotificationStore(pgPool)
-		pgTokens := storage.NewPgTokenStore(pgPool)
+		notifStore = notifystore.NewPgNotificationStore(pgPool)
+		pgTokens := notifystore.NewPgTokenStore(pgPool)
 		tokenStore = pgTokens
 		// Eskirgan push manzillari (ONDEXECOSY-566): ilova 60 kun
 		// ochilmagan qurilmalar - FCM bir oyda "eskirgan" deydi, Android
@@ -738,8 +752,8 @@ func main() {
 	} else {
 		// Postgres yo'q (dev/test) — xotirada. Server qayta ishga
 		// tushganda tarix yo'qoladi, lekin oqim bir xil ishlaydi.
-		notifStore = storage.NewMemoryNotificationStore()
-		tokenStore = storage.NewMemoryTokenStore()
+		notifStore = notifystore.NewMemoryNotificationStore()
+		tokenStore = notifystore.NewMemoryTokenStore()
 		slog.Warn("bildirishnomalar XOTIRADA saqlanadi (DATABASE_URL yo'q) — restartda yo'qoladi")
 	}
 	notifSvc := notify.NewService(notifStore, hub, httpapi.NewID)
@@ -750,9 +764,9 @@ func main() {
 	// sarlavhasidan to'ldiriladi (`internal/httpapi/devices.go`).
 	var deviceStore users.DeviceStore
 	if pgPool != nil {
-		deviceStore = storage.NewPgDeviceStore(pgPool)
+		deviceStore = identitystore.NewPgDeviceStore(pgPool)
 	} else {
-		deviceStore = storage.NewMemoryDeviceStore()
+		deviceStore = identitystore.NewMemoryDeviceStore()
 	}
 
 	// FCM push — `FIREBASE_SERVICE_ACCOUNT_JSON` bo'lmasa o'chirilgan
@@ -803,9 +817,9 @@ func main() {
 	// keyin restoran rahbariyati kanaliga jonli yuboriladi.
 	var alertStore alerts.Store
 	if pgPool != nil {
-		alertStore = storage.NewPgAlertStore(pgPool)
+		alertStore = notifystore.NewPgAlertStore(pgPool)
 	} else {
-		alertStore = storage.NewMemoryAlertStore()
+		alertStore = notifystore.NewMemoryAlertStore()
 		slog.Warn("rejim: in-memory (restoran bildirishnomalari) — server qayta ishga tushganda yo'qoladi")
 	}
 	alertsSvc := alerts.NewService(alertStore, hub, httpapi.NewID).WithOrders(orderRepo.GetByID)
@@ -813,9 +827,9 @@ func main() {
 	// ── Qo'llab-quvvatlash: aloqa ma'lumotlari va restoran ↔ admin chati ──
 	var supportStore support.Store
 	if pgPool != nil {
-		supportStore = storage.NewPgSupportStore(pgPool)
+		supportStore = supportstore.NewPgSupportStore(pgPool)
 	} else {
-		supportStore = storage.NewMemorySupportStore()
+		supportStore = supportstore.NewMemorySupportStore()
 		slog.Warn("rejim: in-memory (qo'llab-quvvatlash chati) — server qayta ishga tushganda yo'qoladi")
 	}
 	supportSvc := support.NewService(supportStore, hub, httpapi.NewID)
@@ -1144,9 +1158,9 @@ func main() {
 	// modullar kabi). Reja: F:\ChustApp\ondexwallet.md.
 	var walletRepo wallet.Repository
 	if pgPool != nil {
-		walletRepo = storage.NewPostgresWalletRepo(pgPool)
+		walletRepo = walletstore.NewPostgresWalletRepo(pgPool)
 	} else {
-		walletRepo = storage.NewMemoryWalletRepo()
+		walletRepo = walletstore.NewMemoryWalletRepo()
 		slog.Warn("rejim: in-memory (OnDex Wallet) — server qayta ishga tushganda yo'qoladi")
 	}
 	walletSvc := wallet.NewService(walletRepo, httpapi.NewID)
@@ -1182,9 +1196,9 @@ func main() {
 	// OnDex OIDC provayderi (A4c): Merchant web (ShoxPos BFF) shu orqali kiradi.
 	oidcProvider := buildOIDC(identitySvc, pgPool)
 	// Akkaunt rasmi (0073): markazlashgan, R2'da; ilovalar OIDC `picture` dan oladi.
-	var avatarStore httpapi.AvatarStore = storage.NewMemoryAvatarStore()
+	var avatarStore httpapi.AvatarStore = identitystore.NewMemoryAvatarStore()
 	if pgPool != nil {
-		avatarStore = storage.NewPgAvatarStore(pgPool)
+		avatarStore = identitystore.NewPgAvatarStore(pgPool)
 	}
 	orderSvc.WithWallet(walletSvc)
 
@@ -1196,9 +1210,9 @@ func main() {
 	// ma'qul.
 	var tableRepo tables.Repository
 	if pgPool != nil {
-		tableRepo = storage.NewPgTableRepo(pgPool)
+		tableRepo = tablesstore.NewPgTableRepo(pgPool)
 	} else {
-		tableRepo = storage.NewMemoryTableRepo()
+		tableRepo = tablesstore.NewMemoryTableRepo()
 		slog.Warn("rejim: in-memory (stollar) — QR kodlar server qayta ishga tushganda yo'qoladi")
 	}
 	tableSvc := tables.NewService(tableRepo)
@@ -1211,9 +1225,9 @@ func main() {
 	// buyurtmani olgach ham kuzatuv xaritasi ko'rinib turadi.
 	var routeRepo tracking.Repository
 	if pgPool != nil {
-		routeRepo = storage.NewPgRouteRepo(pgPool)
+		routeRepo = ordersstore.NewPgRouteRepo(pgPool)
 	} else {
-		routeRepo = storage.NewMemoryRouteRepo()
+		routeRepo = ordersstore.NewMemoryRouteRepo()
 	}
 
 	// Ovozli yo'l ko'rsatish: restoran nomi bor "yetib keldingiz" iborasi
@@ -1223,9 +1237,9 @@ func main() {
 	if key := strings.TrimSpace(os.Getenv("GEMINI_API_KEY")); key != "" {
 		var clips voice.ClipStore
 		if pgPool != nil {
-			clips = storage.NewPgClipStore(pgPool)
+			clips = voicestore.NewPgClipStore(pgPool)
 		} else {
-			clips = storage.NewMemoryClipStore()
+			clips = voicestore.NewMemoryClipStore()
 		}
 		voiceSvc = voice.NewService(
 			voice.NewGemini(key, os.Getenv("GEMINI_TTS_MODEL"), os.Getenv("GEMINI_TTS_VOICE")), clips)
@@ -1235,9 +1249,9 @@ func main() {
 
 	var staffRepo staff.Repository
 	if pgPool != nil {
-		staffRepo = storage.NewPgStaffRepo(pgPool)
+		staffRepo = staffstore.NewPgStaffRepo(pgPool)
 	} else {
-		staffRepo = storage.NewMemoryStaffRepo()
+		staffRepo = staffstore.NewMemoryStaffRepo()
 		slog.Warn("rejim: in-memory (xodimlar) — xodimlar ro'yxati server qayta ishga tushganda yo'qoladi")
 	}
 
@@ -1246,9 +1260,9 @@ func main() {
 	// bo'lmasa xotirada (server qayta ishga tushganda yo'qoladi).
 	var bannerRepo banners.Repository
 	if pgPool != nil {
-		bannerRepo = storage.NewPgBannerRepo(pgPool)
+		bannerRepo = catalogstore.NewPgBannerRepo(pgPool)
 	} else {
-		bannerRepo = storage.NewMemoryBannerRepo()
+		bannerRepo = catalogstore.NewMemoryBannerRepo()
 		slog.Warn("rejim: in-memory (bannerlar) — reklama bannerlari server qayta ishga tushganda yo'qoladi")
 	}
 	// Mijoz buyurtmadan keyin qo'ygan baho (`internal/ratings`) —
@@ -1257,14 +1271,14 @@ func main() {
 	// kiritmaydi.
 	var ratingsRepo ratings.Repository
 	if pgPool != nil {
-		ratingsRepo = storage.NewPgRatingRepo(pgPool)
+		ratingsRepo = catalogstore.NewPgRatingRepo(pgPool)
 	} else {
-		ratingsRepo = storage.NewMemoryRatingRepo()
+		ratingsRepo = catalogstore.NewMemoryRatingRepo()
 		slog.Warn("rejim: in-memory (reytinglar) — mijoz baholari server qayta ishga tushganda yo'qoladi")
 	}
 	// Yetkazish haqi har narxlashda xodimlar ro'yxatini o'qiydi; yozishda kesh
 	// darhol bekor qilinadi (pul: eski haq ko'rinmasligi kerak).
-	staffRepo = storage.NewCachedStaff(staffRepo, entityCacheTTL)
+	staffRepo = staffstore.NewCachedStaff(staffRepo, entityCacheTTL)
 	staffSvc := staff.NewService(staffRepo, &staff.UserAccounts{
 		Users: userRepo, Couriers: courierRepo, Revoked: revokedSessions, NewID: httpapi.NewID,
 		// Yetkazma o'rtasidagi kuryerning kirishi yopilmaydi — buyurtma
@@ -1302,7 +1316,7 @@ func main() {
 	var agentSvc *agentapi.Service
 	if pgPool != nil {
 		agentSvc = agentapi.NewService(
-			storage.NewPgAgentRepo(pgPool), catalogSvc, orderSvc)
+			partnerstore.NewPgAgentRepo(pgPool), catalogSvc, orderSvc)
 		slog.Info("rejim: AI agent integratsiyasi yoqilgan (/agent/v1)")
 	} else {
 		slog.Warn("AI agent integratsiyasi O'CHIQ (DATABASE_URL yo'q) — /agent/v1 503 qaytaradi")
@@ -1457,9 +1471,9 @@ func main() {
 	if payProvider != nil {
 		var paymentRepo payments.Repository
 		if pgPool != nil {
-			paymentRepo = storage.NewPostgresPaymentRepo(pgPool)
+			paymentRepo = paymentsstore.NewPostgresPaymentRepo(pgPool)
 		} else {
-			paymentRepo = storage.NewMemoryPaymentRepo()
+			paymentRepo = paymentsstore.NewMemoryPaymentRepo()
 			slog.Warn("rejim: in-memory (to'lovlar) — server qayta ishga tushganda yo'qoladi")
 		}
 

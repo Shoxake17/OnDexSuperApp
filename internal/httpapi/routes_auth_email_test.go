@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/storage"
 )
 
 // Email orqali kirish `EMAIL_LOGIN_ENABLED` bayrog'i ostida
@@ -16,12 +16,12 @@ import (
 
 func emailTestServer(t *testing.T, enabled bool) http.Handler {
 	t.Helper()
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	s := New(Deps{
 		UserRepo: userRepo,
 		Identity: tokens.Identity(),
-		AuthSvc: users.NewService(userRepo, storage.NewMemoryCodeStore(),
+		AuthSvc: users.NewService(userRepo, identitystore.NewMemoryCodeStore(),
 			noopSms{}, "test-secret", NewID),
 		DevMode:           true,
 		EmailLoginEnabled: enabled,
