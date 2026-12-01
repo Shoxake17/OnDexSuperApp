@@ -178,6 +178,10 @@ Future<void> registerPush() async {
       );
     });
 
+    // firebase_messaging 17: FCM token API eskirgan, lekin ishlaydi. Yangi
+    // register()/onRegistered FID beradi, server esa FCM tokeniga yuboradi -
+    // o'tish backend bilan birga (ONDEXECOSY-566).
+    // ignore: deprecated_member_use
     final token = await messaging.getToken();
     if (token != null) {
       _currentToken = token;
@@ -187,6 +191,7 @@ Future<void> registerPush() async {
     // Token vaqti-vaqti bilan yangilanadi (OS qayta beradi). Yangisi
     // serverga yozilmasa, push ESKI tokenga ketaverib, hech qayerga
     // yetmasdi.
+    // ignore: deprecated_member_use
     FirebaseMessaging.instance.onTokenRefresh.listen((t) async {
       _currentToken = t;
       try {
