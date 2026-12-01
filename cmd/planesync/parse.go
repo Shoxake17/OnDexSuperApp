@@ -50,6 +50,38 @@ func uniqueInts(ms [][]string) []int {
 	return out
 }
 
+// clientOnly — server deploy'i (api+web image) YETKAZMAYDIGAN yo'llar:
+// mobil ilovalar OnDexFlow/Play orqali, panellar alohida build bilan
+// chiqadi. deploy.yml `paths-ignore` ro'yxatiga mos.
+var clientOnly = []string{
+	"apps/customer_app/", "apps/courier_app/", "apps/waiter_app/",
+	"apps/admin_panel/", "apps/restaurant_panel/", "packages/", "image/",
+}
+
+// ShipsWithServer — commit server deploy'i bilan foydalanuvchiga yetadimi.
+// Faqat mijoz kodi (yoki hech qanday fayl) bo'lsa — yo'q: bunday vazifa
+// deploy'da avtomatik Done qilinmaydi (ONDEXECOSY-562: mijoz ilovasi
+// tuzatishi patch chiqmasdan "Done" bo'lib qolgan edi).
+func ShipsWithServer(files []string) bool {
+	for _, f := range files {
+		f = strings.TrimSpace(strings.ReplaceAll(f, "\\", "/"))
+		if f == "" || strings.HasSuffix(f, ".md") {
+			continue
+		}
+		client := false
+		for _, p := range clientOnly {
+			if strings.HasPrefix(f, p) {
+				client = true
+				break
+			}
+		}
+		if !client {
+			return true
+		}
+	}
+	return false
+}
+
 // ParseGitLog — `git log --format=%H%x1f%s%x1f%b%x1e` chiqishini o'qiydi.
 func ParseGitLog(out string) []Commit {
 	var cs []Commit

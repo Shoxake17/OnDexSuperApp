@@ -71,3 +71,27 @@ func TestMask(t *testing.T) {
 		}
 	}
 }
+
+// ONDEXECOSY-562: faqat mijoz kodi bo'lgan commit server deploy'ida Done
+// qilinmaydi; server fayli bo'lsa (aralash ham) — qilinadi.
+func TestShipsWithServer(t *testing.T) {
+	cases := []struct {
+		files []string
+		want  bool
+	}{
+		{[]string{"apps/customer_app/lib/main.dart", "packages/ondex_core/lib/src/api_client.dart"}, false},
+		{[]string{"apps/restaurant_panel/lib/api.dart", "README.md"}, false},
+		{[]string{"internal/httpapi/metrics.go"}, true},
+		{[]string{"apps/web/lib/restaurant-url.ts"}, true},
+		{[]string{"apps/customer_app/lib/x.dart", "internal/httpapi/y.go"}, true},
+		{[]string{".github/workflows/deploy.yml"}, true},
+		{[]string{"docs/x.md"}, false},
+		{[]string{""}, false},
+		{[]string{`apps\courier_app\lib\a.dart`}, false},
+	}
+	for _, c := range cases {
+		if got := ShipsWithServer(c.files); got != c.want {
+			t.Errorf("%v: %v, kutilgan %v", c.files, got, c.want)
+		}
+	}
+}

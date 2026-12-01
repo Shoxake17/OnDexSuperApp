@@ -102,6 +102,15 @@ func gitLog(args ...string) ([]Commit, error) {
 	return ParseGitLog(string(out)), nil
 }
 
+// changedFiles — commit o'zgartirgan fayllar (repo ildiziga nisbiy).
+func changedFiles(sha string) ([]string, error) {
+	out, err := exec.Command("git", "show", "--name-only", "--format=", sha).Output() // #nosec G204 -- sha git log'dan
+	if err != nil {
+		return nil, fmt.Errorf("git show: %w", err)
+	}
+	return strings.Split(strings.TrimSpace(string(out)), "\n"), nil
+}
+
 func commitLink(sha string) string {
 	repo := env("REPO_URL", defaultRepo)
 	return fmt.Sprintf(`<a href="%s/commit/%s">%s</a>`, repo, sha, sha[:7])
@@ -188,6 +197,13 @@ func runDeploy(ctx context.Context, p *Plane, args []string) error {
 	}
 	for _, c := range cs {
 		_, closed := Refs(c)
+		if len(closed) == 0 {
+			continue
+		}
+		if files, err := changedFiles(c.SHA); err == nil && !ShipsWithServer(files) {
+			log.Printf("%s: faqat mijoz kodi (patch/build bilan chiqadi) — Review'da qoladi: %v", c.SHA[:7], closed)
+			continue
+		}
 		for _, n := range closed {
 			i, st := p.StateOf(n)
 			if st != "Review" {
