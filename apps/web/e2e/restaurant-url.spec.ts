@@ -46,7 +46,8 @@ test.describe('restoran havolasi', () => {
         expect(idFromSlug('book-cafe-')).toBeNull();
         expect(idFromSlug('book-cafe-%E0%A4%A')).toBeNull(); // buzuq %-kod
         expect(idFromSlug('x-../../etc')).toBeNull();
-        expect(idFromSlug('x-ab')).toBeNull(); // juda qisqa
+        expect(idFromSlug('demo-restoran-r1')).toBe('r1'); // CI seed'dagi qisqa ID
+        expect(idFromSlug('x-' + 'a'.repeat(65))).toBeNull(); // juda uzun
         expect(idFromSlug('bdb543b851659709')).toBe('bdb543b851659709'); // faqat ID
     });
 });

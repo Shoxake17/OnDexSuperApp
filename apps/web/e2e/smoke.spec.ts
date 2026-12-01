@@ -37,7 +37,9 @@ function collectConsoleErrors(page: import('@playwright/test').Page) {
 // katalogda kamida bitta restoran havolasi bo'lishi kerak. Bu ham
 // lokalda (4 restoran), ham CI'da (1 demo restoran) ishlaydi.
 // └────────────────────────────────────────────────────────────────────┘
-const restaurantLink = 'a[href^="/restaurants/"]';
+// WEB-SLUG (ONDEXECOSY-565): kartochka havolasi /{shahar}/r/{slug}-{id}.
+const restaurantLink = 'a[href^="/"][href*="/r/"]';
+const canonicalURL = /\/[a-z]+\/r\/[\w-]+$/;
 
 test('bosh sahifa yuklanadi va restoranlar ko\'rinadi', async ({ page }) => {
     const errors = collectConsoleErrors(page);
@@ -64,13 +66,24 @@ test('restoranga o\'tish ishlaydi (hydration tirik)', async ({ page }) => {
     // (`f3e2b323cf5c8752`), demo seed'da esa `r1`. Shuning uchun
     // `[a-f0-9]+` emas — u `r1` dagi "r" ni rad etardi va CI'da
     // navigatsiya ishlagan bo'lsa ham test yiqilardi.
-    await expect(page).toHaveURL(/\/restaurants\/[\w-]+/);
+    await expect(page).toHaveURL(canonicalURL);
 
     // Menyu sahifasi HAQIQATAN render bo'lganini tekshiramiz.
     // Restoran NOMI bo'yicha tekshirish qilinmadi: kartadagi matn
     // nomdan tashqari reyting va yetkazish vaqtini ham o'z ichiga
     // oladi, ya'ni undan nomni ajratib olish mo'rt bo'lardi va test
     // dizayn o'zgarishidan yiqilaverardi.
+    await expect(page.locator('h1, h2').first()).toBeVisible();
+});
+
+// Eski /restaurants/{id} havolalari (ulashilgan, sevimlilar, QR) kanonik
+// manzilga yo'naltirilishi va so'rov parametri saqlanishi shart.
+test('eski /restaurants/{id} havolasi kanonik sahifaga olib boradi', async ({ page }) => {
+    await page.goto('/');
+    const href = await page.locator(restaurantLink).first().getAttribute('href');
+    const id = href!.slice(href!.lastIndexOf('-') + 1);
+    await page.goto(`/restaurants/${id}?table=t1`);
+    await expect(page).toHaveURL(new RegExp(`/[a-z]+/r/[\\w-]+-${id}\\?table=t1$`));
     await expect(page.locator('h1, h2').first()).toBeVisible();
 });
 

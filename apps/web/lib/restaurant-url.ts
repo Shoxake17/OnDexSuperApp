@@ -76,8 +76,9 @@ export function restaurantPathById(id: string): string {
   return `/restaurants/${encodeURIComponent(id)}`;
 }
 
-// Restoran ID'si — hex/alfanumerik, "-" siz (httpapi.NewID).
-const ID_RE = /^[A-Za-z0-9_]{4,64}$/;
+// Restoran ID'si — alfanumerik, "-" siz. Prod'da 16 hex (httpapi.NewID),
+// demo/seed'da esa qisqa ("r1") — uzunlik chegarasi faqat yuqoridan.
+const ID_RE = /^[A-Za-z0-9_]{1,64}$/;
 
 /// "{slug}-{id}" bo'lagidan ID. Yaroqsiz bo'lsa — null.
 export function idFromSlug(segment: string): string | null {
