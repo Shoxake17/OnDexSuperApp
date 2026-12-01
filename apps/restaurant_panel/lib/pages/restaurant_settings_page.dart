@@ -420,20 +420,23 @@ class _RestaurantSettingsPageState extends State<RestaurantSettingsPage> {
   }
 
   Future<void> _pickImage({required bool logo}) async {
-    FilePickerResult? result;
+    PlatformFile? file;
     try {
-      result = await FilePicker.platform.pickFiles(
+      file = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: _imageExtensions,
-        withData: true,
       );
     } catch (_) {
       _toast('Fayl tanlash oynasini ochib bo\'lmadi');
       return;
     }
-    final file = result?.files.firstOrNull;
-    final bytes = file?.bytes;
-    if (file == null || bytes == null) return;
+    if (file == null) return;
+    final size = file.lengthSync() ?? await file.length();
+    if (size != null && size > _maxImageBytes) {
+      _toast('Rasm 5 MB dan katta bo\'lmasin');
+      return;
+    }
+    final bytes = await file.readAsBytes();
     if (bytes.length > _maxImageBytes) {
       _toast('Rasm 5 MB dan katta bo\'lmasin');
       return;

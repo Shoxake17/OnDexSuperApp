@@ -74,7 +74,7 @@ bool _ready = false;
 Future<void> initOfferAlerts() async {
   if (_ready) return;
   await _plugin.initialize(
-    const InitializationSettings(
+    settings: const InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     ),
   );
@@ -85,7 +85,7 @@ Future<void> initOfferAlerts() async {
   await android?.createNotificationChannel(_offerChannel);
   await android?.createNotificationChannel(_ordersChannel);
   for (final id in _legacyChannelIds) {
-    await android?.deleteNotificationChannel(id);
+    await android?.deleteNotificationChannel(channelId: id);
   }
   _ready = true;
 }
@@ -140,10 +140,10 @@ Future<void> showOfferAlert({
   try {
     await initOfferAlerts();
     await _plugin.show(
-      offerNotificationId(orderId),
-      title,
-      body,
-      NotificationDetails(
+      id: offerNotificationId(orderId),
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           _offerChannel.id,
           _offerChannel.name,
@@ -173,6 +173,6 @@ Future<void> showOfferAlert({
 Future<void> cancelOfferAlert(String orderId) async {
   try {
     await initOfferAlerts();
-    await _plugin.cancel(offerNotificationId(orderId));
+    await _plugin.cancel(id: offerNotificationId(orderId));
   } catch (_) {}
 }

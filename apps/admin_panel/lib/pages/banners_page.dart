@@ -418,10 +418,10 @@ class _BannerDialogState extends State<_BannerDialog> {
   /// Rasm tanlanadi va DARROV yuklanadi — admin natijani saqlashdan
   /// oldin ko'radi.
   Future<void> _pickImage() async {
-    final res = await FilePicker.platform
-        .pickFiles(type: FileType.image, withData: true);
-    final bytes = res?.files.single.bytes;
-    if (bytes == null) return;
+    final f = await FilePicker.pickFile(type: FileType.image);
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
+    if (!mounted) return;
 
     setState(() {
       _pickedBytes = bytes;
@@ -431,7 +431,7 @@ class _BannerDialogState extends State<_BannerDialog> {
     try {
       final url = await api.uploadImage(
         bytes,
-        res!.files.single.name,
+        f.name,
         type: widget.spec.uploadType,
       );
       if (!mounted) return;

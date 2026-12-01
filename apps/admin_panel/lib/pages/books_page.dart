@@ -368,14 +368,14 @@ class _BookDialogState extends State<_BookDialog> {
   /// ko'rmasdan "Saqlash" bosardi va rasm noto'g'ri kesilgani faqat
   /// maketda ma'lum bo'lardi. Yuklash zahoti ko'rinish qaytadi.
   Future<void> _pickCover() async {
-    final res = await FilePicker.platform
-        .pickFiles(type: FileType.image, withData: true);
-    final bytes = res?.files.single.bytes;
-    if (bytes == null) return;
+    final f = await FilePicker.pickFile(type: FileType.image);
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
+    if (!mounted) return;
 
     setState(() {
       _coverBytes = bytes;
-      _coverName = res!.files.single.name;
+      _coverName = f.name;
       _uploadingCover = true;
       _error = null;
     });
@@ -398,14 +398,13 @@ class _BookDialogState extends State<_BookDialog> {
 
   /// PDF tanlanadi, yuklanadi va serverdan ajratilgan matn olinadi.
   Future<void> _pickPdf() async {
-    final res = await FilePicker.platform.pickFiles(
+    final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: const ['pdf'],
-      withData: true,
     );
-    final file = res?.files.single;
-    final bytes = file?.bytes;
-    if (file == null || bytes == null) return;
+    if (file == null) return;
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
 
     setState(() {
       _pdfName = file.name;

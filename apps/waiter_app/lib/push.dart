@@ -152,10 +152,10 @@ Future<void> registerPush() async {
     await android?.createNotificationChannel(_readyChannel);
     await android?.createNotificationChannel(_quietChannel);
     await android?.createNotificationChannel(_ordersChannel);
-    await android?.deleteNotificationChannel(_legacyChannelId);
+    await android?.deleteNotificationChannel(channelId: _legacyChannelId);
 
     await _local.initialize(
-      const InitializationSettings(
+      settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         iOS: DarwinInitializationSettings(),
       ),
@@ -246,10 +246,10 @@ Future<void> alertReady({
   final channel = _soundEnabled ? _readyChannel : _quietChannel;
   try {
     await _local.show(
-      key.hashCode & 0x7fffffff,
-      title,
-      body,
-      NotificationDetails(
+      id: key.hashCode & 0x7fffffff,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           channel.id,
           channel.name,
