@@ -208,6 +208,13 @@ class WaiterStore extends ChangeNotifier {
       // 401 ni `onUnauthorized` allaqachon ushlaydi.
       if (e.isUnauthorized) return;
       _error = e.message;
+    } catch (e) {
+      // FF-20: server javobi kutilmagan shaklda (fromJson TypeError va h.k.).
+      // Ilgari bu `start()` ni (WS + 20 s polling) jimgina to'xtatardi -
+      // ofitsiant yangi buyurtmalarni ko'rmay qolardi. Endi xato
+      // ekranda ko'rinadi va keyingi polling qayta urinadi.
+      debugPrint('[waiter] buyurtmalar o\'qilmadi: $e');
+      _error = 'Buyurtmalarni o\'qib bo\'lmadi. Qayta urinilmoqda...';
     } finally {
       _loading = false;
       notifyListeners();

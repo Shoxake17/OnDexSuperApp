@@ -55,6 +55,11 @@ COPY --from=build /out/api /api
 USER nonroot:nonroot
 EXPOSE 8080
 
+# FF-20: Docker holatni o'zi ko'radi (docker ps -> healthy/unhealthy).
+# Distroless: shell yo'q - tekshiruvni binarning o'zi qiladi (GET /healthz).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD ["/api", "-healthcheck"]
+
 # ENTRYPOINT (CMD emas) — `docker run <image> sh` bilan buyruqni
 # almashtirib bo'lmaydi.
 ENTRYPOINT ["/api"]

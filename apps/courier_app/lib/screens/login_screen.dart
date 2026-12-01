@@ -125,9 +125,9 @@ class _LoginScreenState extends State<LoginScreen> {
           clientId: 'ondex-go', deviceName: 'OnDexGO');
       await _afterLogin();
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } catch (_) {
-      setState(() => _error = 'Serverga ulanib bo\'lmadi');
+      if (mounted) setState(() => _error = 'Serverga ulanib bo\'lmadi');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

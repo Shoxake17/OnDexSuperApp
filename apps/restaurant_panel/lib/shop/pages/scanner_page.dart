@@ -103,7 +103,8 @@ class ScannerPageState extends State<ScannerPage> {
     if (q.isEmpty) return null;
     final barcodeMode = _barcodeLike(q);
     final local = _products.where((p) {
-      if ((p['barcode'] as String).toLowerCase() == q) return true;
+      // FF-20: shtrix-kodsiz mahsulot (null) skanerni yiqitardi.
+      if (((p['barcode'] as String?) ?? '').toLowerCase() == q) return true;
       return !barcodeMode && ((p['name'] as String?) ?? '').toLowerCase().contains(q);
     }).firstOrNull;
     if (local != null) return (local, false);
@@ -112,7 +113,7 @@ class ScannerPageState extends State<ScannerPage> {
     if (hits.isEmpty) return null;
     final found = hits.first;
     if (found['is_global'] == true) return (found, true);
-    setState(() => _products = [..._products, found]);
+    if (mounted) setState(() => _products = [..._products, found]);
     return (found, false);
   }
 

@@ -63,9 +63,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     try {
       await action();
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } catch (_) {
-      setState(() => _error = 'Serverga ulanib bo\'lmadi');
+      if (mounted) setState(() => _error = 'Serverga ulanib bo\'lmadi');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -18,6 +18,7 @@ import (
 	"chustapp/internal/identity/authz"
 	"chustapp/internal/identity/mfa"
 	"chustapp/internal/identity/passkey"
+	"chustapp/internal/safego"
 	"chustapp/internal/secretstore"
 	"chustapp/internal/storage"
 	"chustapp/internal/telegram"
@@ -433,17 +434,19 @@ func buildMerchantAuth(devMode bool, svc *identity.Service, az *authz.Authorizer
 	// PK-1: bir martalik challenge/mfa nonce'lar 5 daqiqada bir tozalanadi
 	// (so'rov yo'lida emas). Bir nechta nusxada parallel DELETE zararsiz.
 	if pg, ok := pks.(*storage.PgPasskeyStore); ok {
-		go func() {
+		safego.Go("passkey.purgeLoop", func() {
 			t := time.NewTicker(5 * time.Minute)
 			defer t.Stop()
 			for range t.C {
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				if _, err := pg.PurgeExpiredChallenges(ctx); err != nil {
-					slog.Warn("passkey: eskirgan challenge'lar tozalanmadi", "err", err)
-				}
-				cancel()
+				safego.Run("passkey.purge", func() {
+					ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+					defer cancel()
+					if _, err := pg.PurgeExpiredChallenges(ctx); err != nil {
+						slog.Warn("passkey: eskirgan challenge'lar tozalanmadi", "err", err)
+					}
+				})
 			}
-		}()
+		})
 	}
 	// PK-1: native ilovalar (assetlinks.json + Android origin'lari; AASA).
 	// Noto'g'ri qiymat — passkey O'CHIQ (jimgina noto'g'ri ilovaga ruxsat

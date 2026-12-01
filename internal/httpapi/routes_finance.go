@@ -14,6 +14,7 @@ import (
 	"chustapp/internal/catalog"
 	"chustapp/internal/payments/mcconnect"
 	"chustapp/internal/payments/multicard"
+	"chustapp/internal/safego"
 	"chustapp/internal/users"
 )
 
@@ -526,13 +527,15 @@ func (s *Server) registerFinanceRoutes(mux *http.ServeMux) {
 			// kutish ikki barobar bo'lardi.
 			prevTo := from.AddDate(0, 0, -1)
 			prevCh := make(chan *financeAgg, 1) // bufer: handler erta chiqsa goroutine osilmasin
-			go func() {
-				p, perr := s.financePeriod(r, mc, rest.MulticardStoreID, prevTo.AddDate(0, 0, -(days-1)), prevTo)
-				if perr != nil {
-					p = nil
+			// safego: panika jarayonni yiqitmaydi; defer esa panikada ham
+			// nil yuboradi - aks holda handler `<-prevCh` da abadiy qolardi.
+			safego.Go("finance.prevPeriod", func() {
+				var p *financeAgg
+				defer func() { prevCh <- p }()
+				if agg, perr := s.financePeriod(r, mc, rest.MulticardStoreID, prevTo.AddDate(0, 0, -(days-1)), prevTo); perr == nil {
+					p = agg
 				}
-				prevCh <- p
-			}()
+			})
 
 			cur, err := s.financePeriod(r, mc, rest.MulticardStoreID, from, to)
 			if err != nil {
@@ -717,7 +720,7 @@ func (s *Server) financeTransactions(ctx context.Context, mc *multicard.Client,
 	for page := 1; page < pages; page++ {
 		wg.Add(1)
 		sem <- struct{}{}
-		go func(page int) {
+		safego.Go("finance.fetchPage", func() {
 			defer wg.Done()
 			defer func() { <-sem }()
 			h, err := fetch(ctx, page)
@@ -731,7 +734,7 @@ func (s *Server) financeTransactions(ctx context.Context, mc *multicard.Client,
 				return
 			}
 			results[page] = h.List
-		}(page)
+		})
 	}
 	wg.Wait()
 	if firstErr != nil {

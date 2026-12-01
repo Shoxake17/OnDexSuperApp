@@ -208,6 +208,13 @@ func apiLogWriter() io.Writer {
 }
 
 func main() {
+	// `/api -healthcheck` — Docker HEALTHCHECK uchun (FF-20). Image
+	// distroless: shell, curl, wget yo'q, shuning uchun tekshiruvni
+	// binarning o'zi bajaradi. Hech narsa yuklamaydi, faqat o'z portiga
+	// GET /healthz qiladi va 0/1 bilan chiqadi.
+	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
+		os.Exit(selfHealthcheck())
+	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(apiLogWriter(), nil)))
 	loadDotEnv()
 	appEnv := strings.TrimSpace(strings.ToLower(os.Getenv("APP_ENV")))

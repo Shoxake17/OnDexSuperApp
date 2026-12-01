@@ -868,13 +868,33 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
     if (!mounted || !_online) return;
     setState(() => _online = false);
     _applyOnlineSideEffects(false);
-    unawaited(api.setAvailable(widget.courierId, false).catchError((Object _) {}));
+    unawaited(_markOfflineWithRetry());
     _locationSnack(
       'Joylashuv (GPS) uzildi — avtomatik liniyadan chiqarildingiz. '
       'Yoqib, qayta onlayn bo\'ling',
       actionLabel: 'Sozlamalar',
       onAction: Geolocator.openLocationSettings,
     );
+  }
+
+  /// FF-20: GPS uzilganda "offline" holatini serverga yetkazish. Avval
+  /// xato jim yutilardi va server kuryerni onlayn deb hisoblab qolishi
+  /// mumkin edi. Endi 3 marta (2, 4, 8 s) qayta uriniladi; baribir
+  /// o'tmasa - dispatch eskirgan joylashuvli kuryerni o'zi chiqarib
+  /// tashlaydi (reach.go), shuning uchun faqat logga yoziladi.
+  Future<void> _markOfflineWithRetry() async {
+    for (var i = 0; i < 3; i++) {
+      try {
+        await api.setAvailable(widget.courierId, false);
+        return;
+      } catch (e) {
+        if (i == 2) {
+          debugPrint('[gps] offline holati serverga yetmadi: $e');
+          return;
+        }
+        await Future<void>.delayed(Duration(seconds: 2 << i));
+      }
+    }
   }
 
   /// Joriy koordinatani BIR MARTA oladi (ilova ochilganda), muddat bilan.

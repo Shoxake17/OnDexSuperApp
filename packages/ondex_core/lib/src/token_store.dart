@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -56,10 +57,13 @@ class TokenStore {
   Future<void> write(String token) async {
     try {
       await _secure.write(key: key, value: token);
-    } catch (_) {
+    } catch (e) {
       // Keystore mavjud bo'lmagan kamdan-kam holatda ilova ishlashda
       // davom etsin — lekin ATAYLAB eski shifrlanmagan joyga
       // qaytmaymiz, aks holda tuzatish ma'nosini yo'qotadi.
+      // FF-20: jim emas - sessiya saqlanmagani logda ko'rinsin
+      // (keyingi ochilishda qayta kirish so'ralishining sababi).
+      debugPrint('[token_store] sessiya saqlanmadi (keystore): $e');
     }
   }
 

@@ -7,6 +7,7 @@ import (
 
 	"chustapp/internal/catalog"
 	"chustapp/internal/orders"
+	"chustapp/internal/safego"
 	"chustapp/internal/ttlcache"
 )
 
@@ -117,10 +118,11 @@ func (s *Server) prefetchDerived(ctx context.Context, list []*catalog.Restaurant
 		}
 		wg.Add(1)
 		sem <- struct{}{}
-		go func(id string) {
+		id := rest.ID
+		safego.Go("restaurants.derived", func() {
 			defer func() { <-sem; wg.Done() }()
 			s.derivedFor(ctx, id)
-		}(rest.ID)
+		})
 	}
 	wg.Wait()
 }

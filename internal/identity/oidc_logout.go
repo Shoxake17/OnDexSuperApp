@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"chustapp/internal/safego"
 )
 
 // Chiqish (A4c.3, Plane ONDEXECOSY-201).
@@ -81,7 +83,7 @@ func (p *Provider) onRevoke(ctx context.Context, sess *Session) {
 		return
 	}
 	post := p.post
-	go func() {
+	safego.Go("oidc.backchannelLogout", func() {
 		bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		var err error
@@ -97,7 +99,7 @@ func (p *Provider) onRevoke(ctx context.Context, sess *Session) {
 		}
 		slog.Warn("oidc: back-channel logout yetkazilmadi (BFF keyingi refresh'da baribir to'xtaydi)",
 			"client", c.ID, "session", sess.ID, "err", err)
-	}()
+	})
 }
 
 func (p *Provider) logoutToken(clientID string, sess *Session) (string, error) {

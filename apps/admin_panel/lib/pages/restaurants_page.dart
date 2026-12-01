@@ -817,7 +817,7 @@ class _EditRestaurantDialogState extends State<_EditRestaurantDialog> {
 
   Future<void> _pickLocation() async {
     final picked = await showMapPicker(context);
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _lat = picked.lat;
         _lng = picked.lng;

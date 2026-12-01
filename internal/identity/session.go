@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"chustapp/internal/safego"
 	"chustapp/internal/ttlcache"
 	"chustapp/internal/users"
 )
@@ -386,7 +387,8 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*Tokens, error) {
 		d := NewDevice{UserID: u.ID, ClientID: in.ClientID, DeviceName: sess.DeviceName,
 			UserAgent: sess.UserAgent, IP: in.Meta.IP, At: now}
 		hook := s.newDeviceHook
-		go hook(context.WithoutCancel(ctx), d)
+		hctx := context.WithoutCancel(ctx)
+		safego.Go("identity.newDeviceHook", func() { hook(hctx, d) })
 	}
 	s.audit.Record(ctx, Event{Action: "session.create", Result: ResultOK, ActorUserID: u.ID,
 		Realm: string(realm), OrgID: in.OrgID, Target: sess.ID, IPHash: sess.IPHash, UserAgent: sess.UserAgent,

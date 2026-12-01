@@ -200,7 +200,16 @@ class _OrdersPageState extends State<OrdersPage> {
     try {
       final name = await RestaurantNameCache.get();
       await ReceiptPrinter.autoPrint(_orders, restaurantName: name);
-    } catch (_) {}
+    } catch (e) {
+      // FF-20: avval jim yutilardi - oshxona cheki chiqmay qolsa hech kim
+      // bilmasdi. Sahifa to'xtamaydi, lekin xodim ogohlantiriladi.
+      debugPrint('[print] avto-chop yiqildi: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Chek avtomatik chop etilmadi: $e. Printerni tekshiring.'),
+        duration: const Duration(seconds: 8),
+      ));
+    }
   }
 
   /// Buyurtma holatini o'zgartiradigan YAGONA nuqta.

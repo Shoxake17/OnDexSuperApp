@@ -131,4 +131,10 @@ RUN mkdir -p .next/cache && chown -R node:node .next
 USER node
 
 EXPOSE 3000
+
+# FF-20: holat tekshiruvi. curl yo'q - Node fetch. Standalone server
+# HOSTNAME (Docker konteyner nomi) manzilida tinglaydi, shuning uchun
+# 127.0.0.1 emas, os.hostname() ga murojaat qilinadi.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD ["node", "-e", "fetch('http://'+require('os').hostname()+':3000/robots.txt').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 CMD ["node", "server.js"]

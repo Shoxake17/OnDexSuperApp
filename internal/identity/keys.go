@@ -33,6 +33,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"chustapp/internal/safego"
 )
 
 // SigningKey — imzolash kaliti va uning identifikatori (`kid`).
@@ -271,7 +273,9 @@ func (ks *KeySet) StartRefresh(ctx context.Context, every time.Duration) {
 	if ks.src == nil || every <= 0 {
 		return
 	}
-	go func() {
+	// safego.Run har tikda: bitta panika siklni (va kalit yangilanishini)
+	// abadiy to'xtatib qo'ymasin, keyingi tikda davom etadi.
+	safego.Go("identity.keyRefreshLoop", func() {
 		t := time.NewTicker(every)
 		defer t.Stop()
 		for {
@@ -279,16 +283,18 @@ func (ks *KeySet) StartRefresh(ctx context.Context, every time.Duration) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-				if err := ks.Refresh(rctx); err != nil {
-					// Eski to'plam bilan ishlash davom etadi — KMS qisqa
-					// uzilishi kirishni to'xtatmasin.
-					slog.Warn("identity: KMS kalitlarini yangilab bo'lmadi", "err", err)
-				}
-				cancel()
+				safego.Run("identity.keyRefresh", func() {
+					rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+					defer cancel()
+					if err := ks.Refresh(rctx); err != nil {
+						// Eski to'plam bilan ishlash davom etadi — KMS qisqa
+						// uzilishi kirishni to'xtatmasin.
+						slog.Warn("identity: KMS kalitlarini yangilab bo'lmadi", "err", err)
+					}
+				})
 			}
 		}
-	}()
+	})
 }
 
 // AddVerifyOnly — imzolashda ISHLATILMAYDIGAN, faqat tekshiriladigan kalitlar

@@ -156,9 +156,9 @@ class _QurtCheckoutScreenState extends State<QurtCheckoutScreen> {
       } else if (e.statusCode == 409) {
         // out_of_stock: qoldiq tugagan — savatni yangilab, sababini ko'rsatamiz.
         await _cart.refresh().catchError((_) => <String>[]);
-        setState(() => _error = e.message);
+        if (mounted) setState(() => _error = e.message);
       } else {
-        setState(() => _error = e.message);
+        if (mounted) setState(() => _error = e.message);
       }
     } catch (_) {
       if (mounted) {

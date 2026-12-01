@@ -922,6 +922,9 @@ jobs:
   preflight:
     name: Deploy Preflight
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # boshqa workflow'lar natijasini o'qish uchun
     # IKKALA image ham tayyor bo'lishini kutadi — aks holda deploy
     # `docker compose pull web` da yiqilardi.
     needs: [ push_image, build-web ]
@@ -957,6 +960,35 @@ jobs:
             echo "::notice::Avtomatik deploy o'chiq — production'ga chiqarish: Actions -> Run workflow (yoki AUTO_DEPLOY=true)"
             echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
+
+      # ┌─ BOSHQA WORKFLOW'LAR HAM YASHIL BO'LSIN (FF-20, 2026-12-01) ──────┐
+      # Bu quvur faqat backend'ni tekshiradi. Web brauzer testlari
+      # (Playwright + eslint), Flutter va E2E server oqimlari ALOHIDA
+      # workflow'larda. 2026-12-01 WEB-SLUG shu sababli Playwright qizil
+      # turganda prod'ga chiqqan edi. Endi deploy shu commit uchun ular
+      # muvaffaqiyatli tugaganini talab qiladi. Commit ularni ishga
+      # tushirmagan bo'lsa (paths filtri) - ogohlantirish, to'siq emas;
+      # hali tugamagan bo'lsa - to'xtaydi (kutib, qayta ishga tushiring).
+      # └───────────────────────────────────────────────────────────────────┘
+      - name: Boshqa workflow'lar holati
+        if: steps.check.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          fail=0
+          for wf in tests.yml flutter.yml e2e-flow.yml; do
+            row=$(gh api "repos/$REPO/actions/workflows/$wf/runs?head_sha=$SHA&per_page=1" \
+                  --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"' 2>/dev/null || true)
+            case "$row" in
+              ""|"null null") echo "::warning::$wf bu commit uchun ishlamagan (fayl filtri) — o'tkazildi" ;;
+              "completed success") echo "OK: $wf" ;;
+              completed*) echo "::error::$wf muvaffaqiyatsiz: $row"; fail=1 ;;
+              *) echo "::error::$wf hali tugamagan ($row) — tugashini kutib qayta ishga tushiring"; fail=1 ;;
+            esac
+          done
+          exit $fail
 
   deploy:
     name: Deploy to VPS
@@ -1135,9 +1167,11 @@ jobs:
         env:
           URL: ${{ secrets.HEALTHCHECK_URL }}
         run: |
+          # Sozlanmagan bo'lsa JIM O'TMAYDI (FF-20, 2026-12-01): aks holda
+          # o'lik server "yashil" deploy bilan yashirinib qolardi.
           if [ -z "$URL" ]; then
-            echo "::warning::HEALTHCHECK_URL sozlanmagan — tekshiruv o'tkazib yuborildi"
-            exit 0
+            echo "::error::HEALTHCHECK_URL sozlanmagan — deploy tekshiruvsiz yakunlanmaydi"
+            exit 1
           fi
           for i in $(seq 1 20); do
             if curl -fsS "$URL" >/dev/null; then echo "Server javob berdi"; exit 0; fi

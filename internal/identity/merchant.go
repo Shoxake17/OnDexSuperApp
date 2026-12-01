@@ -18,6 +18,7 @@ import (
 	"chustapp/internal/identity/authz"
 	"chustapp/internal/identity/mfa"
 	"chustapp/internal/identity/passkey"
+	"chustapp/internal/safego"
 	"chustapp/internal/users"
 )
 
@@ -138,7 +139,8 @@ func (m *MerchantAuth) notifyInvite(ctx context.Context, mb *authz.Membership, b
 		inv.RoleName = r.Name
 	}
 	hook := m.inviteHook
-	go hook(context.WithoutCancel(ctx), inv)
+	hctx := context.WithoutCancel(ctx)
+	safego.Go("identity.inviteHook", func() { hook(hctx, inv) })
 }
 
 func NewMerchantAuth(svc *Service, d MerchantDeps) (*MerchantAuth, error) {

@@ -10,6 +10,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 
 	"chustapp/internal/qurtorders"
+	"log/slog"
 )
 
 type mongoQurtOrderItem struct {
@@ -144,7 +145,10 @@ func (r *MongoQurtOrderRepo) CreateMany(ctx context.Context, list []*qurtorders.
 	}
 	if _, err := r.col.InsertMany(ctx, docs); err != nil {
 		// Yarim yozilganini qaytarib olamiz (atomiklik bo'lmasa ham "yarim buyurtma" qolmasin).
-		_, _ = r.col.DeleteMany(context.WithoutCancel(ctx), bson.M{"_id": bson.M{"$in": ids}})
+		if _, derr := r.col.DeleteMany(context.WithoutCancel(ctx), bson.M{"_id": bson.M{"$in": ids}}); derr != nil {
+			// Jim qolmasin: yarim yozilgan buyurtma qo'lda tozalanishi kerak bo'ladi.
+			slog.Error("qurt: yarim yozilgan buyurtmalar tozalanmadi", "ids", ids, "err", derr)
+		}
 		return err
 	}
 	return nil

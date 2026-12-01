@@ -72,7 +72,7 @@ class _MapSurfaceState extends State<MapSurface> {
       await _controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
 
       if (api.token == null || api.token!.isEmpty) {
-        setState(() => _error = 'Sessiya topilmadi — qaytadan kiring');
+        if (mounted) setState(() => _error = 'Sessiya topilmadi — qaytadan kiring');
         return;
       }
 

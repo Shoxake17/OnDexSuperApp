@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"chustapp/internal/safego"
 )
 
 // ┌─ DO'KON POS SERVERIGA JONLI SIGNAL ────────────────────────────────────┐
@@ -116,7 +118,7 @@ func (n *POSNotifier) Notify(_ context.Context, event string, o *Order) {
 	if err != nil {
 		return
 	}
-	go n.deliver(p.EventID, body)
+	safego.Go("qurt.posWebhook", func() { n.deliver(p.EventID, body) })
 }
 
 func (n *POSNotifier) deliver(eventID string, body []byte) {
@@ -137,7 +139,11 @@ func (n *POSNotifier) deliver(eventID string, body []byte) {
 
 func (n *POSNotifier) post(body []byte) error {
 	ts := strconv.FormatInt(n.now().Unix(), 10)
-	req, err := http.NewRequest(http.MethodPost, n.url, bytes.NewReader(body))
+	// Har urinish o'z muddatiga ega (mijoz taymauti bilan birga) - osilgan
+	// POS ulanishi fon goroutine'ini cheksiz ushlab turmasin.
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.url, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}

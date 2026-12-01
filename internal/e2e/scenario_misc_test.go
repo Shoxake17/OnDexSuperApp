@@ -24,6 +24,7 @@ func TestUnconfiguredServicesFailClosed(t *testing.T) {
 		// Noto'g'ri parametr — 400, 5xx emas.
 		w.Gated(t, c, "GET", "/geocode/reverse?lat=abc&lng=1", nil, 400, 503)
 		w.ExpectDenied(t, nil, "GET", "/geocode/reverse?lat=41&lng=71.2", nil)
+		w.Do(t, nil, "GET", "/healthz", nil).Expect(t, 200) // FF-20: Docker HEALTHCHECK va deploy tekshiruvi
 		w.Do(t, nil, "GET", "/map-picker", nil).Expect(t, 200)
 		// OnDexMap rejimida sahifa kutubxonalari shu serverdan beriladi.
 		w.Do(t, nil, "GET", "/map-picker/lib/pmtiles.js", nil).Expect(t, 200)

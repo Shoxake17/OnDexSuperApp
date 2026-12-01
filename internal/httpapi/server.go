@@ -504,6 +504,7 @@ func New(d Deps) *Server {
 func (s *Server) Routes(allowedOrigins []string) http.Handler {
 	mux := http.NewServeMux()
 
+	s.registerHealthRoutes(mux)
 	s.registerWsRoutes(mux)
 	s.registerAuthRoutes(mux)
 	s.registerAuthV2Routes(mux)
