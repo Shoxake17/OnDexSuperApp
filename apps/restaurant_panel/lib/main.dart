@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
-import 'package:ondex_core/ondex_core.dart' show appVersion;
 import 'package:ondex_support/ondex_support.dart' show PanelUpdateBanner;
 import 'package:shared_preferences/shared_preferences.dart';
 
