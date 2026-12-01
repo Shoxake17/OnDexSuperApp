@@ -54,7 +54,9 @@ android {
     // `audioplayers_android`ning AndroidX bog'liqliklari (fragment 1.7.1,
     // core 1.13.1 va h.k.) kamida 34 talab qiladi, shu sabab qat'iy 36ga
     // qayd etildi (Gradlening o'zi tavsiya qilgan qiymat).
-    compileSdk = 36
+    // 37 (2026-12-01): flutter_local_notifications 23 shuni talab qiladi.
+    // Faqat kompilyatsiya - targetSdk (ishlash xatti-harakati) o'zgarmaydi.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

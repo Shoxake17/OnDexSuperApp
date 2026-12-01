@@ -34,7 +34,9 @@ val hasReleaseKey = keystoreProperties.getProperty("storeFile") != null
 
 android {
     namespace = "com.ondex.waiter"
-    compileSdk = flutter.compileSdkVersion
+    // 37: flutter_local_notifications 23 talabi (2026-12-01). Faqat
+    // kompilyatsiya - targetSdk o'zgarmaydi.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
