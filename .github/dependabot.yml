@@ -129,6 +129,14 @@ updates:
       # chiqadi.
       react-next:
         patterns: [ "next", "react", "react-dom", "@types/react*" ]
+    # TypeScript 7 (2026-12-01 sinaldi): eslint-config-next (typescript-
+    # eslint) TS'ning JS API'siga bog'liq, TS 7 da u yo'q - lint umuman
+    # ishga tushmaydi. typescript-eslint TS 7 ni qo'llab-quvvatlaganda
+    # olib tashlang; o'tishda tsconfig'ga "types" ham kerak (TS 7
+    # @types/google.maps va geojson'ni avtomatik qo'shmaydi).
+    ignore:
+      - dependency-name: "typescript"
+        update-types: [ "version-update:semver-major" ]
     labels: [ "dependencies", "web" ]
 
   # ══════════════════════════════════════════════════════════════════
