@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import {
   Clause,
@@ -325,9 +326,9 @@ export default function OfferPage() {
         </Clause>
         <Clause n="10.3">
           Shaxsga doir ma’lumotlar{" "}
-          <a href="/maxfiylik" className="underline">
+          <Link href="/maxfiylik" className="underline">
             Maxfiylik siyosati
-          </a>{" "}
+          </Link>{" "}
           asosida ishlanadi. U ushbu ofertaning ajralmas qismidir.
         </Clause>
         <Clause n="10.4">

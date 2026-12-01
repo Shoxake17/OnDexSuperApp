@@ -105,6 +105,13 @@ jobs:
         working-directory: apps/web
         run: npm ci
 
+      # eslint ilgari hech qayerda ishlamasdi - xato (oferta'dagi <a>)
+      # sezilmay qolgan edi. Faqat XATOLAR to'xtatadi (--quiet);
+      # ogohlantirishlar qarz sifatida alohida tozalanadi.
+      - name: Lint
+        working-directory: apps/web
+        run: npx eslint . --quiet
+
       - name: Install Chromium
         working-directory: apps/web
         run: npx playwright install --with-deps chromium
