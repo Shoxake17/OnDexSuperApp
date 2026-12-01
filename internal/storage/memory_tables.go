@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/tables"
+	"chustapp/internal/modules/tables"
 )
 
 // MemoryTableRepo — DATABASE_URL berilmaganda (mahalliy ishlab chiqish

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/scenes"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/media/scenes"
 )
 
 // ┌─ MAKET HAVOLASI: KIM KO'RADI VA QANDAY ────────────────────────────┐

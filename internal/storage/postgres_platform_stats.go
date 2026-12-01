@@ -3,7 +3,7 @@ package storage
 import (
 	"context"
 
-	"chustapp/internal/stats"
+	"chustapp/internal/modules/merchant/stats"
 )
 
 var _ stats.PlatformSource = (*PgOrderRepo)(nil)

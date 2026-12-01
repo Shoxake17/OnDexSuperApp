@@ -36,7 +36,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
-	"chustapp/internal/images"
+	"chustapp/internal/modules/media/images"
 	"chustapp/internal/storage"
 )
 

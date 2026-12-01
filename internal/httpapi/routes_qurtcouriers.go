@@ -11,11 +11,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"chustapp/internal/couriers"
-	"chustapp/internal/notify"
-	"chustapp/internal/qurtorders"
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/users"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify"
+	"chustapp/internal/modules/qurt/qurtorders"
 )
 
 // Qurt kuryeri amallari: kuryer bo'yicha cheklov (bosib yuborish, suiiste'mol).

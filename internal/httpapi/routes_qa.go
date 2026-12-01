@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"strings"
 
-	"chustapp/internal/ratelimit"
+	"chustapp/internal/kit/ratelimit"
 )
 
 // qaIPLimiter — QA qutisi endpointi (kalitni terib topishga qarshi).

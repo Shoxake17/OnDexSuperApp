@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/alerts"
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify/alerts"
+	"chustapp/internal/modules/realtime/ws"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
 )
 
 func alertsServer(t *testing.T) (http.Handler, *alerts.Service, map[string]string) {

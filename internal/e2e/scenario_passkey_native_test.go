@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/identity/mfa"
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/users"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/mfa"
+	"chustapp/internal/modules/identity/users"
 )
 
 // PK-1/PK-2 (Plane 318/319): passkey ilova ICHIDA (Android/iOS/Windows) va

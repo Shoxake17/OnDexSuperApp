@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"chustapp/internal/orders"
-	"chustapp/internal/ratings"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog/ratings"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
 )
 
 // registerRatingRoutes — mijoz buyurtmadan keyin restoranni baholaydi

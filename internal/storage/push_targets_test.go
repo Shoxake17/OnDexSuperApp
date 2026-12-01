@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/notify"
+	"chustapp/internal/modules/notify"
 )
 
 // pushTargetStore — Pg va Memory do'konlari uchun umumiy shart.

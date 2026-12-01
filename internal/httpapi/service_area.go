@@ -5,9 +5,9 @@ import (
 	"errors"
 	"net/http"
 
-	"chustapp/internal/banners"
-	"chustapp/internal/catalog"
-	"chustapp/internal/delivery"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/banners"
+	"chustapp/internal/modules/orders/delivery"
 )
 
 // errOutsideServiceArea — manzil hech bir xizmat shahrida emas. Matn

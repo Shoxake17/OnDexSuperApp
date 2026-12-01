@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"chustapp/internal/identity"
+	"chustapp/internal/modules/identity"
 )
 
 // Amal siyosati (CC-0.4): xavfli admin amali = ruxsat (role=admin, `s.auth`

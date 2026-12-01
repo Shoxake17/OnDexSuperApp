@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"slices"
 
-	"chustapp/internal/identity/authz"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Bitta egasi — bir nechta biznes (ONDEXECOSY-507, MP-1a).

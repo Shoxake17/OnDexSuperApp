@@ -14,15 +14,15 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"chustapp/internal/httpapi"
-	"chustapp/internal/identity"
-	"chustapp/internal/identity/authz"
-	"chustapp/internal/identity/mfa"
-	"chustapp/internal/identity/passkey"
-	"chustapp/internal/safego"
-	"chustapp/internal/secretstore"
+	"chustapp/internal/kit/safego"
+	"chustapp/internal/kit/secretstore"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/mfa"
+	"chustapp/internal/modules/identity/passkey"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify/telegram"
 	"chustapp/internal/storage"
-	"chustapp/internal/telegram"
-	"chustapp/internal/users"
 )
 
 // identityAudience — access tokenlarning `aud` qiymati (barcha OnDex API servislari).

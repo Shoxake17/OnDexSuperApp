@@ -7,8 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/identity/legacymigrate"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/legacymigrate"
+	"chustapp/internal/modules/identity/users"
 )
 
 // LegacySchemaReady — A1b uchun kerakli sxema (0063–0070) bazada bormi.

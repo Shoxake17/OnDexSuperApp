@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/support"
+	"chustapp/internal/modules/support"
 )
 
 func TestSupportStoreMemory(t *testing.T) {

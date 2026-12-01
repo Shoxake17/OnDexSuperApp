@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"chustapp/internal/images"
+	"chustapp/internal/modules/media/images"
 )
 
 // Akkaunt rasmi (avatar) — markazlashgan (Plane ONDEXECOSY-205).

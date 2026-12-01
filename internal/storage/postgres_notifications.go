@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"chustapp/internal/notify"
+	"chustapp/internal/modules/notify"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )

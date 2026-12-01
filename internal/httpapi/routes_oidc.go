@@ -12,10 +12,10 @@ import (
 
 	"rsc.io/qr"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/identity/authz"
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/users"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/users"
 )
 
 // OnDex OIDC provayderi — HTTP qatlami (A4c, Plane ONDEXECOSY-199/200).

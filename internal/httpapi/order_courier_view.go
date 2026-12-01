@@ -5,8 +5,8 @@ import (
 	"context"
 	"strings"
 
-	"chustapp/internal/orders"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
 )
 
 // courierPublicName — mijozga ko'rsatiladigan kuryer ismi: faqat ISM

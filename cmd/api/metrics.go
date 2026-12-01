@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"chustapp/internal/httpapi"
-	"chustapp/internal/safego"
+	"chustapp/internal/kit/safego"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"

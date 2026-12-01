@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"testing"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/tables"
 	"chustapp/internal/storage"
-	"chustapp/internal/tables"
-	"chustapp/internal/users"
 )
 
 // Stolda ovqatlanish (QR kod) oqimining HTTP darajasidagi testlari.

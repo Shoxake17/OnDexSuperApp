@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"chustapp/internal/wallet"
+	"chustapp/internal/modules/wallet"
 )
 
 // OnDex Wallet — mijozning platforma ichidagi hisobi. Reja va qoidalar:

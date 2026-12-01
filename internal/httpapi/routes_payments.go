@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"strings"
 
-	"chustapp/internal/orders"
-	"chustapp/internal/payments"
-	"chustapp/internal/payments/multicard"
-	"chustapp/internal/payments/multicardpay"
-	"chustapp/internal/payments/octo"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/payments"
+	"chustapp/internal/modules/payments/multicard"
+	"chustapp/internal/modules/payments/multicardpay"
+	"chustapp/internal/modules/payments/octo"
 )
 
 // Karta orqali to'lov (Octo) — HTTP qatlami.

@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/realtime/ws"
+	"chustapp/internal/modules/support"
 	"chustapp/internal/storage"
-	"chustapp/internal/support"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
 )
 
 func supportServer(t *testing.T) (http.Handler, *support.Service, map[string]string) {

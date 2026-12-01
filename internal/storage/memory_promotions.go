@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"chustapp/internal/promotions"
+	"chustapp/internal/modules/catalog/promotions"
 )
 
 type MemoryPromotionsRepo struct {

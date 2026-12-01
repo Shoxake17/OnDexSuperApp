@@ -23,7 +23,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"chustapp/internal/agentapi"
+	"chustapp/internal/modules/partner/agentapi"
 )
 
 func (s *Server) registerMeAgentRoutes(mux *http.ServeMux) {

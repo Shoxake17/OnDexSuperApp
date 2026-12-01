@@ -5,10 +5,10 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/safego"
-	"chustapp/internal/ttlcache"
+	"chustapp/internal/kit/safego"
+	"chustapp/internal/kit/ttlcache"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/orders"
 )
 
 // ┌─ RESTORANNING HISOBLANADIGAN KO'RSATKICHLARI KESHI (2026-11-12) ────────┐

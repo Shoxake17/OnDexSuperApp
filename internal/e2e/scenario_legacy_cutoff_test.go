@@ -12,7 +12,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"chustapp/internal/e2e/report"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 // ONDEXECOSY-483: eski HS256 token UMUMAN yo'q — na chiqariladi, na qabul

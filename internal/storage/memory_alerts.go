@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/alerts"
+	"chustapp/internal/modules/notify/alerts"
 )
 
 // MemoryAlertStore — DATABASE_URL berilmaganda (dev va testlar). Postgres

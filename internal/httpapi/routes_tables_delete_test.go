@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/orders"
 )
 
 // Band joy o'chirilmaydi; yakunlangan buyurtmasi bor joy — o'chiriladi.

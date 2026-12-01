@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/identity/authz"
-	"chustapp/internal/identity/mfa"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/mfa"
+	"chustapp/internal/modules/identity/users"
 )
 
 // A6 / CC-0.1: OnDex egasi (admin, platform realmi) markaziy kirishi.

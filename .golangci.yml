@@ -150,23 +150,23 @@ linters:
       # (yangi) funksiya chegaradan oshsa CI yiqiladi. Refaktoring
       # qilingan funksiya shu ro'yxatdan O'CHIRILADI.
       # └───────────────────────────────────────────────────────────────┘
-      - path: internal/assistant/live\.go
+      - path: internal/modules/assistant/live\.go
         linters:
           - gocognit
         text: 'func `\(\*LiveSession\)\.receive`'
-      - path: internal/couriers/dispatch\.go
+      - path: internal/modules/couriers/dispatch\.go
         linters:
           - gocognit
         text: 'func `\(\*Dispatcher\)\.Dispatch`'
-      - path: internal/staff/service\.go
+      - path: internal/modules/merchant/staff/service\.go
         linters:
           - gocognit
         text: 'func `\(\*Service\)\.Update`'
-      - path: internal/stats/stats\.go
+      - path: internal/modules/merchant/stats/stats\.go
         linters:
           - gocognit
         text: 'func `sales`'
-      - path: internal/users/register\.go
+      - path: internal/modules/identity/users/register\.go
         linters:
           - gocognit
         text: 'func `\(\*Service\)\.Register`'

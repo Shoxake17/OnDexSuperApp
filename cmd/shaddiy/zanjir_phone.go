@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/shaddiy"
+	"chustapp/internal/tools/shaddiy"
 )
 
 type phoneSide struct {

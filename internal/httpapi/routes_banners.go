@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/banners"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog/banners"
+	"chustapp/internal/modules/identity/users"
 )
 
 // registerBannerRoutes — reklama/aksiya bannerlari (`internal/banners`,

@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/alerts"
+	"chustapp/internal/modules/notify/alerts"
 )
 
 // PgAlertStore — restoran bildirishnomalari (migration 0047).

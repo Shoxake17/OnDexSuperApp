@@ -10,8 +10,8 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/search"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/search"
 )
 
 // maxSearchResults — `SearchProducts` qaytaradigan eng ko'p natija

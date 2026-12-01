@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // `POST/DELETE /admin/stores` va hamkor paroli testlari.

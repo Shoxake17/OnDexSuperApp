@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"strings"
 
-	"chustapp/internal/images"
+	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/modules/flow"
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/media/images"
 )
 
 // OnDexFlow marshrutlari (Plane ONDEXECOSY-472).

@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/mapprovider"
-	"chustapp/internal/ondexmap"
-	"chustapp/internal/revoke"
+	"chustapp/internal/modules/geo/mapprovider"
+	"chustapp/internal/modules/geo/ondexmap"
+	"chustapp/internal/modules/identity/revoke"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders/tracking"
+	"chustapp/internal/modules/realtime/ws"
 	"chustapp/internal/storage"
-	"chustapp/internal/tracking"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
 )
 
 // fakeOndex — OnDexMap o'rniga: javoblari sozlanadi, chaqiruvlar sanaladi.

@@ -5,7 +5,7 @@ import (
 	"io"
 	"testing"
 
-	"chustapp/internal/images"
+	"chustapp/internal/modules/media/images"
 )
 
 // recordingStore — `images.Store` (sarlavhasiz) va `optionUploader` ni yozib oladi.

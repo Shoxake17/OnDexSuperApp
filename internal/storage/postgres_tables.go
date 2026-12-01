@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/tables"
+	"chustapp/internal/modules/tables"
 )
 
 // Unikal indeks nomlari. Create/Update ularni pgconn.PgError.ConstraintName

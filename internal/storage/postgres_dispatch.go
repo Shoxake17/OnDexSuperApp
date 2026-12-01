@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/orders"
 )
 
 // ListAwaitingCourier — kuryer kutayotgan yetkazish buyurtmalari. Kuryer

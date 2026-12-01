@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/payments"
+	"chustapp/internal/modules/payments"
 )
 
 // NewID — 8 baytlik kriptografik tasodifiy identifikator.

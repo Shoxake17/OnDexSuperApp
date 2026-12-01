@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
 )
 
 // Qisman indeks faqat so'rov sharti indeks shartiga HARFMA-HARF mos kelsa

@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/images"
+	"chustapp/internal/modules/media/images"
 )
 
 // ┌─ ILOVANI SAYTDAN YUKLAB OLISH (2026-09-16) ─────────────────────────┐

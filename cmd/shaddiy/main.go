@@ -26,7 +26,7 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 
-	"chustapp/internal/shaddiy"
+	"chustapp/internal/tools/shaddiy"
 )
 
 const usage = `foydalanish:

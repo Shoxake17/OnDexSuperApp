@@ -7,8 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
 )
 
 // testTokens — httpapi testlari uchun MARKAZIY sessiya chiqaruvchi.

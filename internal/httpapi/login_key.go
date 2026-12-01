@@ -3,7 +3,7 @@ package httpapi
 import (
 	"strings"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 // loginKey — akkaunt bo'yicha cheklov kaliti (parol bilan kirish).

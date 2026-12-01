@@ -5,9 +5,9 @@ import (
 	"sort"
 	"time"
 
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
 	"chustapp/internal/modules/reservation"
-	"chustapp/internal/orders"
-	"chustapp/internal/users"
 )
 
 // ┌─ RS-6: ADMIN — RESTORANLAR JONLI HOLATI ──────────────────────────────┐

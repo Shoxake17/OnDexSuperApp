@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/wallet"
+	"chustapp/internal/modules/wallet"
 )
 
 func TestWalletRepoMemory(t *testing.T) {

@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/delivery"
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/delivery"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // Toshkent qo'shilgandan keyin: restoran va yetkazish manzili BITTA

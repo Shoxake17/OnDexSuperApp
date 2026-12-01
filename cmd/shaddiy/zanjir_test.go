@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"chustapp/internal/shaddiy"
+	"chustapp/internal/tools/shaddiy"
 )
 
 // Ikkinchi yugurish KOD SO'RAMAYDI — saqlangan sessiya yangilanadi (raqamga

@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/couriers"
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/orders"
 )
 
 // Postgres unique indeks nomlari — migration 0016/0017'ga qarang. Save()

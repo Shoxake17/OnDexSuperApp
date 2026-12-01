@@ -5,7 +5,7 @@
 // (xom ID va "restaurant:<id>" mavzular), o'sha yerdagi izohga qarang.
 package httpapi
 
-import "chustapp/internal/notify"
+import "chustapp/internal/modules/notify"
 
 // restaurantTopic — restoran/kuryer XODIM kanali: yangi buyurtma,
 // holat o'zgarishi, dispatch, kuryer taklifi. Bu MAXFIY oqim —

@@ -19,8 +19,8 @@ import (
 	"net/http"
 	"strings"
 
-	"chustapp/internal/agentapi"
-	"chustapp/internal/ratelimit"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/partner/agentapi"
 )
 
 // ---- Tezlik cheklovlari ----

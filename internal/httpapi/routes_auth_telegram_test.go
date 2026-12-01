@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify/telegram"
 	"chustapp/internal/storage"
-	"chustapp/internal/telegram"
-	"chustapp/internal/users"
 )
 
 // Bu fayl `GET /auth/telegram/login/status` ni HTTP DARAJASIDA sinaydi.

@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/couriers"
-	"chustapp/internal/delivery"
-	"chustapp/internal/orders"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/delivery"
 )
 
 // isAllowedSceneURL — 3D maket manzili bizning saqlashimizdami.

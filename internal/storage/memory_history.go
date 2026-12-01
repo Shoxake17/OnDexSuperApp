@@ -5,8 +5,8 @@ import (
 	"sort"
 	"time"
 
-	"chustapp/internal/orders"
-	"chustapp/internal/stats"
+	"chustapp/internal/modules/merchant/stats"
+	"chustapp/internal/modules/orders"
 )
 
 var _ stats.HistorySource = (*MemoryOrderRepo)(nil)

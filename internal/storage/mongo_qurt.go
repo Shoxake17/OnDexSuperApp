@@ -12,7 +12,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
-	"chustapp/internal/qurt"
+	"chustapp/internal/modules/qurt"
 )
 
 // mongoQurtProduct — `qurt_products` hujjati. `StoreName` SAQLANMAYDI.

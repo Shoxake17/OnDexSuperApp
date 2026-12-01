@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/agentapi"
+	"chustapp/internal/modules/partner/agentapi"
 )
 
 // Migration 0039'dagi unikal indekslar. Ular buzilganda xom "23505"

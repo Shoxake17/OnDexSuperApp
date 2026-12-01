@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/voice"
+	"chustapp/internal/modules/assistant/voice"
 )
 
 func TestClipStoreMemory(t *testing.T) {

@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"chustapp/internal/books"
-	"chustapp/internal/images"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/books"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/media/images"
 )
 
 // uploadQuotaKey — yuklash chegarasi kimga hisoblanadi.

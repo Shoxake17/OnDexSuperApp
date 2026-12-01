@@ -19,9 +19,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"chustapp/internal/httpapi"
-	"chustapp/internal/identity"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // Audience — API kutadigan audience (`cmd/api` identityAudience bilan bir xil).

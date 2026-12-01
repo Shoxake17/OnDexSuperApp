@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
 )
 
 // cloneRestaurant — chuqur nusxa: ish vaqti va to'lov usullari

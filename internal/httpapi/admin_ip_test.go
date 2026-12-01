@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 func TestParseAdminNets(t *testing.T) {

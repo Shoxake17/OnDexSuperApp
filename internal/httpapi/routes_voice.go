@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"time"
 
-	"chustapp/internal/orders"
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/users"
-	"chustapp/internal/voice"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/assistant/voice"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
 )
 
 // voiceLimiter — kuryer bo'yicha: 6 ta bir zumda, keyin 5 soniyada bitta.

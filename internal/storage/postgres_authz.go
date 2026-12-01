@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/identity/authz"
+	"chustapp/internal/modules/identity/authz"
 )
 
 // PgAuthzStore — merchant katalogi (0064 tashkilot/biznes, 0065 rol/a'zolik).

@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"chustapp/internal/tracking"
-	"chustapp/internal/voice"
+	"chustapp/internal/modules/assistant/voice"
+	"chustapp/internal/modules/orders/tracking"
 )
 
 var (

@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/orders"
 )
 
 // AwaitingCourierLister — kuryer kutayotgan buyurtmalar manbai

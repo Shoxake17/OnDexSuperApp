@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/orders"
 )
 
 func saveOrders(t *testing.T, repo *MemoryOrderRepo, list []orders.Order) {

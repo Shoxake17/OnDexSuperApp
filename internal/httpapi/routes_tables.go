@@ -22,8 +22,8 @@ import (
 	"sort"
 	"strings"
 
-	"chustapp/internal/tables"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/tables"
 )
 
 // entityIDFor — so'rovdagi restoran ID'sini tekshiradi.

@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"time"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/identity/passkey"
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/users"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/passkey"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Merchant realmiga kirish (A3b, docs/architecture/AUTH-PHASE-A.md 5, 7-bo'limlar).

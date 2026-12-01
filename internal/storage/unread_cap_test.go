@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/alerts"
-	"chustapp/internal/notify"
+	"chustapp/internal/modules/notify"
+	"chustapp/internal/modules/notify/alerts"
 )
 
 // O'qilmaganlar sanog'i yuqoridan chegaralangan: belgi uchun aniq son

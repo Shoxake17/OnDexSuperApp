@@ -9,11 +9,11 @@ import (
 	"strconv"
 	"time"
 
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/payments"
 	"chustapp/internal/modules/reservation"
-	"chustapp/internal/orders"
-	"chustapp/internal/payments"
-	"chustapp/internal/users"
 )
 
 // cardAccepted — restoran "Onlayn karta" to'lovini qabul qiladimi (panel

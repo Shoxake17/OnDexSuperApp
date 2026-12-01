@@ -9,14 +9,14 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/couriers"
-	"chustapp/internal/delivery"
-	"chustapp/internal/geo"
-	"chustapp/internal/orders"
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/tracking"
-	"chustapp/internal/users"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/geo"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/delivery"
+	"chustapp/internal/modules/orders/tracking"
 )
 
 // Kuzatuv bosqichlari (`deliveryTrackingView.Phase`).

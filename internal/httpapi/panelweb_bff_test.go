@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/identity"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // bffFixture — haqiqiy identity xizmati + soxta API (kirish va "kimman").

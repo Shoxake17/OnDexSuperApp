@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"os"
 
-	"chustapp/internal/identity"
+	"chustapp/internal/modules/identity"
 )
 
 func main() {

@@ -16,9 +16,9 @@ import (
 	"errors"
 	"net/http"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/model3d"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/media/model3d"
 )
 
 func (s *Server) registerModel3DRoutes(mux *http.ServeMux) {

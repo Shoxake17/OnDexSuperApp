@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // `/map-picker` — Windows desktop paneli xaritani WebView2 ichida shu

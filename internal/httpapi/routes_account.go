@@ -8,9 +8,9 @@ import (
 	"sort"
 	"time"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/users"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
 )
 
 // OnDex ID akkaunt sahifasi — passport.ondex.uz (Plane 270).

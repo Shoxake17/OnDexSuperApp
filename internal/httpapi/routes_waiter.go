@@ -18,10 +18,10 @@ import (
 	"net/http"
 	"strings"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/tables"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/tables"
 )
 
 const (

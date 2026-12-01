@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/realtime/ws"
 	"chustapp/internal/storage"
-	"chustapp/internal/ws"
 )
 
 // `GET /products/search` testlari (bug.md 12-band).

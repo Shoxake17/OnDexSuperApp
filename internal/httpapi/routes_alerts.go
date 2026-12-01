@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/alerts"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify/alerts"
 )
 
 // ┌─ "BILDIRISHNOMALAR" MARKAZI ───────────────────────────────────────────┐

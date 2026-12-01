@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/identity/authz"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/users"
 )
 
 // partnerPasswordHash — superadmin hamkor (restoran, do'kon) akkaunti uchun

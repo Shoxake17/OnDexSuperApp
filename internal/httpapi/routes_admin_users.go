@@ -8,9 +8,9 @@ import (
 	"sort"
 	"time"
 
-	"chustapp/internal/couriers"
-	"chustapp/internal/orders"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
 )
 
 // ┌─ ODAMLAR BO'LIMI (superadmin) ────────────────────────────────────┐

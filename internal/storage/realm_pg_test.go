@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 // testPGPool — haqiqiy Postgres (TEST_DATABASE_URL). CI'da baza bo'lmasa test

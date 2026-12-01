@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Senariy: MARKAZIY SESSIYA (A2) — JWKS, refresh rotatsiyasi, qurilmalar ro'yxati,

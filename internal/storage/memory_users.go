@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 type MemoryUserRepo struct {

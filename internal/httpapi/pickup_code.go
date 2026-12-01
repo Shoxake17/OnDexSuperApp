@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"chustapp/internal/ratelimit"
+	"chustapp/internal/kit/ratelimit"
 )
 
 // ┌─ OLIB KETISH KODI (Plane 473/474) ─────────────────────────────────────┐

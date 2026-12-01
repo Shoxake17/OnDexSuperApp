@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/identity/passkey"
+	"chustapp/internal/modules/identity/passkey"
 )
 
 // PgPasskeyStore (0074): qo'shish, takror ID, chegara (parallel ham),

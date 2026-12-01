@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"strings"
 
-	"chustapp/internal/images"
-	"chustapp/internal/support"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/media/images"
+	"chustapp/internal/modules/support"
 )
 
 // ┌─ QO'LLAB-QUVVATLASH ───────────────────────────────────────────────────┐

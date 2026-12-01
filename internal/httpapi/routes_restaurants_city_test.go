@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"testing"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // RESTORAN RO'YXATI MIJOZNING SHAHRI BILAN CHEKLANADI.

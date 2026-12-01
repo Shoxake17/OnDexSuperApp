@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/identity/authz"
-	"chustapp/internal/identity/mfa"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/mfa"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Senariy: MERCHANT KATALOGI (A3c) — haqiqiy HTTP orqali to'liq hayot sikli:

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"chustapp/internal/identity/authz"
-	"chustapp/internal/identity/authz/authztest"
+	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/authz/authztest"
 )
 
 // PgAuthzStore xotira ombori bilan BIR XIL shartnomaga bo'ysunadi.

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
-	"chustapp/internal/tables"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/tables"
 )
 
 func TestMemoryTableRepoCreateManyIsAtomic(t *testing.T) {

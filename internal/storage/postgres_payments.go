@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/payments"
+	"chustapp/internal/modules/payments"
 )
 
 // PostgresPaymentRepo — to'lov urinishlari (migratsiya 0038).

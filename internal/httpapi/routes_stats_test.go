@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/stats"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/merchant/stats"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/realtime/ws"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
 )
 
 const (

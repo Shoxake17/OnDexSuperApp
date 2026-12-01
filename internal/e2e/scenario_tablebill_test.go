@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/payments/multicard"
+	"chustapp/internal/modules/payments/multicard"
 )
 
 // RS-5: stolda hisobni bo'lish — QR token bilan hisob, o'z taomi (karta +

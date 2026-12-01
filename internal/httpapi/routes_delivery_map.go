@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 // ┌─ RS-1: RESTORAN PANELIDA YETKAZISH XARITASI ──────────────────────────┐

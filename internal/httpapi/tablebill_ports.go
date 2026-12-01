@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
+	"chustapp/internal/modules/orders"
 	"chustapp/internal/modules/tablebill"
-	"chustapp/internal/orders"
 )
 
 // ┌─ STOL HISOBI MODULI PORTLARI (RS-5) ──────────────────────────────────┐

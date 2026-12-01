@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 // MemoryDeviceStore — `users.DeviceStore` ning bazasiz varianti

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // Bu fayl bitta qoidani qo'riqlaydi: 3D maket havolasi

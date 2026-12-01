@@ -26,11 +26,11 @@ import (
 	"strconv"
 	"strings"
 
-	"chustapp/internal/agentapi"
-	"chustapp/internal/catalog"
-	"chustapp/internal/delivery"
-	"chustapp/internal/notify"
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/notify"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/delivery"
+	"chustapp/internal/modules/partner/agentapi"
 )
 
 // ── Ixcham ko'rinishlar (LLM uchun) ──

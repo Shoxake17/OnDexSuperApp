@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"slices"
 
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
 )
 
 func (s *Server) registerFavoriteRoutes(mux *http.ServeMux) {

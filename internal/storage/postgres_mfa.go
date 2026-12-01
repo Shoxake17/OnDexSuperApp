@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/identity/mfa"
+	"chustapp/internal/modules/identity/mfa"
 )
 
 // PgMFAStore — `mfa_factors`, `mfa_recovery_codes` (0067). `mfa.Store`.

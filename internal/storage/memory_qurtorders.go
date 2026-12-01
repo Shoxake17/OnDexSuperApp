@@ -5,7 +5,7 @@ import (
 	"sort"
 	"sync"
 
-	"chustapp/internal/qurtorders"
+	"chustapp/internal/modules/qurt/qurtorders"
 )
 
 // MemoryQurtOrderRepo — xotiradagi qurt buyurtmalari (Mongo yo'q rejim va testlar).

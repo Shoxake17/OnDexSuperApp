@@ -7,7 +7,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 // RedisCodeStore — SMS tasdiqlash kodlarini Redis'da saqlaydi. Bu vazifaga

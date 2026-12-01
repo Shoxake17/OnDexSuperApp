@@ -15,8 +15,8 @@ import (
 	"errors"
 	"net/http"
 
-	"chustapp/internal/assistant"
-	"chustapp/internal/ratelimit"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/assistant"
 )
 
 // aiChatLimiter — foydalanuvchi bo'yicha.

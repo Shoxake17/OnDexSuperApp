@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/wallet"
+	"chustapp/internal/modules/wallet"
 )
 
 // PostgresWalletRepo — OnDex Wallet ledger (migratsiya 0057).

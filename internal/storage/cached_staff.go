@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"chustapp/internal/staff"
-	"chustapp/internal/ttlcache"
+	"chustapp/internal/kit/ttlcache"
+	"chustapp/internal/modules/merchant/staff"
 )
 
 // CachedStaff — xodimlar ombori ustidan QISQA kesh: har `/quote` va buyurtma

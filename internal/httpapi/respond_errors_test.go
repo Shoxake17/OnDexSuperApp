@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"chustapp/internal/payments"
+	"chustapp/internal/modules/payments"
 )
 
 // 2026-11-30 qo'lda sinov logi: mijoz uzgan so'rov 500/ERROR bo'lib yozilardi,

@@ -25,7 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/shaddiy"
+	"chustapp/internal/tools/shaddiy"
 )
 
 // QA raqamlari: "+998 00" operatori yo'q — raqam tirik odamniki bo'lolmaydi.

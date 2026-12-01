@@ -10,7 +10,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 // AUD-14: CodeTaker — kod faqat xeshi mos bo'lsa va FAQAT BIR MARTA olinadi

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"chustapp/internal/identity/mfa"
-	"chustapp/internal/identity/mfa/mfatest"
+	"chustapp/internal/modules/identity/mfa"
+	"chustapp/internal/modules/identity/mfa/mfatest"
 )
 
 // PgMFAStore xotira ombori bilan BIR XIL shartnomaga bo'ysunadi.

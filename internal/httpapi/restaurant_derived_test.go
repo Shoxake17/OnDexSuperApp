@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"chustapp/internal/ratings"
+	"chustapp/internal/modules/catalog/ratings"
 	"chustapp/internal/storage"
 )
 

@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/couriers"
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // Restoranning O'Z yetkazib beruvchilari ("Xodimlar" -> "OnDex Kuryer").

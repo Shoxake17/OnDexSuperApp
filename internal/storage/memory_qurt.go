@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/qurt"
+	"chustapp/internal/modules/qurt"
 )
 
 // MemoryQurtRepo — xotiradagi qurt mahsulotlari (Mongo yo'q rejim va testlar).

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 // ┌─ QAYSI ILOVADAN KIRGANI QANDAY QAYD ETILADI ──────────────────────┐

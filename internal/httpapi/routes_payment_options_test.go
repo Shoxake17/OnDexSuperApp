@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
 )
 
 // MIJOZ FAQAT RESTORAN YOQQAN USULLARNI KO'RADI.

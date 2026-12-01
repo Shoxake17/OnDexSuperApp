@@ -25,8 +25,8 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 
 	"chustapp/internal/httpapi"
-	"chustapp/internal/identity/authz"
-	"chustapp/internal/identity/legacymigrate"
+	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/legacymigrate"
 	"chustapp/internal/storage"
 )
 

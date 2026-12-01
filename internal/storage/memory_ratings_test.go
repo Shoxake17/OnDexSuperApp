@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/ratings"
+	"chustapp/internal/modules/catalog/ratings"
 )
 
 func TestMemoryRatingRepoCRUD(t *testing.T) {

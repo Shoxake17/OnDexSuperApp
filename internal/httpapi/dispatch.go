@@ -7,10 +7,10 @@ import (
 	"log/slog"
 	"time"
 
-	"chustapp/internal/couriers"
-	"chustapp/internal/geo"
-	"chustapp/internal/orders"
-	"chustapp/internal/safego"
+	"chustapp/internal/kit/safego"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/geo"
+	"chustapp/internal/modules/orders"
 )
 
 // launchDispatch — kuryer kutayotgan buyurtma uchun qidiruvni fon

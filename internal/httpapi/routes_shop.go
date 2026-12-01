@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/qurt"
+	"chustapp/internal/modules/qurt/qurtorders"
 	"chustapp/internal/modules/shop"
-	"chustapp/internal/qurt"
-	"chustapp/internal/qurtorders"
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/users"
 )
 
 // ┌─ ONDEX POS — DO'KON / QURT / DORIXONA (POS-1, ShoxPos'dan 1:1) ───────┐

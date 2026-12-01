@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Admin (platform realmi) markaziy API — A6 / CC-0.1.

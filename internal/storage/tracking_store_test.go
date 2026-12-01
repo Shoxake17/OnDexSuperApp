@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/tracking"
+	"chustapp/internal/modules/orders/tracking"
 )
 
 func TestRouteRepoMemory(t *testing.T) {

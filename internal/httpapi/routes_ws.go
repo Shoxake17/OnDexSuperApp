@@ -1,8 +1,8 @@
 package httpapi
 
 import (
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/realtime/ws"
 	"errors"
 	"net/http"
 	"strings"

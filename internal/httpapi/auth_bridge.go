@@ -8,8 +8,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Markaziy token -> handler claims ko'prigi (A4a; ONDEXECOSY-483 dan YAGONA yo'l).

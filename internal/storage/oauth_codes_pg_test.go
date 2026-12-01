@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
 )
 
 // PgOAuthCodeStore: bir martalik, atomik, muddatli (migratsiya 0072).

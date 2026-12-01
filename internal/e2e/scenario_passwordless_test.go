@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"chustapp/internal/e2e/report"
-	"chustapp/internal/identity"
-	"chustapp/internal/identity/mfa"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/mfa"
+	"chustapp/internal/modules/identity/users"
 )
 
 // getDiscoverable — telefon raqamisiz kirish javobi: userHandle (akkaunt ID)

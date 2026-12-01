@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // Push tokeni endpointlari — HTTP DARAJASIDA.

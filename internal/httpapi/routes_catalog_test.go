@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/realtime/ws"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
 )
 
 // `POST /restaurants/{id}/products` testlari (bug.md 19 va 77-bandlar).

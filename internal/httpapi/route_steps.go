@@ -3,9 +3,9 @@ package httpapi
 import (
 	"math"
 
-	"chustapp/internal/geo"
-	"chustapp/internal/tracking"
-	"chustapp/internal/voice"
+	"chustapp/internal/modules/assistant/voice"
+	"chustapp/internal/modules/geo"
+	"chustapp/internal/modules/orders/tracking"
 )
 
 // OnDexMap marshruti burilish ko'rsatmalarisiz keladi (OSRM `steps=false`),

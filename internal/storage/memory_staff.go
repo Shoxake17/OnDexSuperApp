@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/staff"
+	"chustapp/internal/modules/merchant/staff"
 )
 
 // MemoryStaffRepo — DATABASE_URL berilmaganda (dev va testlar). Postgres

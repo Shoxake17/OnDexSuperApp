@@ -11,7 +11,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"chustapp/internal/e2e/report"
-	"chustapp/internal/notify"
+	"chustapp/internal/modules/notify"
 )
 
 // Feed — bitta ishtirokchining JONLI (WebSocket) xabarlar oqimi.

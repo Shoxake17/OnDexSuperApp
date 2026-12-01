@@ -6,11 +6,11 @@ import (
 	"log/slog"
 	"time"
 
-	"chustapp/internal/alerts"
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/notify"
+	"chustapp/internal/modules/notify/alerts"
+	"chustapp/internal/modules/payments"
 	"chustapp/internal/modules/reservation"
-	"chustapp/internal/notify"
-	"chustapp/internal/payments"
 )
 
 // ┌─ BRON MODULI PORTLARI (RS-3) ─────────────────────────────────────────┐

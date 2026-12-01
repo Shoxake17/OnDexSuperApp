@@ -9,7 +9,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
-	"chustapp/internal/promotions"
+	"chustapp/internal/modules/catalog/promotions"
 )
 
 type mongoPromotion struct {

@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/payments/mcconnect"
-	"chustapp/internal/payments/multicard"
-	"chustapp/internal/safego"
-	"chustapp/internal/users"
+	"chustapp/internal/kit/safego"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/payments/mcconnect"
+	"chustapp/internal/modules/payments/multicard"
 )
 
 // RESTORAN MOLIYA BO'LIMI.

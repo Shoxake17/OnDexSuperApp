@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/orders"
 )
 
 func TestCourierPublicName(t *testing.T) {

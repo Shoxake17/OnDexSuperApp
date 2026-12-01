@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/orders"
 )
 
 // RS-6: kechikish qoidalari.

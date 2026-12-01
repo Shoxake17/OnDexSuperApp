@@ -1,9 +1,9 @@
 package httpapi
 
 import (
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/telegram"
-	"chustapp/internal/users"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify/telegram"
 	"encoding/json"
 	"errors"
 	"html"

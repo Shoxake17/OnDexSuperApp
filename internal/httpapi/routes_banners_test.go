@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/banners"
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/banners"
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // Chust va Toshkent kordinatalari — `routes_orders_city_test.go` dagi

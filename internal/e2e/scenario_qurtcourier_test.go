@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/couriers"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/identity/users"
 )
 
 // ssenariy: QURT KURYERI — do'kon (sotuvchi) logistikani O'ZI hal qiladi: o'z kuryerlarini qo'shadi,

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/stats"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/merchant/stats"
 )
 
 // Superadmin statistikasi: BARCHA restoranlar bo'yicha yig'indilar.

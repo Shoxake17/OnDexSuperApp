@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/tracking"
+	"chustapp/internal/modules/orders/tracking"
 )
 
 // PgRouteRepo — yetkazish yo'llari (migration 0053, `order_routes`).

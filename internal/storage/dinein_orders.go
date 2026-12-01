@@ -7,8 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"chustapp/internal/orders"
-	"chustapp/internal/tables"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/tables"
 )
 
 var (

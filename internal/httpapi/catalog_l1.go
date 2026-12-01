@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/ttlcache"
+	"chustapp/internal/kit/ttlcache"
+	"chustapp/internal/modules/catalog"
 )
 
 // ┌─ OCHIQ KATALOG UCHUN JARAYON ICHIDAGI L1 KESH (2026-11-13) ─────────────┐

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/users"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Markaziy sessiya API'si (A2, docs/architecture/AUTH-PHASE-A.md).

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/promotions"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/promotions"
+	"chustapp/internal/modules/identity/users"
 )
 
 func (s *Server) registerPromotionRoutes(mux *http.ServeMux) {

@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/delivery"
-	"chustapp/internal/orders"
-	"chustapp/internal/tables"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/delivery"
+	"chustapp/internal/modules/tables"
 )
 
 // maxPartySize — "nechta kishi" uchun yuqori chegara.

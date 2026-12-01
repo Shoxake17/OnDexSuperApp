@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"chustapp/internal/tracking"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders/tracking"
 )
 
 func (s *Server) registerGeoRoutes(mux *http.ServeMux) {

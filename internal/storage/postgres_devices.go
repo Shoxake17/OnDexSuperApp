@@ -3,7 +3,7 @@ package storage
 import (
 	"context"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )

@@ -5,7 +5,7 @@ import (
 	"sort"
 	"sync"
 
-	"chustapp/internal/wallet"
+	"chustapp/internal/modules/wallet"
 )
 
 // MemoryWalletRepo — testlar va dev rejimi uchun (Postgres'siz).

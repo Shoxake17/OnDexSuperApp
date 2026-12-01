@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/identity"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // Admin web panel BFF (Plane 479): admin.ondex.uz/a/api, __Host-ondex_admin,

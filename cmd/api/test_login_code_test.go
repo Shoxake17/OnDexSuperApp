@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 func TestTestLoginCode(t *testing.T) {

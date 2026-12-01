@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // Email orqali kirish `EMAIL_LOGIN_ENABLED` bayrog'i ostida

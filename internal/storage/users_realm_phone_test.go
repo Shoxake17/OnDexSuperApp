@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 // 0069: telefon REALM ichida unikal. Xotira va Postgres ombori bir xil.

@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/promotions"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/promotions"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/realtime/ws"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
 )
 
 // Aksiya endpointlarining HTTP darajasidagi testlari.

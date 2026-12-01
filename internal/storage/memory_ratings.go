@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"chustapp/internal/ratings"
+	"chustapp/internal/modules/catalog/ratings"
 )
 
 // MemoryRatingRepo — Postgres ulanmagan rejim (lokal sinov, e2e) uchun.

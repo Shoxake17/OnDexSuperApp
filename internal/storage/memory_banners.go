@@ -5,7 +5,7 @@ import (
 	"sort"
 	"sync"
 
-	"chustapp/internal/banners"
+	"chustapp/internal/modules/catalog/banners"
 )
 
 // MemoryBannerRepo — Postgres ulanmagan rejim (lokal sinov, demo) uchun.

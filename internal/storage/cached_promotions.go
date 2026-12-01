@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"chustapp/internal/promotions"
-	"chustapp/internal/ttlcache"
+	"chustapp/internal/kit/ttlcache"
+	"chustapp/internal/modules/catalog/promotions"
 )
 
 // CachedPromotions — aksiyalar ombori ustidan QISQA kesh: har `/quote` va

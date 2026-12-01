@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/couriers"
-	"chustapp/internal/geo"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/geo"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )

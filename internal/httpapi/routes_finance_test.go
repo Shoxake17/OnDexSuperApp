@@ -13,15 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/payments/mcconnect"
-	"chustapp/internal/payments/multicard"
-	"chustapp/internal/secretstore"
+	"chustapp/internal/kit/secretstore"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/payments/mcconnect"
+	"chustapp/internal/modules/payments/multicard"
+	"chustapp/internal/modules/realtime/ws"
+	"chustapp/internal/modules/tables"
 	"chustapp/internal/storage"
-	"chustapp/internal/tables"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
 )
 
 // MOLIYA BO'LIMI TESTLARI.

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 // testLoginCode — TEST_OTP test akkauntlari uchun sobit kod.

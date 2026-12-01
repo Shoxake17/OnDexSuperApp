@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/promotions"
-	"chustapp/internal/staff"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/promotions"
+	"chustapp/internal/modules/merchant/staff"
 )
 
 // ─── Katalog ───────────────────────────────────────────────────────────

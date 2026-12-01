@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/orders"
 )
 
 // Postgres'da `delivery_fee_tiyin` ALOHIDA USTUN EMAS — invariant

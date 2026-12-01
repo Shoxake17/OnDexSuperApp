@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/support"
+	"chustapp/internal/modules/support"
 )
 
 // PgSupportStore — aloqa ma'lumotlari va restoran ↔ admin chati

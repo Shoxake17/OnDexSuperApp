@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // Mijozni o'chirishdan oldingi "band emasmi" tekshiruvi

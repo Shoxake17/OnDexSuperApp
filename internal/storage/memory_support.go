@@ -5,7 +5,7 @@ import (
 	"sort"
 	"sync"
 
-	"chustapp/internal/support"
+	"chustapp/internal/modules/support"
 )
 
 // MemorySupportStore — DATABASE_URL berilmaganda (dev va testlar). Postgres

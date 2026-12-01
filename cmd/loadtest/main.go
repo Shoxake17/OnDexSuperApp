@@ -42,10 +42,10 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/wallet"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/wallet"
 )
 
 // Manifest — test yaratgan BARCHA asosiy yozuvlar. O'chirish faqat shu ro'yxatga tayanadi.

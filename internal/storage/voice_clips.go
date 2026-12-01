@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/voice"
+	"chustapp/internal/modules/assistant/voice"
 )
 
 // PgClipStore — ovoz fayllari (migration 0055, `voice_clips`).

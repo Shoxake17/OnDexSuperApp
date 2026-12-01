@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"chustapp/internal/delivery"
-	"chustapp/internal/identity"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders/delivery"
 )
 
 func (s *Server) registerMeRoutes(mux *http.ServeMux) {

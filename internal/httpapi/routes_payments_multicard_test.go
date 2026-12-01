@@ -13,15 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/payments"
-	"chustapp/internal/payments/mcconnect"
-	"chustapp/internal/payments/multicard"
-	"chustapp/internal/payments/multicardpay"
-	"chustapp/internal/secretstore"
+	"chustapp/internal/kit/secretstore"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/payments"
+	"chustapp/internal/modules/payments/mcconnect"
+	"chustapp/internal/modules/payments/multicard"
+	"chustapp/internal/modules/payments/multicardpay"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // MULTICARD (RAHMAT) ORQALI KARTA TO'LOVI — HTTP qatlami.

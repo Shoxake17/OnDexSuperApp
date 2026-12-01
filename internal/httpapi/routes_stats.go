@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/stats"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/merchant/stats"
+	"chustapp/internal/modules/orders"
 )
 
 // statsCacheTTL — bir xil so'rov (restoran + davr + o'lcham) shuncha vaqt

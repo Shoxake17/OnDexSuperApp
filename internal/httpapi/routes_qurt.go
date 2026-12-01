@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"strings"
 
-	"chustapp/internal/images"
-	"chustapp/internal/qurt"
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/users"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/media/images"
+	"chustapp/internal/modules/qurt"
 )
 
 // Qurt mahsulotlari uchun limitlar. Ochiq ro'yxat IP bo'yicha; POS (server-server)

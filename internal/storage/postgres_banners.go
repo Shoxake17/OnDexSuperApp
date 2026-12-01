@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/banners"
+	"chustapp/internal/modules/catalog/banners"
 )
 
 type PgBannerRepo struct{ pool *pgxpool.Pool }

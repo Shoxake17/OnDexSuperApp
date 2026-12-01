@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/identity/authz"
-	"chustapp/internal/identity/legacymigrate"
+	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/legacymigrate"
 )
 
 // A1b: haqiqiy bazada o'qish -> reja -> qo'llash; ikkinchi marta hech narsa

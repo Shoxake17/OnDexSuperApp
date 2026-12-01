@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/payments"
+	"chustapp/internal/modules/payments"
 )
 
 // MemoryPaymentRepo — testlar va dev rejimi uchun (Postgres'siz).

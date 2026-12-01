@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/couriers"
-	"chustapp/internal/orders"
-	"chustapp/internal/revoke"
+	"chustapp/internal/modules/assistant/voice"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/identity/revoke"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/tracking"
+	"chustapp/internal/modules/realtime/ws"
 	"chustapp/internal/storage"
-	"chustapp/internal/tracking"
-	"chustapp/internal/users"
-	"chustapp/internal/voice"
-	"chustapp/internal/ws"
 )
 
 // fakeDirections — Google o'rniga: har chaqiruvni sanaydi.

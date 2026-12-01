@@ -5,7 +5,7 @@ import (
 	"context"
 	"io"
 
-	"chustapp/internal/images"
+	"chustapp/internal/modules/media/images"
 )
 
 // immutableCacheControl — bir yil, o'zgarmas. Faqat TASODIFIY kalitli (`NewID`)

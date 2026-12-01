@@ -20,7 +20,7 @@ import (
 	"errors"
 	"net/http"
 
-	"chustapp/internal/assistant"
+	"chustapp/internal/modules/assistant"
 )
 
 func (s *Server) registerMeAIToolRoutes(mux *http.ServeMux) {

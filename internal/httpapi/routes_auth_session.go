@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Mijoz sessiyasi — FAQAT markaziy (Plane 137 -> ONDEXECOSY-483).

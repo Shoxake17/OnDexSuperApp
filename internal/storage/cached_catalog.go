@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/ttlcache"
+	"chustapp/internal/kit/ttlcache"
+	"chustapp/internal/modules/catalog"
 )
 
 // CachedCatalog — katalog ombori ustidan QISQA kesh: restoran va taomni

@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"time"
 
-	"chustapp/internal/notify"
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/notify"
+	"chustapp/internal/modules/orders"
 )
 
 // ReadyPickupLister — tayyor, olinmagan olib ketish buyurtmalari manbai

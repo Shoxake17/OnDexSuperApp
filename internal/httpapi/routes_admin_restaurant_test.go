@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/revoke"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/revoke"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/realtime/ws"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
 )
 
 // `POST /admin/restaurants` testlari (bug.md 24 va 25-bandlar).

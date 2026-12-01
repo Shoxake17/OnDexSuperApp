@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/agentapi"
+	"chustapp/internal/modules/partner/agentapi"
 )
 
 // MemoryAgentRepo — agent integratsiyasining xotiradagi ombori.

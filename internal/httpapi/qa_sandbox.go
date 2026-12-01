@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
 )
 
 // ┌─ QA SANDBOX (ONDEXECOSY-509) ─────────────────────────────────────────┐

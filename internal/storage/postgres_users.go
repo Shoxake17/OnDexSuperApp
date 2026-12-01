@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 type PgUserRepo struct{ pool *pgxpool.Pool }

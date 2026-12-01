@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
 )
 
 // annotatePaymentOptions — mijozga ko'rinadigan to'lov usullarini ro'yxat

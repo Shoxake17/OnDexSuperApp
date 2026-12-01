@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/tracking"
+	"chustapp/internal/modules/orders/tracking"
 )
 
 // MemoryRouteRepo — DATABASE_URL berilmagan holat uchun (PgRouteRepo bilan

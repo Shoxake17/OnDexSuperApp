@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"chustapp/internal/notify"
+	"chustapp/internal/modules/notify"
 )
 
 // Bildirishnomalar (migration 0030).

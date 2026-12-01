@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/notify"
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify"
+	"chustapp/internal/modules/orders"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // `GET /ws` obuna kalitlarining AVTORIZATSIYA testlari (bug.md 29-band).

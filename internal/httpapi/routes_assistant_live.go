@@ -29,9 +29,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"chustapp/internal/assistant"
-	"chustapp/internal/safego"
-	"chustapp/internal/ws"
+	"chustapp/internal/kit/safego"
+	"chustapp/internal/modules/assistant"
+	"chustapp/internal/modules/realtime/ws"
 )
 
 const (

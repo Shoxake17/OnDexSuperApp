@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // "Buyurtmalarim" ro'yxatida buyurtma raqami bo'lishi SHART — avval

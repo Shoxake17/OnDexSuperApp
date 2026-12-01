@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"time"
 
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/payments"
 	"chustapp/internal/modules/tablebill"
-	"chustapp/internal/payments"
-	"chustapp/internal/tables"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/tables"
 )
 
 // ┌─ STOLDA HISOBNI BO'LISH (RS-5) ───────────────────────────────────────┐

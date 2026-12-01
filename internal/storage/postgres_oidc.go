@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/identity"
+	"chustapp/internal/modules/identity"
 )
 
 // PgOAuthCodeStore — `oauth_codes` (migratsiya 0072). `identity.CodeStore`.

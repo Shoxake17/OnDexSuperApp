@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/banners"
+	"chustapp/internal/modules/catalog/banners"
 )
 
 func TestMemoryBannerRepoCRUD(t *testing.T) {

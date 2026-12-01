@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"time"
 
-	"chustapp/internal/staff"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/merchant/staff"
 )
 
 // ┌─ "XODIMLAR" BO'LIMI ───────────────────────────────────────────────────┐

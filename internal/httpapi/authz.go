@@ -9,8 +9,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"chustapp/internal/orders"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
 )
 
 func roleToActor(role users.Role) orders.Actor {

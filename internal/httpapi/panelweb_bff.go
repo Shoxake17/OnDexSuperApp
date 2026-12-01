@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/identity"
+	"chustapp/internal/modules/identity"
 )
 
 // ┌─ WEB PANEL BFF (RS-7 merchant, 479 admin) ───────────────────────────────┐

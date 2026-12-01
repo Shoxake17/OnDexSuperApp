@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/orders"
 )
 
 // To'lanmagan KARTA buyurtmasi restoran ro'yxatiga TUSHMASLIGI kerak.

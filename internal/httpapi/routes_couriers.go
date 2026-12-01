@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"time"
 
-	"chustapp/internal/couriers"
-	"chustapp/internal/delivery"
-	"chustapp/internal/orders"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/delivery"
 )
 
 func (s *Server) registerCourierRoutes(mux *http.ServeMux) {

@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/couriers"
-	"chustapp/internal/geo"
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/geo"
+	"chustapp/internal/modules/orders"
 )
 
 type MemoryOrderRepo struct {

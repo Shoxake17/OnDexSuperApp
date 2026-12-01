@@ -32,7 +32,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/agentapi"
+	"chustapp/internal/modules/partner/agentapi"
 	"chustapp/internal/storage"
 )
 

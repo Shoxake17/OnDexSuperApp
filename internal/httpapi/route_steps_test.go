@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"chustapp/internal/tracking"
-	"chustapp/internal/voice"
+	"chustapp/internal/modules/assistant/voice"
+	"chustapp/internal/modules/orders/tracking"
 )
 
 // shift — p dan shimolga/sharqqa metr bo'yicha siljitilgan nuqta.

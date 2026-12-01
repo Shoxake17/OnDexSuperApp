@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/users"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/identity/users"
 )
 
 // ---- Tezlik cheklovchilari (suiiste'molga qarshi) ----

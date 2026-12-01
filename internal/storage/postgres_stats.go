@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"chustapp/internal/stats"
+	"chustapp/internal/modules/merchant/stats"
 )
 
 var _ stats.Source = (*PgOrderRepo)(nil)

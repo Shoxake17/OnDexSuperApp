@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"chustapp/internal/modules/payments/multicard"
 	"chustapp/internal/modules/reservation"
-	"chustapp/internal/payments/multicard"
 )
 
 // RS-3/RS-4: stol broni + zaklad — sozlamalar, bo'sh vaqtlar, karta va

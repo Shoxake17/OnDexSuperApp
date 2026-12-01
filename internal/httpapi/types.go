@@ -1,7 +1,7 @@
 // Kesh kalitlari va handler'larga xos javob shakllari.
 package httpapi
 
-import "chustapp/internal/promotions"
+import "chustapp/internal/modules/catalog/promotions"
 
 // keyin tegishli kalit(lar) darhol tozalanadi — TTL faqat zaxira sifatida.
 const restaurantsCacheKey = "cache:restaurants:list"

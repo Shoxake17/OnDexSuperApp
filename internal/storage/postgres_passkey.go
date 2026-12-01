@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/identity/passkey"
+	"chustapp/internal/modules/identity/passkey"
 )
 
 // PgPasskeyStore — `webauthn_credentials`, `webauthn_used_challenges` (0074).

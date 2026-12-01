@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/orders"
-	"chustapp/internal/stats"
+	"chustapp/internal/modules/merchant/stats"
+	"chustapp/internal/modules/orders"
 )
 
 // Platforma agregatsiyasi (`stats.PlatformSource`): xotira va Postgres

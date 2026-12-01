@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/notify"
+	"chustapp/internal/modules/notify"
 )
 
 // Bildirishnomalarning xotiradagi varianti — Postgres bilan BIR XIL

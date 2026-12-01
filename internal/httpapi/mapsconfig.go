@@ -12,9 +12,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"chustapp/internal/mapprovider"
-	"chustapp/internal/ondexmap"
-	"chustapp/internal/tracking"
+	"chustapp/internal/modules/geo/mapprovider"
+	"chustapp/internal/modules/geo/ondexmap"
+	"chustapp/internal/modules/orders/tracking"
 )
 
 // `GOOGLE_MAP` bayrog'i: hamma xarita funksiyasi (manzil qidirish, manzil

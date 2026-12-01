@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
 )
 
 // MONGO HUJJATI RESTORANNING HAMMA MAYDONINI SAQLASHI KERAK.

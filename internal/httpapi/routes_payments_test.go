@@ -11,12 +11,12 @@ import (
 	"strconv"
 	"testing"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/payments"
-	"chustapp/internal/payments/octo"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/payments"
+	"chustapp/internal/modules/payments/octo"
 	"chustapp/internal/storage"
-	"chustapp/internal/users"
 )
 
 // `POST /payments/octo/callback` — HTTP DARAJASIDAGI testlar.

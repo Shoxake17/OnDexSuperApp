@@ -37,8 +37,8 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/images"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/media/images"
 	"chustapp/internal/storage"
 
 	"go.mongodb.org/mongo-driver/mongo"

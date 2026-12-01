@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
 )
 
 func str(s string) *string { return &s }

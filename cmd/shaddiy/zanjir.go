@@ -31,7 +31,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"chustapp/internal/shaddiy"
+	"chustapp/internal/tools/shaddiy"
 )
 
 type chain struct {

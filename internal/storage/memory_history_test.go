@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
-	"chustapp/internal/stats"
+	"chustapp/internal/modules/merchant/stats"
+	"chustapp/internal/modules/orders"
 )
 
 var historyBase = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)

@@ -19,9 +19,9 @@ import (
 	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
 
 	"chustapp/internal/e2e/report"
-	"chustapp/internal/identity"
-	"chustapp/internal/identity/mfa"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/mfa"
+	"chustapp/internal/modules/identity/users"
 )
 
 // softKey — dasturiy passkey (platforma autentifikatori o'rnida): ES256,
