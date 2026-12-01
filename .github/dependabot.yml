@@ -137,6 +137,10 @@ updates:
     ignore:
       - dependency-name: "typescript"
         update-types: [ "version-update:semver-major" ]
+      # Turlar runtime bilan bir xil bo'lsin: image Node 24 LTS'da.
+      # Node major ko'tarilganda (Dockerfile) qo'lda birga ko'tariladi.
+      - dependency-name: "@types/node"
+        update-types: [ "version-update:semver-major" ]
     labels: [ "dependencies", "web" ]
 
   # ══════════════════════════════════════════════════════════════════
