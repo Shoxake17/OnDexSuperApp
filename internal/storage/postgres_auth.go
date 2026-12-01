@@ -25,12 +25,23 @@ const authSessionCols = `id, user_id, realm, client_id, org_id, amr, mfa_at, cre
 	idle_expires_at, abs_expires_at, revoked_at, revoke_reason, ip_hash, user_agent, device_name,
 	COALESCE(parent_id, '')`
 
-func scanAuthSession(row pgx.Row) (*identity.Session, error) {
+// nilIfEmpty — bo'sh bayt massivi bazaga NULL bo'lib yozilsin (CHECK
+// length = 32 bo'sh qiymatni rad etadi).
+func nilIfEmpty(b []byte) any {
+	if len(b) == 0 {
+		return nil
+	}
+	return b
+}
+
+// scanAuthSession — `authSessionCols` + (ixtiyoriy) qo'shimcha ustunlar.
+func scanAuthSession(row pgx.Row, extra ...any) (*identity.Session, error) {
 	var s identity.Session
 	var realm string
-	err := row.Scan(&s.ID, &s.UserID, &realm, &s.ClientID, &s.OrgID, &s.AMR, &s.MFAAt, &s.CreatedAt,
+	dst := append([]any{&s.ID, &s.UserID, &realm, &s.ClientID, &s.OrgID, &s.AMR, &s.MFAAt, &s.CreatedAt,
 		&s.LastUsedAt, &s.IdleExpiresAt, &s.AbsExpiresAt, &s.RevokedAt, &s.RevokeReason, &s.IPHash,
-		&s.UserAgent, &s.DeviceName, &s.ParentID)
+		&s.UserAgent, &s.DeviceName, &s.ParentID}, extra...)
+	err := row.Scan(dst...)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +66,7 @@ func (r *PgAuthSessionStore) Create(ctx context.Context, s *identity.Session, re
 // Rotate — bitta tranzaksiyada: joriy hash bo'yicha qatorni QULFLAB o'qiydi;
 // topilmasa `prev` bo'yicha qidiradi (qayta ishlatish). Parallel ikki
 // refresh bitta qatorni ikki marta aylantira olmaydi (FOR UPDATE).
-func (r *PgAuthSessionStore) Rotate(ctx context.Context, oldHash, newHash []byte, now time.Time,
+func (r *PgAuthSessionStore) Rotate(ctx context.Context, oldHash, newHash, retryHash []byte, now time.Time,
 	idleFor func(string) time.Duration, grace time.Duration) (*identity.Session, identity.RotateResult, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -83,7 +94,8 @@ func (r *PgAuthSessionStore) Rotate(ctx context.Context, oldHash, newHash []byte
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE auth_sessions SET prev_refresh_hash = refresh_hash, refresh_hash = $2,
-				last_used_at = $3, idle_expires_at = $4 WHERE id = $1`, s.ID, newHash, now, idleUntil); err != nil {
+				last_used_at = $3, idle_expires_at = $4, prev_retry_hash = $5 WHERE id = $1`,
+			s.ID, newHash, now, idleUntil, nilIfEmpty(retryHash)); err != nil {
 			return nil, 0, err
 		}
 		s.LastUsedAt, s.IdleExpiresAt = now, idleUntil
@@ -92,13 +104,33 @@ func (r *PgAuthSessionStore) Rotate(ctx context.Context, oldHash, newHash []byte
 		return nil, 0, err
 	}
 
+	var storedRetry []byte
 	s, err = scanAuthSession(tx.QueryRow(ctx,
-		`SELECT `+authSessionCols+` FROM auth_sessions WHERE prev_refresh_hash = $1 FOR UPDATE`, oldHash))
+		`SELECT `+authSessionCols+`, prev_retry_hash FROM auth_sessions WHERE prev_refresh_hash = $1 FOR UPDATE`, oldHash),
+		&storedRetry)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, identity.RotateNotFound, nil
 	}
 	if err != nil {
 		return nil, 0, err
+	}
+	// ONDEXECOSY-550: javobi yo'qolgan refresh'ning takrori (kalit mos).
+	if identity.RetryMatches(storedRetry, retryHash) {
+		idle := idleFor(s.ClientID)
+		if !s.Active(now) || idle <= 0 {
+			return s, identity.RotateExpired, tx.Commit(ctx)
+		}
+		idleUntil := now.Add(idle)
+		if idleUntil.After(s.AbsExpiresAt) {
+			idleUntil = s.AbsExpiresAt
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE auth_sessions SET refresh_hash = $2, last_used_at = $3, idle_expires_at = $4 WHERE id = $1`,
+			s.ID, newHash, now, idleUntil); err != nil {
+			return nil, 0, err
+		}
+		s.LastUsedAt, s.IdleExpiresAt = now, idleUntil
+		return s, identity.RotateRetried, tx.Commit(ctx)
 	}
 	if s.RevokedAt == nil && now.Sub(s.LastUsedAt) <= grace {
 		return s, identity.RotateRaced, tx.Commit(ctx)

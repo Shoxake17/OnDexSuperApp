@@ -3,6 +3,7 @@ package identity
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"sort"
 	"sync"
 	"time"
@@ -17,9 +18,10 @@ type MemoryStore struct {
 }
 
 type memRow struct {
-	s    Session
-	hash []byte
-	prev []byte
+	s     Session
+	hash  []byte
+	prev  []byte
+	retry []byte // oxirgi rotatsiyaning qayta urinish kaliti xeshi
 }
 
 func NewMemoryStore() *MemoryStore { return &MemoryStore{rows: map[string]*memRow{}} }
@@ -43,7 +45,7 @@ func (m *MemoryStore) Create(_ context.Context, s *Session, refreshHash []byte) 
 	return nil
 }
 
-func (m *MemoryStore) Rotate(_ context.Context, oldHash, newHash []byte, now time.Time,
+func (m *MemoryStore) Rotate(_ context.Context, oldHash, newHash, retryHash []byte, now time.Time,
 	idleFor func(string) time.Duration, grace time.Duration) (*Session, RotateResult, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -58,6 +60,7 @@ func (m *MemoryStore) Rotate(_ context.Context, oldHash, newHash []byte, now tim
 				return cloneSession(&r.s), RotateExpired, nil
 			}
 			r.prev, r.hash = r.hash, append([]byte(nil), newHash...)
+			r.retry = append([]byte(nil), retryHash...)
 			r.s.LastUsedAt = now
 			r.s.IdleExpiresAt = minTime(now.Add(idle), r.s.AbsExpiresAt)
 			return cloneSession(&r.s), RotateOK, nil
@@ -65,6 +68,16 @@ func (m *MemoryStore) Rotate(_ context.Context, oldHash, newHash []byte, now tim
 	}
 	for _, r := range m.rows {
 		if r.prev != nil && bytes.Equal(r.prev, oldHash) {
+			if RetryMatches(r.retry, retryHash) {
+				idle := idleFor(r.s.ClientID)
+				if !r.s.Active(now) || idle <= 0 {
+					return cloneSession(&r.s), RotateExpired, nil
+				}
+				r.hash = append([]byte(nil), newHash...)
+				r.s.LastUsedAt = now
+				r.s.IdleExpiresAt = minTime(now.Add(idle), r.s.AbsExpiresAt)
+				return cloneSession(&r.s), RotateRetried, nil
+			}
 			if r.s.RevokedAt == nil && now.Sub(r.s.LastUsedAt) <= grace {
 				return cloneSession(&r.s), RotateRaced, nil
 			}
@@ -76,6 +89,13 @@ func (m *MemoryStore) Rotate(_ context.Context, oldHash, newHash []byte, now tim
 		}
 	}
 	return nil, RotateNotFound, nil
+}
+
+// RetryMatches — saqlangan va kelgan qayta urinish kaliti xeshlari mos va
+// ikkalasi ham bor (vaqtga chidamli taqqoslash). Ombor implementatsiyalari
+// uchun umumiy.
+func RetryMatches(stored, got []byte) bool {
+	return len(stored) == 32 && len(got) == 32 && subtle.ConstantTimeCompare(stored, got) == 1
 }
 
 func minTime(a, b time.Time) time.Time {

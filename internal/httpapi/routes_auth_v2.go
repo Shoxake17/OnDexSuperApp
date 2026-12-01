@@ -118,13 +118,16 @@ func (s *Server) registerAuthV2Routes(mux *http.ServeMux) {
 		}
 		var req struct {
 			RefreshToken string `json:"refresh_token"`
+			// Ixtiyoriy: javob yo'qolsa xuddi shu kalit bilan takrorlanadi
+			// (ONDEXECOSY-550). Eski klientlar yubormaydi — avvalgi qoida.
+			RetryKey string `json:"retry_key"`
 		}
 		if !decodeJSON(w, r, &req) {
 			return
 		}
 		noStore(w)
 		tok, err := s.Identity.RefreshPublic(r.Context(), req.RefreshToken,
-			identity.Meta{IP: clientIP(r), UserAgent: r.UserAgent()})
+			identity.Meta{IP: clientIP(r), UserAgent: r.UserAgent(), RetryKey: req.RetryKey})
 		switch {
 		case err == nil:
 			writeJSON(w, http.StatusOK, tok)

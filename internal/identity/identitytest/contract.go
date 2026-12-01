@@ -47,6 +47,84 @@ func RunStoreContract(t *testing.T, newStore func(t *testing.T) identity.Store, 
 	t.Run("bir xil refresh xeshi ikki sessiyada bo'lmaydi", c.duplicateHash)
 	t.Run("parent_id saqlanadi, RevokeChildren faqat bolalarni yopadi", c.children)
 	t.Run("Touch idle'ni uzaytiradi, abs'dan oshirmaydi, o'likni tiriltirmaydi", c.touch)
+	t.Run("qayta urinish kaliti: halol takror o'tadi, boshqasi o'g'irlik", c.retry)
+}
+
+// retry — ONDEXECOSY-550: javobi yo'qolgan refresh xuddi shu kalit bilan
+// takrorlanadi (soatlar o'tsa ham) — sessiya yopilmaydi, yangi token
+// beriladi. Kalitsiz yoki boshqa kalit bilan — avvalgidek o'g'irlik.
+func (c *contract) retry(t *testing.T) {
+	rot := func(st identity.Store, from, to, key string, at time.Time) identity.RotateResult {
+		t.Helper()
+		var kh []byte
+		if key != "" {
+			kh = h("key:" + key + t.Name())
+		}
+		_, res, err := st.Rotate(c.ctx, h(from+t.Name()), h(to+t.Name()), kh, at, idleHour, grace)
+		if err != nil {
+			t.Fatalf("Rotate: %v", err)
+		}
+		return res
+	}
+	later := base.Add(50 * time.Minute) // grace'dan ancha keyin, idle ichida
+
+	// 1) halol takror: o'sha kalit -> Retried; yangi token ishlaydi, yo'qolgani o'lik.
+	st := c.newStore(t)
+	s := c.session(t, st, "k1"+t.Name())
+	if res := rot(st, "k1", "k2", "A", base.Add(time.Minute)); res != identity.RotateOK {
+		t.Fatalf("rotatsiya: %v", res)
+	}
+	if res := rot(st, "k1", "k3", "A", later); res != identity.RotateRetried {
+		t.Fatalf("kalit mos — kutilgan RotateRetried, keldi %v", res)
+	}
+	if g, _ := st.Get(c.ctx, s.ID); g.RevokedAt != nil {
+		t.Fatal("halol takrorda sessiya yopildi")
+	}
+	if res := rot(st, "k2", "zz", "", later.Add(time.Second)); res != identity.RotateNotFound {
+		t.Fatalf("yetib bormagan token (k2) bekor bo'lishi kerak: %v", res)
+	}
+	if res := rot(st, "k3", "k4", "B", later.Add(2*time.Second)); res != identity.RotateOK {
+		t.Fatalf("takrorda berilgan token ishlamadi: %v", res)
+	}
+
+	// 2) boshqa kalit -> o'g'irlik.
+	st = c.newStore(t)
+	s = c.session(t, st, "w1"+t.Name())
+	rot(st, "w1", "w2", "A", base.Add(time.Minute))
+	if res := rot(st, "w1", "w3", "X", later); res != identity.RotateReused {
+		t.Fatalf("boshqa kalit — kutilgan RotateReused, keldi %v", res)
+	}
+	if g, _ := st.Get(c.ctx, s.ID); g.RevokedAt == nil {
+		t.Fatal("noto'g'ri kalit bilan sessiya yopilmadi")
+	}
+
+	// 3) kalitsiz takror -> o'g'irlik (eski klientlar xatti-harakati o'zgarmagan).
+	st = c.newStore(t)
+	rot(st, "n1", "n2", "A", base.Add(time.Minute)) // sessiya yo'q — NotFound, e'tibor yo'q
+	c.session(t, st, "n1"+t.Name())
+	rot(st, "n1", "n2", "A", base.Add(time.Minute))
+	if res := rot(st, "n1", "n3", "", later); res != identity.RotateReused {
+		t.Fatalf("kalitsiz — kutilgan RotateReused, keldi %v", res)
+	}
+
+	// 4) rotatsiyada kalit berilmagan bo'lsa, takrordagi kalit hech narsa bermaydi.
+	st = c.newStore(t)
+	c.session(t, st, "e1"+t.Name())
+	rot(st, "e1", "e2", "", base.Add(time.Minute))
+	if res := rot(st, "e1", "e3", "A", later); res != identity.RotateReused {
+		t.Fatalf("saqlangan kalit yo'q — kutilgan RotateReused, keldi %v", res)
+	}
+
+	// 5) bekor qilingan sessiyada kalit mos bo'lsa ham tirilmaydi.
+	st = c.newStore(t)
+	s = c.session(t, st, "v1"+t.Name())
+	rot(st, "v1", "v2", "A", base.Add(time.Minute))
+	if err := st.Revoke(c.ctx, s.ID, "logout", base.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if res := rot(st, "v1", "v3", "A", later); res != identity.RotateExpired {
+		t.Fatalf("yopilgan sessiya — kutilgan RotateExpired, keldi %v", res)
+	}
 }
 
 // children — OIDC: SSO sessiyasi va undan ochilgan ilova sessiyalari.
@@ -118,7 +196,7 @@ func (c *contract) session(t *testing.T, st identity.Store, refresh string) *ide
 
 func (c *contract) rotate(t *testing.T, st identity.Store, from, to string, at time.Time) (*identity.Session, identity.RotateResult) {
 	t.Helper()
-	s, res, err := st.Rotate(c.ctx, h(from+t.Name()), h(to+t.Name()), at, idleHour, grace)
+	s, res, err := st.Rotate(c.ctx, h(from+t.Name()), h(to+t.Name()), nil, at, idleHour, grace)
 	if err != nil {
 		t.Fatalf("Rotate: %v", err)
 	}
@@ -192,7 +270,7 @@ func (c *contract) idleCappedByAbs(t *testing.T) {
 	st := c.newStore(t)
 	c.session(t, st, "m1"+t.Name())
 	long := func(string) time.Duration { return 48 * time.Hour } // abs (24 soat)dan uzun
-	got, res, err := st.Rotate(c.ctx, h("m1"+t.Name()), h("m2"+t.Name()), base.Add(30*time.Minute), long, grace)
+	got, res, err := st.Rotate(c.ctx, h("m1"+t.Name()), h("m2"+t.Name()), nil, base.Add(30*time.Minute), long, grace)
 	if err != nil || res != identity.RotateOK || !got.IdleExpiresAt.Equal(got.AbsExpiresAt) {
 		t.Fatalf("idle mutlaq muddatga qisilmadi: %v %v", res, err)
 	}
@@ -202,7 +280,7 @@ func (c *contract) clientRemoved(t *testing.T) {
 	st := c.newStore(t)
 	s := c.session(t, st, "c1"+t.Name())
 	none := func(string) time.Duration { return 0 }
-	if _, res, _ := st.Rotate(c.ctx, h("c1"+t.Name()), h("c2"+t.Name()), base.Add(time.Minute), none, grace); res != identity.RotateExpired {
+	if _, res, _ := st.Rotate(c.ctx, h("c1"+t.Name()), h("c2"+t.Name()), nil, base.Add(time.Minute), none, grace); res != identity.RotateExpired {
 		t.Fatalf("kutilgan RotateExpired: %v", res)
 	}
 	if g, _ := st.Get(c.ctx, s.ID); g.RevokedAt == nil {
@@ -249,7 +327,7 @@ func (c *contract) parallel(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			_, res, err := st.Rotate(c.ctx, h("par"+t.Name()), h(fmt.Sprintf("par-new-%d-%s", i, t.Name())), now, idleHour, grace)
+			_, res, err := st.Rotate(c.ctx, h("par"+t.Name()), h(fmt.Sprintf("par-new-%d-%s", i, t.Name())), nil, now, idleHour, grace)
 			if err != nil {
 				t.Errorf("Rotate: %v", err)
 			}

@@ -117,6 +117,10 @@ const (
 	RotateExpired               // topildi, lekin muddati o'tgan yoki bekor qilingan
 	RotateReused                // ESKI refresh (prev) keldi — sessiya bekor qilindi
 	RotateRaced                 // ESKI refresh, lekin halol poyga oynasida
+	// RotateRetried — ESKI refresh + o'sha rotatsiyaning qayta urinish
+	// kaliti: javobi yo'qolgan so'rovning halol takrori (ONDEXECOSY-550).
+	// Yangi token beriladi (yetib bormagan avvalgisi bekor bo'ladi).
+	RotateRetried
 )
 
 // Store — sessiyalar ombori. Implementatsiya `Rotate` ni ATOMIK bajarishi
@@ -130,7 +134,14 @@ type Store interface {
 	// o'tmagan bo'lsa RotateRaced, aks holda sessiya `refresh_reuse` sababi
 	// bilan bekor qilinadi (RotateReused). `idleFor` 0 qaytarsa (klient
 	// o'chirilgan) — RotateExpired va sessiya bekor qilinadi.
-	Rotate(ctx context.Context, oldHash, newHash []byte, now time.Time,
+	//
+	// `retryHash` (ixtiyoriy) — klient shu so'rov uchun yaratgan qayta
+	// urinish kalitining xeshi. RotateOK da u saqlanadi; keyin `oldHash`
+	// `prev` da topilsa va `retryHash` saqlangani bilan MOS bo'lsa (faol
+	// sessiyada) — bu javobi yo'qolgan so'rovning takrori: `newHash` joriy
+	// bo'ladi, `prev` va kalit o'zgarmaydi — RotateRetried. Mos kelmasa
+	// yoki kalit yo'q — avvalgi qoida (grace yoki o'g'irlik).
+	Rotate(ctx context.Context, oldHash, newHash, retryHash []byte, now time.Time,
 		idleFor func(clientID string) time.Duration, grace time.Duration) (*Session, RotateResult, error)
 	Get(ctx context.Context, id string) (*Session, error)
 	ListActive(ctx context.Context, userID string, now time.Time) ([]*Session, error)
@@ -157,6 +168,21 @@ type Meta struct {
 	IP         string
 	UserAgent  string
 	DeviceName string
+	// RetryKey — refresh so'rovining qayta urinish kaliti (klient yaratadi,
+	// javob kelmaguncha saqlaydi). Faqat Refresh'da ishlatiladi.
+	RetryKey string
+}
+
+// retryKeyMax — qayta urinish kalitining eng katta uzunligi (klient 64 hex).
+const retryKeyMax = 128
+
+// hashRetryKey — kalit xeshi (bazada faqat xesh). Bo'sh kalit — nil.
+func hashRetryKey(k string) []byte {
+	if k == "" {
+		return nil
+	}
+	sum := sha256.Sum256([]byte("ondex-refresh-retry:" + k))
+	return sum[:]
 }
 
 // Tokens — klientga beriladigan juftlik.
@@ -374,7 +400,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*Tokens, error) {
 // qayta kelsa (o'g'irlangan nusxa) — sessiya bekor qilinadi.
 // Akkaunt o'chirilgan yoki realmi o'zgargan bo'lsa ham sessiya yopiladi.
 func (s *Service) Refresh(ctx context.Context, refresh string, meta Meta) (*Tokens, error) {
-	if !strings.HasPrefix(refresh, "ort_") || len(refresh) > 128 {
+	if !strings.HasPrefix(refresh, "ort_") || len(refresh) > 128 || len(meta.RetryKey) > retryKeyMax {
 		return nil, ErrRefreshInvalid
 	}
 	now := s.now()
@@ -382,12 +408,19 @@ func (s *Service) Refresh(ctx context.Context, refresh string, meta Meta) (*Toke
 	if err != nil {
 		return nil, err
 	}
-	sess, res, err := s.store.Rotate(ctx, hashRefresh(refresh), newHash, now, s.idleFor, refreshRaceGrace)
+	sess, res, err := s.store.Rotate(ctx, hashRefresh(refresh), newHash, hashRetryKey(meta.RetryKey),
+		now, s.idleFor, refreshRaceGrace)
 	if err != nil {
 		return nil, err
 	}
 	switch res {
 	case RotateOK:
+	case RotateRetried:
+		// Javobi yo'qolgan refresh'ning takrori: o'g'irlik EMAS (kalit faqat
+		// shu qurilmada). Audit'da ko'rinib tursin.
+		s.audit.Record(ctx, Event{Action: "session.refresh_retry", Result: ResultOK, ActorUserID: sess.UserID,
+			Realm: string(sess.Realm), Target: sess.ID, IPHash: s.ipHash(meta.IP), UserAgent: clip(meta.UserAgent, 300)})
+		slog.Info("identity: refresh takrori qabul qilindi (javob yo'qolgan)", "session", sess.ID)
 	case RotateReused:
 		s.active.Invalidate(sess.ID)
 		s.notifyRevoked(ctx, sess)
