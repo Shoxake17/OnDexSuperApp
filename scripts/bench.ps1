@@ -51,7 +51,7 @@ function Ensure-Container($name, $image, $port, $inner, $envs) {
 }
 
 Write-Host "Benchmark muhiti ko'tarilmoqda (alohida konteynerlar)..." -ForegroundColor Cyan
-Ensure-Container 'bench-pg' 'postgis/postgis:16-3.4' 15432 5432 @('-e', 'POSTGRES_USER=chust', '-e', 'POSTGRES_PASSWORD=bench', '-e', 'POSTGRES_DB=bench')
+Ensure-Container 'bench-pg' 'postgis/postgis:16-3.7@sha256:16f09f89905f972ad7ad612a7990169e62461d0640ad6847e55ac8c9615f7854' 15432 5432 @('-e', 'POSTGRES_USER=chust', '-e', 'POSTGRES_PASSWORD=bench', '-e', 'POSTGRES_DB=bench')
 Ensure-Container 'bench-mongo' 'mongo:7' 27118 27017 @()
 Ensure-Container 'bench-redis' 'redis:7-alpine' 16380 6379 @()
 

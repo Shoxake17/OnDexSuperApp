@@ -15,7 +15,7 @@
 # └─────────────────────────────────────────────────────────────────────┘
 services:
   db:
-    image: postgis/postgis:16-3.4@sha256:44126d872ac91993766c341e369c539e8196614321765d36a6f1bab0419a5fa5
+    image: postgis/postgis:16-3.7@sha256:16f09f89905f972ad7ad612a7990169e62461d0640ad6847e55ac8c9615f7854
     environment:
       POSTGRES_USER: chust
       POSTGRES_PASSWORD: chust_dev_parol

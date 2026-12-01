@@ -151,7 +151,7 @@ jobs:
     # └─────────────────────────────────────────────────────────────────┘
     services:
       postgres:
-        image: postgis/postgis:16-3.4
+        image: postgis/postgis:16-3.7@sha256:16f09f89905f972ad7ad612a7990169e62461d0640ad6847e55ac8c9615f7854
         env:
           POSTGRES_USER: chust
           POSTGRES_PASSWORD: chust
@@ -583,7 +583,7 @@ jobs:
 
     services:
       postgres:
-        image: postgis/postgis:16-3.4
+        image: postgis/postgis:16-3.7@sha256:16f09f89905f972ad7ad612a7990169e62461d0640ad6847e55ac8c9615f7854
         env:
           POSTGRES_USER: chust
           POSTGRES_PASSWORD: chust
