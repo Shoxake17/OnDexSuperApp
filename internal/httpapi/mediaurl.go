@@ -1,9 +1,10 @@
 package httpapi
 
 import (
-	"net/url"
 	"os"
 	"strings"
+
+	"chustapp/internal/kit/httpx"
 )
 
 // Mijozga ko'rsatiladigan media manzillarining YAGONA tekshiruvi.
@@ -40,34 +41,8 @@ import (
 // `isOwnMediaURL` esa media butunlay R2 ga ko'chgach yoqiladi.
 // └────────────────────────────────────────────────────────────────────┘
 
-// isSafeMediaURL — manzil mijozga ko'rsatish uchun xavfsizmi.
-//
-// Qabul qilinadi:
-//   - bo'sh satr (maydon ixtiyoriy);
-//   - `https://host/...`;
-//   - nisbiy yo'l `/uploads/...` (lokal disk rejimi — `images.Store`
-//     shunday manzil qaytaradi).
-//
-// Rad etiladi: `javascript:`, `data:`, `file:`, `http://` va sxemasiz
-// `//host` (protokolga nisbiy — brauzer uni mutlaq deb o'qiydi).
-func isSafeMediaURL(raw string) bool {
-	s := strings.TrimSpace(raw)
-	if s == "" {
-		return true // maydon ixtiyoriy
-	}
-	// Nisbiy yo'l — o'z serverimiz. `//host` BUNGA KIRMAYDI.
-	if strings.HasPrefix(s, "/") {
-		return !strings.HasPrefix(s, "//") && !strings.HasPrefix(s, "/\\")
-	}
-	u, err := url.Parse(s)
-	if err != nil {
-		return false
-	}
-	// `https` — yagona ruxsat etilgan mutlaq sxema. `http` ham rad
-	// etiladi: aralash kontent sifatida brauzer uni baribir bloklaydi
-	// (68-band aynan shu haqda edi).
-	return u.Scheme == "https" && u.Host != ""
-}
+// isSafeMediaURL — kit/httpx.IsSafeMediaURL (modullar ham ishlatadi).
+func isSafeMediaURL(raw string) bool { return httpx.IsSafeMediaURL(raw) }
 
 // isOwnMediaURL — manzil AYNAN bizning obyekt omborimizdanmi.
 //

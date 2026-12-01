@@ -10,7 +10,7 @@
 // buyurtma qilingan va holati. Mijoz telefoni, manzili, koordinatasi
 // UMUMAN yo'q — eng kam huquq (least privilege) prinsipi.
 // └───────────────────────────────────────────────────────────────────┘
-package httpapi
+package tables
 
 import (
 	"encoding/json"
@@ -18,10 +18,11 @@ import (
 	"net/http"
 	"strings"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify"
 	"chustapp/internal/modules/orders"
-	"chustapp/internal/modules/tables"
 )
 
 const (
@@ -71,7 +72,7 @@ func waiterOrderView(o *orders.Order, me string) map[string]any {
 // buyurtmani u o'z sessiyasi bilan, stol ID'si orqali kiritadi va
 // server stol shu restoranga tegishliligini o'zi tekshiradi.
 // └───────────────────────────────────────────────────────────────────┘
-func waiterTableView(t *tables.Table, status tables.Status, activeOrders int) map[string]any {
+func waiterTableView(t *Table, status Status, activeOrders int) map[string]any {
 	kind := t.Kind.Normalized()
 	return map[string]any{
 		"id":            t.ID,
@@ -87,24 +88,24 @@ func waiterTableView(t *tables.Table, status tables.Status, activeOrders int) ma
 	}
 }
 
-func (s *Server) registerWaiterRoutes(mux *http.ServeMux) {
+func (h *HTTP) RegisterWaiter(mux *http.ServeMux) {
 	// GET /waiter/orders — affitsiant ilovasining asosiy ro'yxati.
 	//
 	// Qaytadi: shu restoranning FAOL stol buyurtmalari. Yakunlangan
 	// (served/cancelled/rejected) buyurtmalar ro'yxatni to'ldirib
 	// yubormasligi uchun chiqarib tashlanadi — affitsiantga "hozir
 	// nima qilish kerak" ko'rinishi muhim.
-	mux.HandleFunc("GET /waiter/orders", s.auth([]users.Role{users.RoleWaiter},
+	mux.HandleFunc("GET /waiter/orders", h.Auth([]users.Role{users.RoleWaiter},
 		func(w http.ResponseWriter, r *http.Request) {
-			claims := claimsFrom(r)
+			claims := users.ClaimsFrom(r)
 			if claims.EntityID == "" {
-				httpError(w, http.StatusForbidden,
+				httpx.Error(w, http.StatusForbidden,
 					errors.New("akkaunt hech qaysi restoranga biriktirilmagan"))
 				return
 			}
-			list, err := s.OrderRepo.ListByRestaurant(r.Context(), claims.EntityID, 100)
+			list, err := h.OrderRepo.ListByRestaurant(r.Context(), claims.EntityID, 100)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			out := make([]map[string]any, 0, len(list))
@@ -114,44 +115,44 @@ func (s *Server) registerWaiterRoutes(mux *http.ServeMux) {
 				}
 				out = append(out, waiterOrderView(o, claims.Subject))
 			}
-			writeJSON(w, http.StatusOK, out)
+			httpx.WriteJSON(w, http.StatusOK, out)
 		}))
 
 	// GET /waiter/tables — restoranning BARCHA joylari va jonli holati
 	// (bo'sh/band/tozalanmoqda/yopiq). Restoran ID'si FAQAT tokendan
 	// olinadi — affitsiant boshqa restoran joylarini so'ray olmaydi.
-	mux.HandleFunc("GET /waiter/tables", s.auth([]users.Role{users.RoleWaiter},
+	mux.HandleFunc("GET /waiter/tables", h.Auth([]users.Role{users.RoleWaiter},
 		func(w http.ResponseWriter, r *http.Request) {
-			restaurantID := claimsFrom(r).EntityID
+			restaurantID := users.ClaimsFrom(r).EntityID
 			if restaurantID == "" {
-				httpError(w, http.StatusForbidden,
+				httpx.Error(w, http.StatusForbidden,
 					errors.New("akkaunt hech qaysi restoranga biriktirilmagan"))
 				return
 			}
-			if s.TableSvc == nil {
-				unavailable(w, "stol buyurtmalari sozlanmagan")
+			if h.TableSvc == nil {
+				httpx.Unavailable(w, "stol buyurtmalari sozlanmagan")
 				return
 			}
-			list, err := s.TableSvc.List(r.Context(), restaurantID)
+			list, err := h.TableSvc.List(r.Context(), restaurantID)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
-			occ, err := s.tableOccupancy(r.Context(), restaurantID, list)
+			occ, err := h.tableOccupancy(r.Context(), restaurantID, list)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			out := make([]map[string]any, 0, len(list))
 			for _, t := range list {
 				active := occ.active[t.ID]
-				var last *tables.OrderSnapshot
+				var last *OrderSnapshot
 				if o, ok := occ.latest[t.ID]; ok {
 					last = &o
 				}
-				out = append(out, waiterTableView(t, tables.StatusOf(t, active, last), len(active)))
+				out = append(out, waiterTableView(t, StatusOf(t, active, last), len(active)))
 			}
-			writeJSON(w, http.StatusOK, out)
+			httpx.WriteJSON(w, http.StatusOK, out)
 		}))
 
 	// POST /waiter/orders — affitsiant stolda turgan mehmon uchun
@@ -175,17 +176,17 @@ func (s *Server) registerWaiterRoutes(mux *http.ServeMux) {
 	//     tushmasligi kerak. Kalit xodim ID'si bilan birlashtiriladi, ya'ni
 	//     ikki affitsiantning kalitlari hech qachon to'qnashmaydi.
 	// └───────────────────────────────────────────────────────────────────┘
-	mux.HandleFunc("POST /waiter/orders", s.auth([]users.Role{users.RoleWaiter},
+	mux.HandleFunc("POST /waiter/orders", h.Auth([]users.Role{users.RoleWaiter},
 		func(w http.ResponseWriter, r *http.Request) {
-			claims := claimsFrom(r)
+			claims := users.ClaimsFrom(r)
 			restaurantID := claims.EntityID
 			if restaurantID == "" {
-				httpError(w, http.StatusForbidden,
+				httpx.Error(w, http.StatusForbidden,
 					errors.New("akkaunt hech qaysi restoranga biriktirilmagan"))
 				return
 			}
-			if s.TableSvc == nil {
-				unavailable(w, "stol buyurtmalari sozlanmagan")
+			if h.TableSvc == nil {
+				httpx.Unavailable(w, "stol buyurtmalari sozlanmagan")
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, maxWaiterOrderBody)
@@ -197,38 +198,38 @@ func (s *Server) registerWaiterRoutes(mux *http.ServeMux) {
 				ExpectedTotalTiyin int64                 `json:"expected_total_tiyin"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, errors.New("so'rov noto'g'ri"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("so'rov noto'g'ri"))
 				return
 			}
 			key := strings.TrimSpace(req.IdempotencyKey)
 			if key == "" || len(key) > maxWaiterIdempotencyKey {
-				httpError(w, http.StatusBadRequest, errors.New("idempotency_key majburiy (1-128 belgi)"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("idempotency_key majburiy (1-128 belgi)"))
 				return
 			}
-			if req.PartySize < 0 || req.PartySize > maxPartySize {
-				httpError(w, http.StatusBadRequest, errors.New("mehmonlar soni noto'g'ri"))
+			if req.PartySize < 0 || req.PartySize > orders.MaxPartySize {
+				httpx.Error(w, http.StatusBadRequest, errors.New("mehmonlar soni noto'g'ri"))
 				return
 			}
 
-			table, err := s.TableSvc.Get(r.Context(), strings.TrimSpace(req.TableID))
+			table, err := h.TableSvc.Get(r.Context(), strings.TrimSpace(req.TableID))
 			if err != nil || table.RestaurantID != restaurantID {
 				// Begona va mavjud bo'lmagan stol — BIR XIL javob: boshqa
 				// restoran stol ID'larining mavjudligi oshkor bo'lmasin.
-				httpError(w, http.StatusNotFound, tables.ErrNotFound)
+				httpx.Error(w, http.StatusNotFound, ErrNotFound)
 				return
 			}
 			if !table.Active {
-				httpError(w, http.StatusBadRequest, errors.New("bu joy vaqtincha yopilgan"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("bu joy vaqtincha yopilgan"))
 				return
 			}
 
-			pricedRestaurant, items, err := s.CatalogSvc.PriceOrder(r.Context(), req.Items)
+			pricedRestaurant, items, err := h.CatalogSvc.PriceOrder(r.Context(), req.Items)
 			if err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			if pricedRestaurant != restaurantID {
-				httpError(w, http.StatusBadRequest, errors.New("savatdagi taomlar bu restoranga tegishli emas"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("savatdagi taomlar bu restoranga tegishli emas"))
 				return
 			}
 
@@ -249,29 +250,29 @@ func (s *Server) registerWaiterRoutes(mux *http.ServeMux) {
 			// Restoranning "To'lov usullari" sozlamasi mijozning O'ZI
 			// rasmiylashtiradigan buyurtmasi uchun; xodim buyurtmasida
 			// onlayn oldindan to'lov bosqichi umuman yo'q.
-			setPaymentMethod(&o, orders.PaymentCash)
+			orders.SetPaymentMethod(&o, orders.PaymentCash)
 
-			created, err := s.OrderSvc.CreateExpecting(r.Context(), &o, req.ExpectedTotalTiyin)
+			created, err := h.OrderSvc.CreateExpecting(r.Context(), &o, req.ExpectedTotalTiyin)
 			if err != nil {
 				var changed *orders.TotalChangedError
 				if errors.As(err, &changed) {
-					writeJSON(w, http.StatusConflict, map[string]any{
+					httpx.WriteJSON(w, http.StatusConflict, map[string]any{
 						"error":       "narx o'zgardi — yangi summani tasdiqlang",
 						"code":        "total_changed",
 						"total_tiyin": changed.ActualTiyin,
 					})
 					return
 				}
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			// Takroriy so'rov (bir xil kalit) eski buyurtmani qaytaradi —
 			// u boshqa stolga tegishli bo'lsa, bu kalit qayta ishlatilgan.
 			if created.TableID != table.ID || created.PlacedBy != claims.Subject {
-				httpError(w, http.StatusConflict, errors.New("bu idempotency_key boshqa buyurtmada ishlatilgan"))
+				httpx.Error(w, http.StatusConflict, errors.New("bu idempotency_key boshqa buyurtmada ishlatilgan"))
 				return
 			}
-			writeJSON(w, http.StatusCreated, waiterOrderView(created, claimsFrom(r).Subject))
+			httpx.WriteJSON(w, http.StatusCreated, waiterOrderView(created, users.ClaimsFrom(r).Subject))
 		}))
 
 	// GET /waiter/me — affitsiant qaysi restoranda ishlashini bilishi
@@ -279,51 +280,51 @@ func (s *Server) registerWaiterRoutes(mux *http.ServeMux) {
 	// POST /waiter/orders/{id}/claim — RS-2: tayyor stol buyurtmasini
 	// ofitsiant O'ZIGA oladi ("Olaman"). Boshqasi olgan bo'lsa 409.
 	// Restoran ID'si FAQAT tokendan.
-	mux.HandleFunc("POST /waiter/orders/{id}/claim", s.auth([]users.Role{users.RoleWaiter},
+	mux.HandleFunc("POST /waiter/orders/{id}/claim", h.Auth([]users.Role{users.RoleWaiter},
 		func(w http.ResponseWriter, r *http.Request) {
-			claims := claimsFrom(r)
+			claims := users.ClaimsFrom(r)
 			if claims.EntityID == "" {
-				httpError(w, http.StatusForbidden, errors.New("akkaunt hech qaysi restoranga biriktirilmagan"))
+				httpx.Error(w, http.StatusForbidden, errors.New("akkaunt hech qaysi restoranga biriktirilmagan"))
 				return
 			}
 			name := ""
-			if s.UserRepo != nil {
-				if u, err := s.UserRepo.GetByID(r.Context(), claims.Subject); err == nil {
+			if h.UserRepo != nil {
+				if u, err := h.UserRepo.GetByID(r.Context(), claims.Subject); err == nil {
 					name = u.Name
 				}
 			}
-			o, err := s.OrderSvc.ClaimForWaiter(r.Context(), r.PathValue("id"), claims.EntityID, claims.Subject, name)
+			o, err := h.OrderSvc.ClaimForWaiter(r.Context(), r.PathValue("id"), claims.EntityID, claims.Subject, name)
 			switch {
 			case errors.Is(err, orders.ErrNotFound):
-				httpError(w, http.StatusNotFound, orders.ErrNotFound)
+				httpx.Error(w, http.StatusNotFound, orders.ErrNotFound)
 				return
 			case errors.Is(err, orders.ErrWaiterTaken), errors.Is(err, orders.ErrNotClaimable), errors.Is(err, orders.ErrConflict):
-				httpError(w, http.StatusConflict, err)
+				httpx.Error(w, http.StatusConflict, err)
 				return
 			case err != nil:
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			view := waiterOrderView(o, claims.Subject)
 			// Boshqa ofitsiantlar va restoran paneli "kim olib boryapti"ni darhol ko'rsin.
-			if s.Hub != nil {
-				s.Hub.Send(restaurantTopic(o.RestaurantID), map[string]any{
+			if h.Hub != nil {
+				h.Hub.Send(notify.Entity(notify.ModuleFood, o.RestaurantID), map[string]any{
 					"type": "waiter_claimed", "order_id": o.ID, "waiter_name": o.WaiterName,
 				})
 			}
-			writeJSON(w, http.StatusOK, view)
+			httpx.WriteJSON(w, http.StatusOK, view)
 		}))
 
-	mux.HandleFunc("GET /waiter/me", s.auth([]users.Role{users.RoleWaiter},
+	mux.HandleFunc("GET /waiter/me", h.Auth([]users.Role{users.RoleWaiter},
 		func(w http.ResponseWriter, r *http.Request) {
-			claims := claimsFrom(r)
+			claims := users.ClaimsFrom(r)
 			resp := map[string]any{
 				"restaurant_id": claims.EntityID,
 			}
-			if rest, err := s.CatalogRepo.GetRestaurant(r.Context(), claims.EntityID); err == nil {
+			if rest, err := h.CatalogRepo.GetRestaurant(r.Context(), claims.EntityID); err == nil {
 				resp["restaurant_name"] = rest.Name
 				resp["restaurant_logo_url"] = rest.LogoURL
 			}
-			writeJSON(w, http.StatusOK, resp)
+			httpx.WriteJSON(w, http.StatusOK, resp)
 		}))
 }

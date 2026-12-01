@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/media/images"
 	"chustapp/internal/modules/support"
@@ -57,11 +58,11 @@ func decodeSupportJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 func parseSupportQuery(r *http.Request) (support.MessageQuery, error) {
 	qs := r.URL.Query()
-	before, err := parseSeqParam(qs.Get("before"), "before")
+	before, err := httpx.ParseSeqParam(qs.Get("before"), "before")
 	if err != nil {
 		return support.MessageQuery{}, err
 	}
-	after, err := parseSeqParam(qs.Get("after"), "after")
+	after, err := httpx.ParseSeqParam(qs.Get("after"), "after")
 	if err != nil {
 		return support.MessageQuery{}, err
 	}
@@ -158,7 +159,7 @@ func (s *Server) supportSend(w http.ResponseWriter, r *http.Request, restaurantI
 // `body` (izoh) va majburiy `client_id`. Boshqa maydon qabul qilinmaydi.
 // Rasm to'liq dekodlanib QAYTA KODLANADI — fayl kengaytmasiga ishonilmaydi.
 func (s *Server) readSupportImage(w http.ResponseWriter, r *http.Request) (string, string, *support.ImageInput, bool) {
-	if s.UploadLimiter != nil && !s.UploadLimiter.Allow("upload:"+uploadQuotaKey(claimsFrom(r))) {
+	if s.UploadLimiter != nil && !s.UploadLimiter.Allow("upload:"+images.UploadQuotaKey(claimsFrom(r))) {
 		httpError(w, http.StatusTooManyRequests, errors.New("juda ko'p rasm yuborildi — biroz kuting"))
 		return "", "", nil, false
 	}
@@ -308,7 +309,7 @@ func (s *Server) registerSupportRoutes(mux *http.ServeMux) {
 	restaurantOnly := []users.Role{users.RoleRestaurant}
 	own := func(w http.ResponseWriter, r *http.Request) (supportRestaurantInfo, bool) {
 		c := claimsFrom(r)
-		restaurantID, ok := entityIDFor(c, r.PathValue("id"))
+		restaurantID, ok := users.EntityIDFor(c, r.PathValue("id"))
 		if !ok || c.Role != users.RoleRestaurant {
 			httpError(w, http.StatusNotFound, errors.New("restoran topilmadi"))
 			return supportRestaurantInfo{}, false

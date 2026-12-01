@@ -129,7 +129,7 @@ func (s *Server) registerStaffRoutes(mux *http.ServeMux) {
 
 	// own — egalik (HAMMA narsadan oldin), xizmat, keyin restoran mavjudligi.
 	own := func(w http.ResponseWriter, r *http.Request) (string, bool) {
-		restaurantID, ok := entityIDFor(claimsFrom(r), r.PathValue("id"))
+		restaurantID, ok := users.EntityIDFor(claimsFrom(r), r.PathValue("id"))
 		if !ok {
 			httpError(w, http.StatusNotFound, errors.New("restoran topilmadi"))
 			return "", false

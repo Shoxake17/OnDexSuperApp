@@ -214,7 +214,7 @@ func (c *TripoClient) do(ctx context.Context, method, path string, body any, out
 		req.Header.Set("Content-Type", "application/json")
 	}
 
-	resp, err := httpClient.Do(req)
+	resp, err := httpClient.Do(req) //nolint:gosec // G704: safeHTTPSURL + ichki IP'ni rad etuvchi dialer (SSRF himoyasi)
 	if err != nil {
 		return err
 	}

@@ -64,7 +64,7 @@ func (s *Service) fetchOwnImage(ctx context.Context, imageURL string) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
-	resp, err := httpClient.Do(req)
+	resp, err := httpClient.Do(req) //nolint:gosec // G704: safeHTTPSURL + ichki IP'ni rad etuvchi dialer (SSRF himoyasi)
 	if err != nil {
 		return nil, err
 	}

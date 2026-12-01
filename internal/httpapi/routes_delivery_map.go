@@ -30,7 +30,7 @@ func (s *Server) registerDeliveryMapRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /restaurants/{id}/delivery-map", s.auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
-			rid, ok := entityIDFor(claimsFrom(r), r.PathValue("id"))
+			rid, ok := users.EntityIDFor(claimsFrom(r), r.PathValue("id"))
 			if !ok {
 				httpError(w, http.StatusNotFound, errors.New("topilmadi"))
 				return

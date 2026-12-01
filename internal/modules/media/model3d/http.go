@@ -93,7 +93,7 @@ func safeDialContext(ctx context.Context, network, addr string) (net.Conn, error
 }
 
 func newRequest(ctx context.Context, method, url string, body io.Reader) (*http.Request, error) {
-	req, err := http.NewRequestWithContext(ctx, method, url, body)
+	req, err := http.NewRequestWithContext(ctx, method, url, body) //nolint:gosec // G704: URL safeHTTPSURL'dan o'tgan, dialer ichki IP'ni rad etadi (DNS pinning)
 	if err != nil {
 		return nil, err
 	}

@@ -23,6 +23,13 @@ func TestSingleMuxWrappedByMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// MM-1.3: modullarning http_*.go lari ham shu qoidaga bo'ysunadi -
+	// ular faqat berilgan mux'ga yozadi, o'z mux/serverini ochmaydi.
+	modFiles, err := moduleHTTPFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, modFiles...)
 	newMux := regexp.MustCompile(`http\.NewServeMux\(\)`)
 	// Haqiqiy HTTP server ochish (Hub.Serve kabi handler emas).
 	listen := regexp.MustCompile(`http\.ListenAndServe|&http\.Server\{|http\.Server\{`)

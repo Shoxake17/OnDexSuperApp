@@ -281,7 +281,7 @@ func (s *Server) registerReservationRoutes(mux *http.ServeMux) {
 			if !ready(w) {
 				return
 			}
-			rid, ok := entityIDFor(claimsFrom(r), r.PathValue("id"))
+			rid, ok := users.EntityIDFor(claimsFrom(r), r.PathValue("id"))
 			if !ok {
 				fail(w, reservation.ErrNotFound)
 				return
@@ -309,7 +309,7 @@ func (s *Server) registerReservationRoutes(mux *http.ServeMux) {
 			if !ready(w) {
 				return
 			}
-			rid, ok := entityIDFor(claimsFrom(r), r.PathValue("id"))
+			rid, ok := users.EntityIDFor(claimsFrom(r), r.PathValue("id"))
 			if !ok {
 				fail(w, reservation.ErrNotFound)
 				return
@@ -327,7 +327,7 @@ func (s *Server) registerReservationRoutes(mux *http.ServeMux) {
 			if !ready(w) {
 				return
 			}
-			rid, ok := entityIDFor(claimsFrom(r), r.PathValue("id"))
+			rid, ok := users.EntityIDFor(claimsFrom(r), r.PathValue("id"))
 			if !ok {
 				fail(w, reservation.ErrNotFound)
 				return

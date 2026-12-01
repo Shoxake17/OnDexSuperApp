@@ -72,7 +72,7 @@ func (s *Server) registerAvatarRoutes(mux *http.ServeMux) {
 			httpError(w, http.StatusBadRequest, errors.New("fayl haqiqiy rasm emas yoki buzilgan"))
 			return
 		}
-		url, err := uploadImmutable(r.Context(), s.ImageStore, "avatars/"+NewID()+".webp", webp, "image/webp")
+		url, err := images.UploadImmutable(r.Context(), s.ImageStore, "avatars/"+NewID()+".webp", webp, "image/webp")
 		if err != nil {
 			slog.Error("avatar saqlanmadi", "err", err)
 			httpError(w, http.StatusInternalServerError, errors.New("rasm saqlashda xato"))

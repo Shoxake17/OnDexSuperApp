@@ -1,4 +1,4 @@
-package httpapi
+package books
 
 import (
 	"encoding/json"
@@ -7,9 +7,18 @@ import (
 	"strings"
 	"time"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/identity/users"
 )
+
+// HTTP — modulning HTTP qismi (MM-1.3, ADR-003). Bog'liqliklarni
+// kompozitsiya ildizi (httpapi.Server) beradi; kirish qoidasi Auth orqali.
+type HTTP struct {
+	Auth        users.AuthFunc
+	BookRepo    catalog.BookRepository
+	CatalogRepo catalog.Repository
+}
 
 // Kafe kutubxonasi — 3D maketdagi javondan olib o'qiladigan kitoblar.
 //
@@ -31,7 +40,7 @@ const (
 	booksMaxURL    = 512
 )
 
-func (s *Server) registerBookRoutes(mux *http.ServeMux) {
+func (h *HTTP) RegisterBooks(mux *http.ServeMux) {
 	// Kitoblarni restoran o'zi va admin boshqaradi - stollar bilan
 	// bir xil qoida.
 	staff := []users.Role{users.RoleRestaurant, users.RoleAdmin}
@@ -42,17 +51,17 @@ func (s *Server) registerBookRoutes(mux *http.ServeMux) {
 	// avtorizatsiya talab qilmaydi. Matn bu yerda QAYTMAYDI —
 	// ro'yxat uchun kerak emas va javobni shishirardi.
 	mux.HandleFunc("GET /restaurants/{id}/books", func(w http.ResponseWriter, r *http.Request) {
-		if !s.requireBooks(w) {
+		if !h.requireBooks(w) {
 			return
 		}
 		restaurantID := r.PathValue("id")
-		if _, err := s.CatalogRepo.GetRestaurant(r.Context(), restaurantID); err != nil {
-			httpError(w, http.StatusNotFound, err)
+		if _, err := h.CatalogRepo.GetRestaurant(r.Context(), restaurantID); err != nil {
+			httpx.Error(w, http.StatusNotFound, err)
 			return
 		}
-		list, err := s.BookRepo.ListBooks(r.Context(), restaurantID, false)
+		list, err := h.BookRepo.ListBooks(r.Context(), restaurantID, false)
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		// O'chirilgan kitob maketda ko'rinmaydi.
@@ -62,7 +71,7 @@ func (s *Server) registerBookRoutes(mux *http.ServeMux) {
 				out = append(out, b)
 			}
 		}
-		writeJSON(w, http.StatusOK, out)
+		httpx.WriteJSON(w, http.StatusOK, out)
 	})
 
 	// GET /restaurants/{id}/books/all — BOSHQARUV ro'yxati.
@@ -79,127 +88,127 @@ func (s *Server) registerBookRoutes(mux *http.ServeMux) {
 	// yo'l: biri hamma uchun va DOIM filtrlaydi, ikkinchisi
 	// xodim uchun va hech narsa yashirmaydi.
 	// └────────────────────────────────────────────────────────────────┘
-	mux.HandleFunc("GET /restaurants/{id}/books/all", s.auth(staff,
+	mux.HandleFunc("GET /restaurants/{id}/books/all", h.Auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
-			if !s.requireBooks(w) {
+			if !h.requireBooks(w) {
 				return
 			}
 			// Restoran FAQAT o'z kitoblarini ko'radi; admin hammasini.
-			restaurantID, ok := entityIDFor(claimsFrom(r), r.PathValue("id"))
+			restaurantID, ok := users.EntityIDFor(users.ClaimsFrom(r), r.PathValue("id"))
 			if !ok {
-				httpError(w, http.StatusNotFound, catalog.ErrNotFound)
+				httpx.Error(w, http.StatusNotFound, catalog.ErrNotFound)
 				return
 			}
-			list, err := s.BookRepo.ListBooks(r.Context(), restaurantID, false)
+			list, err := h.BookRepo.ListBooks(r.Context(), restaurantID, false)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			if list == nil {
 				list = []*catalog.Book{}
 			}
-			writeJSON(w, http.StatusOK, list)
+			httpx.WriteJSON(w, http.StatusOK, list)
 		}))
 
 	// GET /books/{id} — bitta kitob, MATNI bilan.
 	mux.HandleFunc("GET /books/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if !s.requireBooks(w) {
+		if !h.requireBooks(w) {
 			return
 		}
-		b, err := s.BookRepo.GetBook(r.Context(), r.PathValue("id"))
+		b, err := h.BookRepo.GetBook(r.Context(), r.PathValue("id"))
 		if err != nil {
-			httpError(w, http.StatusNotFound, err)
+			httpx.Error(w, http.StatusNotFound, err)
 			return
 		}
 		if !b.Active {
-			httpError(w, http.StatusNotFound, catalog.ErrNotFound)
+			httpx.Error(w, http.StatusNotFound, catalog.ErrNotFound)
 			return
 		}
-		writeJSON(w, http.StatusOK, b)
+		httpx.WriteJSON(w, http.StatusOK, b)
 	})
 
 	// POST /restaurants/{id}/books — restoran o'z kitobini qo'shadi.
-	mux.HandleFunc("POST /restaurants/{id}/books", s.auth(staff,
+	mux.HandleFunc("POST /restaurants/{id}/books", h.Auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
-			if !s.requireBooks(w) {
+			if !h.requireBooks(w) {
 				return
 			}
 			// Restoran FAQAT O'Z kitobini qo'sha oladi: ID tokendan
 			// olinadi, yo'ldagi qiymat unga mos kelishi shart.
-			restaurantID, ok := entityIDFor(claimsFrom(r), r.PathValue("id"))
+			restaurantID, ok := users.EntityIDFor(users.ClaimsFrom(r), r.PathValue("id"))
 			if !ok {
-				httpError(w, http.StatusNotFound, catalog.ErrNotFound)
+				httpx.Error(w, http.StatusNotFound, catalog.ErrNotFound)
 				return
 			}
 			var req bookRequest
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			b := &catalog.Book{
-				ID:           NewID(),
+				ID:           httpx.NewID(),
 				RestaurantID: restaurantID,
 				Active:       true,
 				CreatedAt:    time.Now(),
 			}
 			if err := req.applyTo(b); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
-			if err := s.BookRepo.SaveBook(r.Context(), b); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+			if err := h.BookRepo.SaveBook(r.Context(), b); err != nil {
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
-			writeJSON(w, http.StatusCreated, b)
+			httpx.WriteJSON(w, http.StatusCreated, b)
 		}))
 
 	// PATCH /books/{id} — qismiy yangilash.
-	mux.HandleFunc("PATCH /books/{id}", s.auth(staff,
+	mux.HandleFunc("PATCH /books/{id}", h.Auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
-			if !s.requireBooks(w) {
+			if !h.requireBooks(w) {
 				return
 			}
-			b, err := s.BookRepo.GetBook(r.Context(), r.PathValue("id"))
+			b, err := h.BookRepo.GetBook(r.Context(), r.PathValue("id"))
 			if err != nil {
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			}
-			if _, ok := entityIDFor(claimsFrom(r), b.RestaurantID); !ok {
-				httpError(w, http.StatusNotFound, catalog.ErrNotFound)
+			if _, ok := users.EntityIDFor(users.ClaimsFrom(r), b.RestaurantID); !ok {
+				httpx.Error(w, http.StatusNotFound, catalog.ErrNotFound)
 				return
 			}
 			var req bookRequest
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			if err := req.applyTo(b); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
-			if err := s.BookRepo.SaveBook(r.Context(), b); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+			if err := h.BookRepo.SaveBook(r.Context(), b); err != nil {
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, b)
+			httpx.WriteJSON(w, http.StatusOK, b)
 		}))
 
-	mux.HandleFunc("DELETE /books/{id}", s.auth(staff,
+	mux.HandleFunc("DELETE /books/{id}", h.Auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
-			if !s.requireBooks(w) {
+			if !h.requireBooks(w) {
 				return
 			}
-			b, err := s.BookRepo.GetBook(r.Context(), r.PathValue("id"))
+			b, err := h.BookRepo.GetBook(r.Context(), r.PathValue("id"))
 			if err != nil {
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			}
-			if _, ok := entityIDFor(claimsFrom(r), b.RestaurantID); !ok {
-				httpError(w, http.StatusNotFound, catalog.ErrNotFound)
+			if _, ok := users.EntityIDFor(users.ClaimsFrom(r), b.RestaurantID); !ok {
+				httpx.Error(w, http.StatusNotFound, catalog.ErrNotFound)
 				return
 			}
-			if err := s.BookRepo.DeleteBook(r.Context(), b.ID); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+			if err := h.BookRepo.DeleteBook(r.Context(), b.ID); err != nil {
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)
@@ -211,9 +220,9 @@ func (s *Server) registerBookRoutes(mux *http.ServeMux) {
 // Ombor ixtiyoriy (faqat Mongo rejimida bor), shuning uchun uning
 // yo'qligi xato emas: qolgan API ishlayveradi, kitob endpointlari
 // esa buni ochiq aytadi.
-func (s *Server) requireBooks(w http.ResponseWriter) bool {
-	if s.BookRepo == nil {
-		unavailable(w, "kitoblar ombori ulanmagan")
+func (h *HTTP) requireBooks(w http.ResponseWriter) bool {
+	if h.BookRepo == nil {
+		httpx.Unavailable(w, "kitoblar ombori ulanmagan")
 		return false
 	}
 	return true
@@ -267,7 +276,7 @@ func (req bookRequest) applyTo(b *catalog.Book) error {
 		if len(u) > booksMaxURL {
 			return errors.New("muqova manzili juda uzun")
 		}
-		if !isSafeMediaURL(u) {
+		if !httpx.IsSafeMediaURL(u) {
 			return errors.New("muqova manzili yaroqsiz (faqat https:// yoki ichki yo'l)")
 		}
 		b.CoverURL = u
@@ -277,7 +286,7 @@ func (req bookRequest) applyTo(b *catalog.Book) error {
 		if len(u) > booksMaxURL {
 			return errors.New("PDF manzili juda uzun")
 		}
-		if !isSafeMediaURL(u) {
+		if !httpx.IsSafeMediaURL(u) {
 			return errors.New("PDF manzili yaroqsiz (faqat https:// yoki ichki yo'l)")
 		}
 		b.PDFURL = u
@@ -301,7 +310,7 @@ func (req bookRequest) applyTo(b *catalog.Book) error {
 			// bitta buzilgan yozuv butun kitobni saqlashni
 			// to'xtatmasligi kerak. Sxema tekshiruvi ham shu
 			// shartga qo'shildi (bug.md 24-band).
-			if p == "" || len(p) > booksMaxURL || !isSafeMediaURL(p) {
+			if p == "" || len(p) > booksMaxURL || !httpx.IsSafeMediaURL(p) {
 				continue
 			}
 			pages = append(pages, p)

@@ -10,7 +10,7 @@
 // Affitsiant (`RoleWaiter`) bu yerga umuman kira olmaydi — u faqat
 // buyurtmalarni ko'radi va "berildi" deb belgilaydi.
 // └───────────────────────────────────────────────────────────────────┘
-package httpapi
+package tables
 
 import (
 	"context"
@@ -22,26 +22,27 @@ import (
 	"sort"
 	"strings"
 
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/modules/tables"
+	"chustapp/internal/modules/notify/telegram"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/realtime/ws"
 )
 
-// entityIDFor — so'rovdagi restoran ID'sini tekshiradi.
-//
-// Admin istalgan restoran bilan ishlay oladi; restoran akkaunti esa
-// FAQAT o'zi bilan. Bu tekshiruv bitta joyda: har bir handler ichida
-// qo'lda yozilsa, birortasida unutilishi mumkin edi.
-func entityIDFor(c *users.Claims, requested string) (string, bool) {
-	if c.Role == users.RoleAdmin {
-		if requested == "" {
-			return "", false
-		}
-		return requested, true
-	}
-	if c.EntityID == "" || (requested != "" && requested != c.EntityID) {
-		return "", false
-	}
-	return c.EntityID, true
+// HTTP — modulning HTTP qismi (MM-1.3, ADR-003). Bog'liqliklarni
+// kompozitsiya ildizi (httpapi.Server) beradi; kirish qoidasi Auth orqali.
+type HTTP struct {
+	Auth        users.AuthFunc
+	CatalogRepo catalog.Repository
+	TableOrders OrdersSource
+	TableSvc    *Service
+	Telegram    *telegram.Verifier
+	CatalogSvc  *catalog.Service
+	Hub         *ws.Hub
+	OrderRepo   orders.Repository
+	OrderSvc    *orders.Service
+	UserRepo    users.Repository
 }
 
 // recentScansWithOrders — "So'nggi skanerlangan QR kodlar" uchun oxirgi
@@ -54,28 +55,28 @@ const recentScansWithOrders = 10
 // nosozlik monitoringda ko'rinmay qolardi.
 func tableErrStatus(err error) int {
 	switch {
-	case errors.Is(err, tables.ErrDuplicate):
+	case errors.Is(err, ErrDuplicate):
 		return http.StatusConflict
-	case errors.Is(err, tables.ErrLimitReached):
+	case errors.Is(err, ErrLimitReached):
 		return http.StatusUnprocessableEntity
-	case errors.Is(err, tables.ErrNotFound):
+	case errors.Is(err, ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, tables.ErrEmptyLabel), errors.Is(err, tables.ErrLabelTooLong),
-		errors.Is(err, tables.ErrEmptyZone), errors.Is(err, tables.ErrZoneTooLong),
-		errors.Is(err, tables.ErrControlChars), errors.Is(err, tables.ErrBadCapacity),
-		errors.Is(err, tables.ErrBadBatch), errors.Is(err, tables.ErrUnknownKind):
+	case errors.Is(err, ErrEmptyLabel), errors.Is(err, ErrLabelTooLong),
+		errors.Is(err, ErrEmptyZone), errors.Is(err, ErrZoneTooLong),
+		errors.Is(err, ErrControlChars), errors.Is(err, ErrBadCapacity),
+		errors.Is(err, ErrBadBatch), errors.Is(err, ErrUnknownKind):
 		return http.StatusBadRequest
 	}
 	return http.StatusInternalServerError
 }
 
-func (s *Server) registerTableRoutes(mux *http.ServeMux) {
+func (h *HTTP) RegisterTables(mux *http.ServeMux) {
 	staff := []users.Role{users.RoleRestaurant, users.RoleAdmin}
 
 	// requireTables — TableSvc ulanmagan bo'lsa aniq xato beradi.
 	requireTables := func(w http.ResponseWriter) bool {
-		if s.TableSvc == nil {
-			unavailable(w, "stol buyurtmalari sozlanmagan")
+		if h.TableSvc == nil {
+			httpx.Unavailable(w, "stol buyurtmalari sozlanmagan")
 			return false
 		}
 		return true
@@ -87,17 +88,17 @@ func (s *Server) registerTableRoutes(mux *http.ServeMux) {
 	// qilib yoki boshqa yo'l bilan bilib olishi mumkin. Egalik
 	// tekshirilmasa, bir restoran boshqasining stolini o'chirib yoki
 	// yopib yuborardi (butun zal QR kodlari bir zumda ishlamay qolardi).
-	ownTable := func(w http.ResponseWriter, r *http.Request) (*tables.Table, bool) {
-		t, err := s.TableSvc.Get(r.Context(), r.PathValue("id"))
+	ownTable := func(w http.ResponseWriter, r *http.Request) (*Table, bool) {
+		t, err := h.TableSvc.Get(r.Context(), r.PathValue("id"))
 		if err != nil {
-			httpError(w, http.StatusNotFound, tables.ErrNotFound)
+			httpx.Error(w, http.StatusNotFound, ErrNotFound)
 			return nil, false
 		}
-		claims := claimsFrom(r)
+		claims := users.ClaimsFrom(r)
 		if claims.Role != users.RoleAdmin && t.RestaurantID != claims.EntityID {
 			// 404, 403 EMAS — begona stol ID'sining MAVJUDLIGI ham
 			// oshkor bo'lmasin.
-			httpError(w, http.StatusNotFound, tables.ErrNotFound)
+			httpx.Error(w, http.StatusNotFound, ErrNotFound)
 			return nil, false
 		}
 		return t, true
@@ -106,61 +107,61 @@ func (s *Server) registerTableRoutes(mux *http.ServeMux) {
 	// ---------- Joylar ----------
 
 	// GET /tables/kinds — joy turlari (stol, kabina, VIP xona...).
-	mux.HandleFunc("GET /tables/kinds", s.auth(staff,
+	mux.HandleFunc("GET /tables/kinds", h.Auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, http.StatusOK, tables.Kinds())
+			httpx.WriteJSON(w, http.StatusOK, Kinds())
 		}))
 
 	// GET /restaurants/{id}/tables — restoranning joylari, JONLI holati
-	// bilan (band/bo'sh/tozalanmoqda — `tables.StatusOf`).
-	mux.HandleFunc("GET /restaurants/{id}/tables", s.auth(staff,
+	// bilan (band/bo'sh/tozalanmoqda — `StatusOf`).
+	mux.HandleFunc("GET /restaurants/{id}/tables", h.Auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
 			if !requireTables(w) {
 				return
 			}
-			restaurantID, ok := entityIDFor(claimsFrom(r), r.PathValue("id"))
+			restaurantID, ok := users.EntityIDFor(users.ClaimsFrom(r), r.PathValue("id"))
 			if !ok {
-				httpError(w, http.StatusNotFound, tables.ErrNotFound)
+				httpx.Error(w, http.StatusNotFound, ErrNotFound)
 				return
 			}
-			list, err := s.TableSvc.List(r.Context(), restaurantID)
+			list, err := h.TableSvc.List(r.Context(), restaurantID)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
-			occ, err := s.tableOccupancy(r.Context(), restaurantID, list)
+			occ, err := h.tableOccupancy(r.Context(), restaurantID, list)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			out := make([]map[string]any, 0, len(list))
 			for _, t := range list {
-				view := s.tableWithQR(r, t)
+				view := h.tableWithQR(r, t)
 				active := occ.active[t.ID]
 				if active == nil {
-					active = []tables.OrderSnapshot{}
+					active = []OrderSnapshot{}
 				}
-				var last *tables.OrderSnapshot
+				var last *OrderSnapshot
 				if o, ok := occ.latest[t.ID]; ok {
 					last = &o
 					view["last_order"] = o
 				}
-				view["status"] = tables.StatusOf(t, active, last)
+				view["status"] = StatusOf(t, active, last)
 				view["active_orders"] = active
 				out = append(out, view)
 			}
-			writeJSON(w, http.StatusOK, out)
+			httpx.WriteJSON(w, http.StatusOK, out)
 		}))
 
 	// POST /restaurants/{id}/tables  {"label":"5","zone":"Ayvon","kind":"cabin","capacity":6}
-	mux.HandleFunc("POST /restaurants/{id}/tables", s.auth(staff,
+	mux.HandleFunc("POST /restaurants/{id}/tables", h.Auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
 			if !requireTables(w) {
 				return
 			}
-			restaurantID, ok := entityIDFor(claimsFrom(r), r.PathValue("id"))
+			restaurantID, ok := users.EntityIDFor(users.ClaimsFrom(r), r.PathValue("id"))
 			if !ok {
-				httpError(w, http.StatusNotFound, tables.ErrNotFound)
+				httpx.Error(w, http.StatusNotFound, ErrNotFound)
 				return
 			}
 			var req struct {
@@ -170,33 +171,33 @@ func (s *Server) registerTableRoutes(mux *http.ServeMux) {
 				Capacity *int   `json:"capacity"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
-			t, err := s.TableSvc.CreateTable(r.Context(), restaurantID, tables.Spec{
+			t, err := h.TableSvc.CreateTable(r.Context(), restaurantID, Spec{
 				Zone: req.Zone, Kind: req.Kind, Label: req.Label, Capacity: req.Capacity,
 			})
 			if err != nil {
-				httpError(w, tableErrStatus(err), err)
+				httpx.Error(w, tableErrStatus(err), err)
 				return
 			}
-			writeJSON(w, http.StatusCreated, s.tableWithQR(r, t))
+			httpx.WriteJSON(w, http.StatusCreated, h.tableWithQR(r, t))
 		}))
 
 	// POST /restaurants/{id}/tables/batch
 	//   {"kind":"cabin","zone":"Asosiy zal","prefix":"","from":1,"count":10,"capacity":4}
 	//
 	// Bir nechta ketma-ket raqamli joy BIRDANIGA: hammasi yoki hech biri
-	// (`tables.Service.CreateBatch`). Chegara — bitta so'rovda
-	// `tables.MaxBatch`, restoranda jami `tables.MaxTablesPerRestaurant`.
-	mux.HandleFunc("POST /restaurants/{id}/tables/batch", s.auth(staff,
+	// (`Service.CreateBatch`). Chegara — bitta so'rovda
+	// `MaxBatch`, restoranda jami `MaxTablesPerRestaurant`.
+	mux.HandleFunc("POST /restaurants/{id}/tables/batch", h.Auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
 			if !requireTables(w) {
 				return
 			}
-			restaurantID, ok := entityIDFor(claimsFrom(r), r.PathValue("id"))
+			restaurantID, ok := users.EntityIDFor(users.ClaimsFrom(r), r.PathValue("id"))
 			if !ok {
-				httpError(w, http.StatusNotFound, tables.ErrNotFound)
+				httpx.Error(w, http.StatusNotFound, ErrNotFound)
 				return
 			}
 			var req struct {
@@ -208,32 +209,32 @@ func (s *Server) registerTableRoutes(mux *http.ServeMux) {
 				Count    int    `json:"count"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
-			created, err := s.TableSvc.CreateBatch(r.Context(), restaurantID, tables.BatchSpec{
+			created, err := h.TableSvc.CreateBatch(r.Context(), restaurantID, BatchSpec{
 				Zone: req.Zone, Kind: req.Kind, Prefix: req.Prefix,
 				Capacity: req.Capacity, From: req.From, Count: req.Count,
 			})
 			if err != nil {
-				httpError(w, tableErrStatus(err), err)
+				httpx.Error(w, tableErrStatus(err), err)
 				return
 			}
 			out := make([]map[string]any, 0, len(created))
 			for _, t := range created {
-				out = append(out, s.tableWithQR(r, t))
+				out = append(out, h.tableWithQR(r, t))
 			}
-			writeJSON(w, http.StatusCreated, out)
+			httpx.WriteJSON(w, http.StatusCreated, out)
 		}))
 
 	// PATCH /tables/{id}
 	//   {"label":"6","zone":"Ayvon","kind":"cabin","capacity":8,"active":false,"cleaning":true}
 	//
-	// Hamma o'zgarish BITTA yozuvda (`tables.Service.Edit`): avval
+	// Hamma o'zgarish BITTA yozuvda (`Service.Edit`): avval
 	// maydonma-maydon saqlanardi va ikkinchisi xato bersa birinchisi
 	// allaqachon yozilib qolardi. `"capacity": null` — sig'imni olib
 	// tashlash.
-	mux.HandleFunc("PATCH /tables/{id}", s.auth(staff,
+	mux.HandleFunc("PATCH /tables/{id}", h.Auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
 			if !requireTables(w) {
 				return
@@ -251,10 +252,10 @@ func (s *Server) registerTableRoutes(mux *http.ServeMux) {
 				Cleaning *bool           `json:"cleaning"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
-			patch := tables.Patch{
+			patch := Patch{
 				Label: req.Label, Zone: req.Zone, Kind: req.Kind,
 				Active: req.Active, Cleaning: req.Cleaning,
 			}
@@ -264,18 +265,18 @@ func (s *Server) registerTableRoutes(mux *http.ServeMux) {
 				} else {
 					var c int
 					if err := json.Unmarshal(req.Capacity, &c); err != nil {
-						httpError(w, http.StatusBadRequest, tables.ErrBadCapacity)
+						httpx.Error(w, http.StatusBadRequest, ErrBadCapacity)
 						return
 					}
 					patch.Capacity = &c
 				}
 			}
-			updated, err := s.TableSvc.Edit(r.Context(), t.ID, patch)
+			updated, err := h.TableSvc.Edit(r.Context(), t.ID, patch)
 			if err != nil {
-				httpError(w, tableErrStatus(err), err)
+				httpx.Error(w, tableErrStatus(err), err)
 				return
 			}
-			writeJSON(w, http.StatusOK, s.tableWithQR(r, updated))
+			httpx.WriteJSON(w, http.StatusOK, h.tableWithQR(r, updated))
 		}))
 
 	// Eslatma: `POST /tables/{id}/regenerate` endpointi ATAYLAB YO'Q.
@@ -285,7 +286,7 @@ func (s *Server) registerTableRoutes(mux *http.ServeMux) {
 	// batafsil izohga qarang). QR surati tarqalib ketsa, stol
 	// `PATCH /tables/{id}` orqali `active: false` qilinadi.
 
-	mux.HandleFunc("DELETE /tables/{id}", s.auth(staff,
+	mux.HandleFunc("DELETE /tables/{id}", h.Auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
 			if !requireTables(w) {
 				return
@@ -296,25 +297,25 @@ func (s *Server) registerTableRoutes(mux *http.ServeMux) {
 			}
 			// Band joy o'chirilmaydi: undagi mehmonlarning buyurtmasi yo'q
 			// joyga bog'lanib qolardi va QR yana ishlatilmay turib yo'qolardi.
-			if s.TableOrders != nil {
-				active, err := s.TableOrders.ActiveDineInOrders(r.Context(), t.RestaurantID)
+			if h.TableOrders != nil {
+				active, err := h.TableOrders.ActiveDineInOrders(r.Context(), t.RestaurantID)
 				if err != nil {
-					httpError(w, http.StatusInternalServerError, err)
+					httpx.Error(w, http.StatusInternalServerError, err)
 					return
 				}
 				for _, o := range active {
 					if o.TableID == t.ID {
-						httpError(w, http.StatusConflict,
+						httpx.Error(w, http.StatusConflict,
 							errors.New("band joyni o'chirib bo'lmaydi — avval undagi buyurtmalarni yakunlang"))
 						return
 					}
 				}
 			}
-			if err := s.TableSvc.Delete(r.Context(), t.ID); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+			if err := h.TableSvc.Delete(r.Context(), t.ID); err != nil {
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+			httpx.WriteJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 		}))
 
 	// GET /tables/resolve?token=... — QR koddan stolni aniqlash.
@@ -326,25 +327,25 @@ func (s *Server) registerTableRoutes(mux *http.ServeMux) {
 	// odam tokenlarni birma-bir sinab, qaysi biri haqiqiy ekanini
 	// aniqlay olardi. Token 32 bayt bo'lgani uchun bu amalda
 	// imkonsiz, lekin himoya bir qatlamga tayanmasligi kerak.
-	mux.HandleFunc("GET /tables/resolve", s.auth(nil,
+	mux.HandleFunc("GET /tables/resolve", h.Auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
 			if !requireTables(w) {
 				return
 			}
-			t, err := s.TableSvc.Resolve(r.Context(), r.URL.Query().Get("token"))
+			t, err := h.TableSvc.Resolve(r.Context(), r.URL.Query().Get("token"))
 			if err != nil {
 				status := http.StatusNotFound
-				if errors.Is(err, tables.ErrInactive) {
+				if errors.Is(err, ErrInactive) {
 					status = http.StatusBadRequest
 				}
-				httpError(w, status, err)
+				httpx.Error(w, status, err)
 				return
 			}
 			// Skanerlash vaqti — panelning "So'nggi skanerlangan QR
 			// kodlar" bloki uchun. Faqat MUVAFFAQIYATLI yechilgan token
 			// yoziladi (soxta tokenlar hech narsa qoldirmaydi). Xato
 			// mijozni to'xtatmaydi: bu yordamchi ma'lumot.
-			_ = s.TableSvc.MarkScanned(r.Context(), t.ID)
+			_ = h.TableSvc.MarkScanned(r.Context(), t.ID)
 
 			// Javobda token QAYTMAYDI — chaqiruvchi uni allaqachon
 			// biladi, qaytarish esa uni loglarga/keshlarga yoyardi.
@@ -356,13 +357,13 @@ func (s *Server) registerTableRoutes(mux *http.ServeMux) {
 				"zone":          t.Zone,
 				"restaurant_id": t.RestaurantID,
 			}
-			if rest, err := s.CatalogRepo.GetRestaurant(r.Context(), t.RestaurantID); err == nil {
+			if rest, err := h.CatalogRepo.GetRestaurant(r.Context(), t.RestaurantID); err == nil {
 				resp["restaurant_name"] = rest.Name
 				// Ish vaqti bilan — stol QR orqali ham yopiq restoranga
 				// buyurtma berib bo'lmaydi (`Restaurant.OrderableAt`).
 				resp["restaurant_open"] = rest.AcceptingOrdersNow()
 			}
-			writeJSON(w, http.StatusOK, resp)
+			httpx.WriteJSON(w, http.StatusOK, resp)
 		}))
 
 	// Affitsiantlar endi "Xodimlar" bo'limida boshqariladi
@@ -372,8 +373,8 @@ func (s *Server) registerTableRoutes(mux *http.ServeMux) {
 
 // tableOccupancy — joylar holati uchun buyurtmalar.
 type tableOccupancy struct {
-	active map[string][]tables.OrderSnapshot
-	latest map[string]tables.OrderSnapshot
+	active map[string][]OrderSnapshot
+	latest map[string]OrderSnapshot
 }
 
 // tableOccupancy — faol stol buyurtmalari (hamma joy uchun bitta so'rov)
@@ -381,15 +382,15 @@ type tableOccupancy struct {
 // borlar (belgi eskirganini bilish uchun) va eng so'nggi
 // skanerlanganlar. `TableOrders` ulanmagan bo'lsa bo'sh — holatlar
 // buyurtmasiz hisoblanadi.
-func (s *Server) tableOccupancy(ctx context.Context, restaurantID string, list []*tables.Table) (tableOccupancy, error) {
+func (h *HTTP) tableOccupancy(ctx context.Context, restaurantID string, list []*Table) (tableOccupancy, error) {
 	occ := tableOccupancy{
-		active: map[string][]tables.OrderSnapshot{},
-		latest: map[string]tables.OrderSnapshot{},
+		active: map[string][]OrderSnapshot{},
+		latest: map[string]OrderSnapshot{},
 	}
-	if s.TableOrders == nil || len(list) == 0 {
+	if h.TableOrders == nil || len(list) == 0 {
 		return occ, nil
 	}
-	active, err := s.TableOrders.ActiveDineInOrders(ctx, restaurantID)
+	active, err := h.TableOrders.ActiveDineInOrders(ctx, restaurantID)
 	if err != nil {
 		return occ, err
 	}
@@ -405,7 +406,7 @@ func (s *Server) tableOccupancy(ctx context.Context, restaurantID string, list [
 			ids = append(ids, t.ID)
 		}
 	}
-	scanned := make([]*tables.Table, 0, len(list))
+	scanned := make([]*Table, 0, len(list))
 	for _, t := range list {
 		if t.LastScannedAt != nil {
 			scanned = append(scanned, t)
@@ -422,7 +423,7 @@ func (s *Server) tableOccupancy(ctx context.Context, restaurantID string, list [
 		}
 	}
 	if len(ids) > 0 {
-		latest, err := s.TableOrders.LatestDineInOrders(ctx, restaurantID, ids)
+		latest, err := h.TableOrders.LatestDineInOrders(ctx, restaurantID, ids)
 		if err != nil {
 			return occ, err
 		}
@@ -455,7 +456,7 @@ func (s *Server) tableOccupancy(ctx context.Context, restaurantID string, list [
 // turadi) — chunki bu endpoint faqat restoran egasiga ochiq va u
 // tokenni QR chop etish uchun bilishi SHART.
 // └───────────────────────────────────────────────────────────────────┘
-func (s *Server) tableWithQR(r *http.Request, t *tables.Table) map[string]any {
+func (h *HTTP) tableWithQR(r *http.Request, t *Table) map[string]any {
 	kind := t.Kind.Normalized()
 	out := map[string]any{
 		"id":              t.ID,
@@ -472,8 +473,8 @@ func (s *Server) tableWithQR(r *http.Request, t *tables.Table) map[string]any {
 		"created_at":      t.CreatedAt,
 		"qr_token":        t.QRToken,
 	}
-	if s.Telegram != nil {
-		if bot, err := s.Telegram.BotUsername(r.Context()); err == nil && bot != "" {
+	if h.Telegram != nil {
+		if bot, err := h.Telegram.BotUsername(r.Context()); err == nil && bot != "" {
 			out["qr_link"] = fmt.Sprintf("https://t.me/%s/%s?startapp=%s",
 				bot, miniAppShortName(), t.QRToken)
 		}

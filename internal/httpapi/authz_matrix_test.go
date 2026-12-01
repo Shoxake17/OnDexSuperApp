@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"chustapp/internal/kit/repo"
 	"chustapp/internal/modules/catalog/catalogstore"
 	"chustapp/internal/modules/couriers"
 	"chustapp/internal/modules/couriers/couriersstore"
@@ -52,7 +54,7 @@ type authRoute struct {
 // Rol ro'yxati keyingi qatorga o'tishi mumkin, shuning uchun `(?s)` va
 // cheklangan oraliq ishlatiladi.
 var authDecl = regexp.MustCompile(
-	`(?s)mux\.HandleFunc\("([A-Z]+) ([^"]+)",\s*s\.auth\(\s*(\[\]users\.Role\{([^}]*)\}|nil)`)
+	`(?s)mux\.HandleFunc\("([A-Z]+) ([^"]+)",\s*(?:s\.auth|h\.Auth)\(\s*(\[\]users\.Role\{([^}]*)\}|nil)`)
 
 var roleName = map[string]users.Role{
 	"RoleAdmin":      users.RoleAdmin,
@@ -94,6 +96,14 @@ func discoverProtectedRoutes(t *testing.T) []authRoute {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// MM-1.3: endpointlar modullarning http_*.go fayllariga ko'chmoqda -
+	// ular ham matritsaga kiradi (aks holda ko'chgan endpoint JIM
+	// tekshiruvsiz qolardi).
+	modFiles, err := moduleHTTPFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, modFiles...)
 	var out []authRoute
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
@@ -369,4 +379,20 @@ func TestProtectedRoutesRejectForgedToken(t *testing.T) {
 				r.method, r.pattern, w.Code, r.file)
 		}
 	}
+}
+
+// moduleHTTPFiles — internal/modules ostidagi barcha http_*.go (testsiz).
+func moduleHTTPFiles() ([]string, error) {
+	var out []string
+	err := filepath.WalkDir(repo.Path("internal", "modules"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name := d.Name()
+		if !d.IsDir() && strings.HasPrefix(name, "http_") && strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go") {
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out, err
 }

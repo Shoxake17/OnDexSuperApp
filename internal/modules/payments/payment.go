@@ -73,6 +73,17 @@ func (e *ProviderError) Error() string {
 	return fmt.Sprintf("to'lov provayderi xatosi %d: %s", e.Code, e.Message)
 }
 
+// HTTPStatus / HTTPBody — kit/httpx.Responder: provayder rad etsa mijoz 502
+// va tushunarli yo'riqnoma oladi (500 emas - bu bizning xatomiz emas).
+func (e *ProviderError) HTTPStatus() int { return 502 }
+
+func (e *ProviderError) HTTPBody() map[string]string {
+	return map[string]string{
+		"error": "karta orqali to'lov hozircha ishlamayapti — naqd to'lovni tanlang yoki keyinroq urinib ko'ring",
+		"code":  "payment_provider_rejected",
+	}
+}
+
 // CreateRequest — yangi to'lov yaratish so'rovi.
 //
 // Summa TIYINDA. Provayder so'm/dollar kabi o'nlik son kutsa, o'girish

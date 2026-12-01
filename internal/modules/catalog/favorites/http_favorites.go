@@ -1,14 +1,24 @@
-package httpapi
+package favorites
 
 import (
 	"fmt"
 	"net/http"
 	"slices"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
 )
 
-func (s *Server) registerFavoriteRoutes(mux *http.ServeMux) {
+// HTTP — modulning HTTP qismi (MM-1.3, ADR-003). Bog'liqliklarni
+// kompozitsiya ildizi (httpapi.Server) beradi; kirish qoidasi Auth orqali.
+type HTTP struct {
+	Auth          users.AuthFunc
+	CatalogRepo   catalog.Repository
+	FavoritesRepo Repository
+}
+
+func (h *HTTP) RegisterFavorites(mux *http.ServeMux) {
 	// ---------- Istaklarim (favorites) ----------
 	// Istalgan login qilgan foydalanuvchi o'zining yurak belgisi bilan
 	// saqlagan mahsulotlarini boshqaradi. Har doim FAQAT o'z ro'yxati —
@@ -18,16 +28,16 @@ func (s *Server) registerFavoriteRoutes(mux *http.ServeMux) {
 	// POST /favorites/{productId} — mahsulot HAQIQATDA katalogda mavjudligi
 	// tekshiriladi (o'chirilgan/soxta ID bilan chalkash yozuv qolmasin).
 	// Idempotent: allaqachon saqlangan bo'lsa ham xato qaytarmaydi.
-	mux.HandleFunc("POST /favorites/{productId}", s.auth(nil,
+	mux.HandleFunc("POST /favorites/{productId}", h.Auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
 			productID := r.PathValue("productId")
-			products, err := s.CatalogRepo.GetProductsByIDs(r.Context(), []string{productID})
+			products, err := h.CatalogRepo.GetProductsByIDs(r.Context(), []string{productID})
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			if len(products) == 0 {
-				httpError(w, http.StatusNotFound, catalog.ErrNotFound)
+				httpx.Error(w, http.StatusNotFound, catalog.ErrNotFound)
 				return
 			}
 			// Yuqori chegara — avval umuman yo'q edi: bitta akkaunt
@@ -38,33 +48,33 @@ func (s *Server) registerFavoriteRoutes(mux *http.ServeMux) {
 			// nazar qayta qo'shilaveradi (aks holda ro'yxat to'lganda
 			// yurakni qayta bosish xato berardi).
 			const maxFavorites = 500
-			existing, err := s.FavoritesRepo.ListProductIDs(r.Context(), claimsFrom(r).Subject)
+			existing, err := h.FavoritesRepo.ListProductIDs(r.Context(), users.ClaimsFrom(r).Subject)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			if len(existing) >= maxFavorites && !slices.Contains(existing, productID) {
-				httpError(w, http.StatusBadRequest,
+				httpx.Error(w, http.StatusBadRequest,
 					fmt.Errorf("istaklar ro'yxati to'lgan (maksimal %d)", maxFavorites))
 				return
 			}
-			if err := s.FavoritesRepo.Add(r.Context(), claimsFrom(r).Subject, productID); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+			if err := h.FavoritesRepo.Add(r.Context(), users.ClaimsFrom(r).Subject, productID); err != nil {
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]bool{"favorited": true})
+			httpx.WriteJSON(w, http.StatusOK, map[string]bool{"favorited": true})
 		}))
 
 	// DELETE /favorites/{productId} — ro'yxatda bo'lmasa ham xato
 	// qaytarmaydi (mijoz ikki marta bossa ham xavfsiz).
-	mux.HandleFunc("DELETE /favorites/{productId}", s.auth(nil,
+	mux.HandleFunc("DELETE /favorites/{productId}", h.Auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
 			productID := r.PathValue("productId")
-			if err := s.FavoritesRepo.Remove(r.Context(), claimsFrom(r).Subject, productID); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+			if err := h.FavoritesRepo.Remove(r.Context(), users.ClaimsFrom(r).Subject, productID); err != nil {
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]bool{"favorited": false})
+			httpx.WriteJSON(w, http.StatusOK, map[string]bool{"favorited": false})
 		}))
 
 	// GET /favorites/ids — YENGIL versiya: faqat ID'lar ro'yxati, hech
@@ -74,34 +84,34 @@ func (s *Server) registerFavoriteRoutes(mux *http.ServeMux) {
 	// restorani bilan) ro'yxatni so'rash har safar keraksiz katalog+
 	// restoran DB so'rovlariga olib kelardi (ayniqsa mijoz ko'p restoran
 	// menyusini ochib-yopib yursa).
-	mux.HandleFunc("GET /favorites/ids", s.auth(nil,
+	mux.HandleFunc("GET /favorites/ids", h.Auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
-			ids, err := s.FavoritesRepo.ListProductIDs(r.Context(), claimsFrom(r).Subject)
+			ids, err := h.FavoritesRepo.ListProductIDs(r.Context(), users.ClaimsFrom(r).Subject)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, ids)
+			httpx.WriteJSON(w, http.StatusOK, ids)
 		}))
 
 	// GET /favorites — mijozning to'liq "Istaklarim" ro'yxati (mahsulot +
 	// restoran ma'lumoti bilan, /products/search bilan bir xil
 	// ProductSearchResult shaklida — mijoz ilovasi bir xil kartochka
 	// vidjetini qayta ishlata oladi).
-	mux.HandleFunc("GET /favorites", s.auth(nil,
+	mux.HandleFunc("GET /favorites", h.Auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
-			ids, err := s.FavoritesRepo.ListProductIDs(r.Context(), claimsFrom(r).Subject)
+			ids, err := h.FavoritesRepo.ListProductIDs(r.Context(), users.ClaimsFrom(r).Subject)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			if len(ids) == 0 {
-				writeJSON(w, http.StatusOK, []any{})
+				httpx.WriteJSON(w, http.StatusOK, []any{})
 				return
 			}
-			products, err := s.CatalogRepo.GetProductsByIDs(r.Context(), ids)
+			products, err := h.CatalogRepo.GetProductsByIDs(r.Context(), ids)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			byID := make(map[string]*catalog.Product, len(products))
@@ -119,7 +129,7 @@ func (s *Server) registerFavoriteRoutes(mux *http.ServeMux) {
 				}
 				rest, ok := restaurantCache[p.RestaurantID]
 				if !ok {
-					rest, _ = s.CatalogRepo.GetRestaurant(r.Context(), p.RestaurantID)
+					rest, _ = h.CatalogRepo.GetRestaurant(r.Context(), p.RestaurantID)
 					restaurantCache[p.RestaurantID] = rest
 				}
 				res := &catalog.ProductSearchResult{Product: *p}
@@ -128,6 +138,6 @@ func (s *Server) registerFavoriteRoutes(mux *http.ServeMux) {
 				}
 				out = append(out, res)
 			}
-			writeJSON(w, http.StatusOK, out)
+			httpx.WriteJSON(w, http.StatusOK, out)
 		}))
 }

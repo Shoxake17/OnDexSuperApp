@@ -16,14 +16,6 @@ import (
 	"chustapp/internal/modules/tables"
 )
 
-// maxPartySize — "nechta kishi" uchun yuqori chegara.
-//
-// Bu maydon narxga ta'sir qilmaydi, lekin restoran panelida va
-// affitsiant ilovasida ko'rsatiladi. Cheklovsiz bo'lsa, mijoz
-// 2000000000 yozib qo'yishi va o'sha ekranlarni buzishi mumkin edi.
-// 50 — eng katta banket stoli uchun ham yetarli.
-const maxPartySize = 50
-
 // createDineInOrder — stoldagi QR kod orqali berilgan buyurtma.
 //
 // ┌─ YETKAZISHDAN FARQI ──────────────────────────────────────────────┐
@@ -59,9 +51,9 @@ func (s *Server) createDineInOrder(
 		return
 	}
 
-	if partySize < 0 || partySize > maxPartySize {
+	if partySize < 0 || partySize > orders.MaxPartySize {
 		httpError(w, http.StatusBadRequest,
-			fmt.Errorf("odamlar soni 1 dan %d gacha bo'lishi kerak", maxPartySize))
+			fmt.Errorf("odamlar soni 1 dan %d gacha bo'lishi kerak", orders.MaxPartySize))
 		return
 	}
 
@@ -105,7 +97,7 @@ func (s *Server) createDineInOrder(
 		// DeliveryLat/Lng va DeliveryAddress ATAYLAB bo'sh: stol
 		// buyurtmasida yetkazish manzili degan tushuncha yo'q.
 	}
-	setPaymentMethod(&o, paymentMethod)
+	orders.SetPaymentMethod(&o, paymentMethod)
 	created, err := s.OrderSvc.Create(r.Context(), &o)
 	if err != nil {
 		httpError(w, http.StatusBadRequest, err)
@@ -158,7 +150,7 @@ func (s *Server) registerOrderRoutes(mux *http.ServeMux) {
 			// Noma'lum to'lov usuli RAD ETILADI (bug.md 81-band):
 			// avval u jimgina naqdga aylanardi va klientdagi xato
 			// hech qayerda ko'rinmasdi.
-			paymentMethod, err := paymentMethodFromRequest(req.PaymentMethod)
+			paymentMethod, err := orders.PaymentMethodFromRequest(req.PaymentMethod)
 			if err != nil {
 				httpError(w, http.StatusBadRequest, err)
 				return
@@ -254,7 +246,7 @@ func (s *Server) registerOrderRoutes(mux *http.ServeMux) {
 				IdempotencyKey: req.IdempotencyKey,
 			}
 			o.Type = orders.TypeDelivery
-			setPaymentMethod(&o, paymentMethod)
+			orders.SetPaymentMethod(&o, paymentMethod)
 			created, err := s.OrderSvc.CreateExpecting(r.Context(), &o,
 				req.ExpectedTotalTiyin)
 			if err != nil {

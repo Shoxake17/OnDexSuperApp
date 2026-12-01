@@ -1,4 +1,4 @@
-package httpapi
+package paymentshttp
 
 import (
 	"encoding/json"
@@ -8,12 +8,27 @@ import (
 	"net/http"
 	"strings"
 
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders"
 	"chustapp/internal/modules/payments"
+	"chustapp/internal/modules/payments/mcconnect"
 	"chustapp/internal/modules/payments/multicard"
 	"chustapp/internal/modules/payments/multicardpay"
 	"chustapp/internal/modules/payments/octo"
 )
+
+// HTTP — modulning HTTP qismi (MM-1.3, ADR-003). Bog'liqliklarni
+// kompozitsiya ildizi (httpapi.Server) beradi; kirish qoidasi Auth orqali.
+type HTTP struct {
+	Auth        users.AuthFunc
+	CatalogRepo catalog.Repository
+	MC          *mcconnect.Registry
+	OctoClient  *octo.Client
+	OrderRepo   orders.Repository
+	Payments    *payments.Service
+}
 
 // Karta orqali to'lov (Octo) — HTTP qatlami.
 //
@@ -29,35 +44,35 @@ import (
 //	                          orqali tasdiqlanadi (payments.Service).
 //
 // └───────────────────────────────────────────────────────────────────┘
-func (s *Server) registerPaymentRoutes(mux *http.ServeMux) {
+func (h *HTTP) RegisterPayments(mux *http.ServeMux) {
 	// POST /orders/{id}/pay — buyurtma uchun to'lov boshlaydi va
 	// to'lov sahifasi havolasini qaytaradi.
-	mux.HandleFunc("POST /orders/{id}/pay", s.auth(nil,
+	mux.HandleFunc("POST /orders/{id}/pay", h.Auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
-			if s.Payments == nil {
-				unavailable(w, "karta orqali to'lov sozlanmagan")
+			if h.Payments == nil {
+				httpx.Unavailable(w, "karta orqali to'lov sozlanmagan")
 				return
 			}
 			orderID := r.PathValue("id")
-			o, err := s.OrderRepo.GetByID(r.Context(), orderID)
+			o, err := h.OrderRepo.GetByID(r.Context(), orderID)
 			if err != nil {
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			}
 			// EGALIK: faqat o'z buyurtmasi uchun to'lov boshlash mumkin.
 			// Busiz begona buyurtma ID'sini kiritib, o'sha buyurtmaga
 			// to'lov havolasi yaratib olish mumkin bo'lardi.
-			if o.CustomerID != claimsFrom(r).Subject {
-				httpError(w, http.StatusForbidden, errors.New("bu buyurtma sizniki emas"))
+			if o.CustomerID != users.ClaimsFrom(r).Subject {
+				httpx.Error(w, http.StatusForbidden, errors.New("bu buyurtma sizniki emas"))
 				return
 			}
 			if !o.PaymentMethod.RequiresPrepayment() {
-				httpError(w, http.StatusBadRequest,
+				httpx.Error(w, http.StatusBadRequest,
 					errors.New("bu buyurtma karta orqali to'lash uchun yaratilmagan"))
 				return
 			}
 			if o.IsTerminal() {
-				httpError(w, http.StatusBadRequest, errors.New("buyurtma yakunlangan"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("buyurtma yakunlangan"))
 				return
 			}
 
@@ -77,7 +92,7 @@ func (s *Server) registerPaymentRoutes(mux *http.ServeMux) {
 			// (bug.md 81-band bilan bir xil mantiq).
 			channel := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("ps")))
 			if channel != "" && !multicard.IsAppPaymentSystem(channel) {
-				httpError(w, http.StatusBadRequest,
+				httpx.Error(w, http.StatusBadRequest,
 					fmt.Errorf("to'lov xizmati qo'llanmaydi: %q", channel))
 				return
 			}
@@ -86,23 +101,23 @@ func (s *Server) registerPaymentRoutes(mux *http.ServeMux) {
 			// mijoz ilovasida yashirinadi, lekin eski ilova yoki to'g'ridan-
 			// to'g'ri so'rov uni baribir yuborishi mumkin — haqiqiy to'siq
 			// shu yerda.
-			rest, rerr := s.CatalogRepo.GetRestaurant(r.Context(), o.RestaurantID)
+			rest, rerr := h.CatalogRepo.GetRestaurant(r.Context(), o.RestaurantID)
 			if rerr != nil {
 				slog.Error("to'lov: restoran topilmadi", "order", o.ID, "error", rerr)
-				httpError(w, http.StatusInternalServerError,
+				httpx.Error(w, http.StatusInternalServerError,
 					errors.New("restoran ma'lumotini o'qib bo'lmadi"))
 				return
 			}
 			if !rest.AcceptsChannel(channel) {
-				httpError(w, http.StatusConflict,
+				httpx.Error(w, http.StatusConflict,
 					errors.New("bu restoran tanlangan to'lov usulini qabul qilmaydi — boshqa usulni tanlang"))
 				return
 			}
 
-			p, err := s.Payments.StartForOrder(r.Context(), o.ID, o.CustomerID,
+			p, err := h.Payments.StartForOrder(r.Context(), o.ID, o.CustomerID,
 				o.RestaurantID, "Buyurtma "+o.OrderNumber, channel, retry)
 			if errors.Is(err, payments.ErrAlreadyPaid) {
-				httpError(w, http.StatusConflict, err)
+				httpx.Error(w, http.StatusConflict, err)
 				return
 			}
 			if err != nil {
@@ -110,38 +125,38 @@ func (s *Server) registerPaymentRoutes(mux *http.ServeMux) {
 				writeStartPaymentError(w, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]any{
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{
 				"payment_id": p.ID,
 				"pay_url":    p.PayURL,
 				"status":     p.Status,
 				"expires_at": p.ExpiresAt,
 				// Mobil ilova to'lov sahifasini o'z ichidagi WebView'da
 				// ochadi va shu manzilga o'tilganda oynani yopadi.
-				"return_url": s.Payments.ReturnURL(),
+				"return_url": h.Payments.ReturnURL(),
 			})
 		}))
 
 	// GET /orders/{id}/payment — mijoz ilovasi to'lov holatini shu
 	// yerdan kuzatadi (to'lov sahifasidan qaytgach).
-	mux.HandleFunc("GET /orders/{id}/payment", s.auth(nil,
+	mux.HandleFunc("GET /orders/{id}/payment", h.Auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
-			if s.Payments == nil {
-				unavailable(w, "karta orqali to'lov sozlanmagan")
+			if h.Payments == nil {
+				httpx.Unavailable(w, "karta orqali to'lov sozlanmagan")
 				return
 			}
 			orderID := r.PathValue("id")
-			o, err := s.OrderRepo.GetByID(r.Context(), orderID)
+			o, err := h.OrderRepo.GetByID(r.Context(), orderID)
 			if err != nil {
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			}
-			if o.CustomerID != claimsFrom(r).Subject {
-				httpError(w, http.StatusForbidden, errors.New("bu buyurtma sizniki emas"))
+			if o.CustomerID != users.ClaimsFrom(r).Subject {
+				httpx.Error(w, http.StatusForbidden, errors.New("bu buyurtma sizniki emas"))
 				return
 			}
-			list, err := s.Payments.ListByOrder(r.Context(), orderID)
+			list, err := h.Payments.ListByOrder(r.Context(), orderID)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			// Faqat mijozga kerakli maydonlar: provayderning xom javobi
@@ -157,7 +172,7 @@ func (s *Server) registerPaymentRoutes(mux *http.ServeMux) {
 					"created_at":   p.CreatedAt,
 				})
 			}
-			writeJSON(w, http.StatusOK, map[string]any{
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{
 				"order_id":      o.ID,
 				"payment_state": o.PaymentState,
 				"attempts":      out,
@@ -172,17 +187,17 @@ func (s *Server) registerPaymentRoutes(mux *http.ServeMux) {
 	// imzo yoki provayder API'si orqali tasdiqlanmagan xabar buyurtmani
 	// O'ZGARTIRMAYDI.
 	mux.HandleFunc("POST /payments/octo/callback", func(w http.ResponseWriter, r *http.Request) {
-		if s.Payments == nil || s.OctoClient == nil {
+		if h.Payments == nil || h.OctoClient == nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		var cb octo.Callback
-		raw, ok := decodeRaw(w, r, &cb)
+		raw, ok := httpx.DecodeRaw(w, r, &cb)
 		if !ok {
 			return
 		}
 
-		valid, checked := s.OctoClient.VerifyCallbackSignature(cb)
+		valid, checked := h.OctoClient.VerifyCallbackSignature(cb)
 		data := payments.CallbackData{
 			PaymentID:         cb.ShopTransactionID,
 			ProviderPaymentID: cb.OctoPaymentUUID,
@@ -197,7 +212,7 @@ func (s *Server) registerPaymentRoutes(mux *http.ServeMux) {
 			}
 		}
 
-		if err := s.Payments.HandleCallback(r.Context(), data); err != nil {
+		if err := h.Payments.HandleCallback(r.Context(), data); err != nil {
 			slog.Error("octo callback qayta ishlanmadi",
 				"payment", cb.ShopTransactionID, "error", err)
 			// Provayderga 200 qaytaramiz: 5xx bo'lsa u xabarni
@@ -233,12 +248,12 @@ func (s *Server) registerPaymentRoutes(mux *http.ServeMux) {
 	// besh marta takrorlaydi va hech narsa o'zgarmaydi.
 	// └────────────────────────────────────────────────────────────────┘
 	mux.HandleFunc("POST /payments/multicard/callback", func(w http.ResponseWriter, r *http.Request) {
-		if s.Payments == nil {
+		if h.Payments == nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		var cb multicard.Callback
-		raw, ok := decodeRaw(w, r, &cb)
+		raw, ok := httpx.DecodeRaw(w, r, &cb)
 		if !ok {
 			return
 		}
@@ -246,14 +261,14 @@ func (s *Server) registerPaymentRoutes(mux *http.ServeMux) {
 		// ⚠️ Imzo ASOSIY himoya. Manba IP faqat qo'shimcha signal:
 		// proksi orqasida u ishonchsiz, shuning uchun RAD ETMAYDI,
 		// faqat logga yoziladi (kutilmagan manba ko'rinib tursin).
-		if ip := clientIP(r); ip != "" && ip != multicard.CallbackSourceIP {
+		if ip := httpx.ClientIP(r); ip != "" && ip != multicard.CallbackSourceIP {
 			slog.Warn("multicard callback kutilmagan manzildan",
 				"ip", ip, "kutilgan", multicard.CallbackSourceIP, "invoice", cb.InvoiceID)
 		}
 
 		valid, checked := false, false
-		if restaurantID, err := s.Payments.RestaurantForPayment(r.Context(), cb.InvoiceID); err == nil {
-			if cl, creds, cerr := s.MC.ClientFor(r.Context(), restaurantID); cerr == nil && cl != nil {
+		if restaurantID, err := h.Payments.RestaurantForPayment(r.Context(), cb.InvoiceID); err == nil {
+			if cl, creds, cerr := h.MC.ClientFor(r.Context(), restaurantID); cerr == nil && cl != nil {
 				valid, checked = cl.VerifyCallback(cb), true
 				// SUCCESS xabarida `store_id` bor: u shu restoranning ulangan kassasi
 				// bo'lishi shart. Imzo to'g'ri bo'lsa ham boshqa kassa xabarini qabul qilmaymiz.
@@ -275,7 +290,7 @@ func (s *Server) registerPaymentRoutes(mux *http.ServeMux) {
 		if cb.IsSuccessCallback() {
 			cbStatus = multicard.StatusSuccess
 		}
-		if err := s.Payments.HandleCallback(r.Context(), payments.CallbackData{
+		if err := h.Payments.HandleCallback(r.Context(), payments.CallbackData{
 			PaymentID:         cb.InvoiceID,
 			ProviderPaymentID: cb.UUID,
 			Status:            multicardpay.MapStatus(cbStatus),
@@ -340,17 +355,17 @@ func (s *Server) registerPaymentRoutes(mux *http.ServeMux) {
 func writeStartPaymentError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, multicardpay.ErrNotConnected):
-		httpError(w, http.StatusConflict, errors.New(
+		httpx.Error(w, http.StatusConflict, errors.New(
 			"bu restoran karta orqali to'lovni hali ulamagan — "+
 				"naqd pulni tanlang"))
 		return
 	case errors.Is(err, multicardpay.ErrNoFiscalDefaults):
-		httpError(w, http.StatusConflict, errors.New(
+		httpx.Error(w, http.StatusConflict, errors.New(
 			"restoranning to'lov kassasi to'liq sozlanmagan — "+
 				"hozircha naqd pulni tanlang"))
 		return
 	case errors.Is(err, payments.ErrNotConfigured):
-		httpError(w, http.StatusConflict,
+		httpx.Error(w, http.StatusConflict,
 			errors.New("karta orqali to'lov sozlanmagan — naqd pulni tanlang"))
 		return
 	}
@@ -358,56 +373,12 @@ func writeStartPaymentError(w http.ResponseWriter, err error) {
 	// yordam bermaydi.
 	var provErr *payments.ProviderError
 	if errors.As(err, &provErr) && provErr.Code >= 400 && provErr.Code < 500 {
-		httpError(w, http.StatusUnprocessableEntity, errors.New(
+		httpx.Error(w, http.StatusUnprocessableEntity, errors.New(
 			"to'lov tizimi so'rovni rad etdi — restoran bilan bog'laning "+
 				"yoki naqd pulni tanlang"))
 		return
 	}
 	// Qolgani — haqiqatan vaqtinchalik nosozlik.
-	httpError(w, http.StatusBadGateway,
+	httpx.Error(w, http.StatusBadGateway,
 		errors.New("to'lov tizimiga ulanib bo'lmadi, birozdan keyin urinib ko'ring"))
-}
-
-// paymentMethodFromRequest — so'rovdagi to'lov usulini o'qiydi.
-//
-// ┌─ TUZATILGAN NOSOZLIK (bug.md 81-band, SERVER TOMONI) ──────────────┐
-// Avval bu funksiya noma'lum qiymatni JIMGINA naqd deb qabul
-// qilardi. Pul tomonidan bu xavfsiz edi (buyurtma "to'langan" bo'lib
-// qolmasdi), lekin u AYNAN 81-bandni yashirardi:
-//
-//	klient `"payme"` yuboradi → server `cash` yozadi → buyurtma
-//	oshxonaga tushadi → kuryer eshik oldida naqd pul so'raydi.
-//
-// Ilova tomonidagi xato server logida ham, javobda ham ko'rinmasdi.
-//
-// Endi noma'lum qiymat XATO bilan rad etiladi: klientdagi nosozlik
-// birinchi so'rovdayoq chiqadi. Bo'sh qiymat esa avvalgidek naqd —
-// eski klientlar `payment_method` ni umuman yubormaydi.
-// └────────────────────────────────────────────────────────────────────┘
-func paymentMethodFromRequest(v string) (orders.PaymentMethod, error) {
-	switch strings.TrimSpace(strings.ToLower(v)) {
-	case "":
-		// Ko'rsatilmagan — naqd (eski klientlar bilan moslik).
-		return orders.PaymentCash, nil
-	case string(orders.PaymentCash):
-		return orders.PaymentCash, nil
-	case string(orders.PaymentCard):
-		return orders.PaymentCard, nil
-	case string(orders.PaymentWallet):
-		return orders.PaymentWallet, nil
-	default:
-		return "", fmt.Errorf("to'lov usuli qo'llab-quvvatlanmaydi: %q (faqat %q, %q yoki %q)",
-			v, orders.PaymentCash, orders.PaymentCard, orders.PaymentWallet)
-	}
-}
-
-// setPaymentMethod — buyurtmaga to'lov usulini va boshlang'ich holatni
-// qo'yadi. Kartada holat DARHOL "kutilmoqda" bo'ladi — aynan shu
-// qiymat buyurtmani restorandan yashiradi va harakatlanishini
-// to'xtatadi (`orders.Order.AwaitingPayment`).
-func setPaymentMethod(o *orders.Order, m orders.PaymentMethod) {
-	o.PaymentMethod = m
-	if m.RequiresPrepayment() {
-		o.PaymentState = orders.PaymentAwaiting
-	}
 }

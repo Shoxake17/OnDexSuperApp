@@ -1,4 +1,4 @@
-package httpapi
+package images
 
 import (
 	"bytes"
@@ -9,12 +9,21 @@ import (
 	"path/filepath"
 	"strings"
 
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/modules/books"
 	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/modules/media/images"
 )
 
-// uploadQuotaKey — yuklash chegarasi kimga hisoblanadi.
+// HTTP — modulning HTTP qismi (MM-1.3, ADR-003). Bog'liqliklarni
+// kompozitsiya ildizi (httpapi.Server) beradi; kirish qoidasi Auth orqali.
+type HTTP struct {
+	Auth          users.AuthFunc
+	ImageStore    Store
+	UploadLimiter *ratelimit.Limiter
+}
+
+// UploadQuotaKey — yuklash chegarasi kimga hisoblanadi.
 //
 // Restoran xodimi uchun kalit RESTORAN bo'yicha: bir nechta xodim
 // bo'lishi mumkin, lekin bucket va hisob bitta. Adminda `EntityID`
@@ -22,10 +31,10 @@ import (
 // barcha adminlar bitta chelakni bo'lishardi va biri ikkinchisini
 // bloklab qo'yardi.
 //
-// Claims umuman bo'lmasa (bu yo'lda bo'lmasligi kerak, `s.auth`
+// Claims umuman bo'lmasa (bu yo'lda bo'lmasligi kerak, `h.auth`
 // o'tkazmaydi) chegara eng qattiq holatga tushadi: hamma uchun bitta
 // kalit.
-func uploadQuotaKey(c *users.Claims) string {
+func UploadQuotaKey(c *users.Claims) string {
 	if c == nil {
 		return "anon"
 	}
@@ -38,7 +47,7 @@ func uploadQuotaKey(c *users.Claims) string {
 	return "anon"
 }
 
-func (s *Server) registerUploadRoutes(mux *http.ServeMux) {
+func (h *HTTP) RegisterUploads(mux *http.ServeMux) {
 	// maxUploadSize / allowedImageExt — yuklash chegaralari.
 	const maxUploadSize = 5 << 20 // 5MB
 	allowedImageExt := map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".webp": true}
@@ -50,38 +59,38 @@ func (s *Server) registerUploadRoutes(mux *http.ServeMux) {
 	// bitta va uni to'ldirish pul turadi. Admin ham shu chegaraga
 	// tushadi — o'g'irlangan admin tokeni eng xavflisi.
 	allowUpload := func(w http.ResponseWriter, r *http.Request) bool {
-		if s.UploadLimiter == nil {
+		if h.UploadLimiter == nil {
 			return true
 		}
-		key := "upload:" + uploadQuotaKey(claimsFrom(r))
-		if s.UploadLimiter.Allow(key) {
+		key := "upload:" + UploadQuotaKey(users.ClaimsFrom(r))
+		if h.UploadLimiter.Allow(key) {
 			return true
 		}
-		httpError(w, http.StatusTooManyRequests,
+		httpx.Error(w, http.StatusTooManyRequests,
 			errors.New("juda ko'p yuklash — biroz kuting va qayta urining"))
 		return false
 	}
 
-	mux.HandleFunc("POST /uploads", s.auth([]users.Role{users.RoleRestaurant, users.RoleAdmin},
+	mux.HandleFunc("POST /uploads", h.Auth([]users.Role{users.RoleRestaurant, users.RoleAdmin},
 		func(w http.ResponseWriter, r *http.Request) {
 			if !allowUpload(w, r) {
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize)
-			if err := r.ParseMultipartForm(maxUploadSize); err != nil {
-				httpError(w, http.StatusBadRequest, errors.New("fayl juda katta (maks 5MB) yoki formati noto'g'ri"))
+			if err := r.ParseMultipartForm(maxUploadSize); err != nil { //nolint:gosec // G120: tana oldingi qatorda http.MaxBytesReader bilan cheklangan
+				httpx.Error(w, http.StatusBadRequest, errors.New("fayl juda katta (maks 5MB) yoki formati noto'g'ri"))
 				return
 			}
 			file, header, err := r.FormFile("file")
 			if err != nil {
-				httpError(w, http.StatusBadRequest, errors.New("fayl topilmadi (multipart 'file' maydoni kerak)"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("fayl topilmadi (multipart 'file' maydoni kerak)"))
 				return
 			}
 			defer file.Close()
 
 			ext := strings.ToLower(filepath.Ext(header.Filename))
 			if !allowedImageExt[ext] {
-				httpError(w, http.StatusBadRequest, errors.New("faqat jpg, png, webp rasm formatlari qabul qilinadi"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("faqat jpg, png, webp rasm formatlari qabul qilinadi"))
 				return
 			}
 
@@ -94,17 +103,17 @@ func (s *Server) registerUploadRoutes(mux *http.ServeMux) {
 			var webpBytes []byte
 			switch imgType {
 			case "cover":
-				webpBytes, err = images.ProcessCoverImage(file)
+				webpBytes, err = ProcessCoverImage(file)
 			case "banner":
 				// Bosh sahifa / do'kon banneri: tayyor grafika kesilmaydi.
-				webpBytes, err = images.ProcessBannerImage(file)
+				webpBytes, err = ProcessBannerImage(file)
 			case "logo":
-				webpBytes, err = images.ProcessLogoImage(file)
+				webpBytes, err = ProcessLogoImage(file)
 			default:
-				webpBytes, err = images.ProcessProductImage(file)
+				webpBytes, err = ProcessProductImage(file)
 			}
 			if err != nil {
-				httpError(w, http.StatusBadRequest, errors.New("fayl haqiqiy rasm emas yoki buzilgan"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("fayl haqiqiy rasm emas yoki buzilgan"))
 				return
 			}
 
@@ -117,58 +126,58 @@ func (s *Server) registerUploadRoutes(mux *http.ServeMux) {
 			case "logo":
 				prefix = "logos"
 			}
-			key := prefix + "/" + NewID() + ".webp"
-			url, err := uploadImmutable(r.Context(), s.ImageStore, key, webpBytes, "image/webp")
+			key := prefix + "/" + httpx.NewID() + ".webp"
+			url, err := UploadImmutable(r.Context(), h.ImageStore, key, webpBytes, "image/webp")
 			if err != nil {
 				slog.Error("rasm yuklashda xato", "err", err)
-				httpError(w, http.StatusInternalServerError, errors.New("rasm saqlashda xato"))
+				httpx.Error(w, http.StatusInternalServerError, errors.New("rasm saqlashda xato"))
 				return
 			}
-			writeJSON(w, http.StatusCreated, map[string]string{"url": url})
+			httpx.WriteJSON(w, http.StatusCreated, map[string]string{"url": url})
 		}))
 
 	// POST /uploads/book-cover — kitob muqovasi.
 	//
 	// Alohida marshrut, `?type=` emas: kitob muqovasi restoran
 	// bannerining teskarisi (tik, 2:3) va boshqa papkaga tushadi.
-	mux.HandleFunc("POST /uploads/book-cover", s.auth([]users.Role{users.RoleRestaurant, users.RoleAdmin},
+	mux.HandleFunc("POST /uploads/book-cover", h.Auth([]users.Role{users.RoleRestaurant, users.RoleAdmin},
 		func(w http.ResponseWriter, r *http.Request) {
 			if !allowUpload(w, r) {
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize)
-			if err := r.ParseMultipartForm(maxUploadSize); err != nil {
-				httpError(w, http.StatusBadRequest, errors.New("fayl juda katta (maks 5MB) yoki formati noto'g'ri"))
+			if err := r.ParseMultipartForm(maxUploadSize); err != nil { //nolint:gosec // G120: tana oldingi qatorda http.MaxBytesReader bilan cheklangan
+				httpx.Error(w, http.StatusBadRequest, errors.New("fayl juda katta (maks 5MB) yoki formati noto'g'ri"))
 				return
 			}
 			file, header, err := r.FormFile("file")
 			if err != nil {
-				httpError(w, http.StatusBadRequest, errors.New("fayl topilmadi (multipart 'file' maydoni kerak)"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("fayl topilmadi (multipart 'file' maydoni kerak)"))
 				return
 			}
 			defer file.Close()
 
 			if !allowedImageExt[strings.ToLower(filepath.Ext(header.Filename))] {
-				httpError(w, http.StatusBadRequest, errors.New("faqat jpg, png, webp rasm formatlari qabul qilinadi"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("faqat jpg, png, webp rasm formatlari qabul qilinadi"))
 				return
 			}
-			webpBytes, err := images.ProcessBookCoverImage(file)
+			webpBytes, err := ProcessBookCoverImage(file)
 			if err != nil {
-				httpError(w, http.StatusBadRequest, errors.New("fayl haqiqiy rasm emas yoki buzilgan"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("fayl haqiqiy rasm emas yoki buzilgan"))
 				return
 			}
 			// Kalit TASODIFIY: foydalanuvchi bergan fayl nomi kalitga
 			// umuman qo'shilmaydi. Aks holda `../` yoki bir xil nom
 			// bilan boshqa kitobning muqovasini bosib ketish mumkin
 			// bo'lardi.
-			key := "book-covers/" + NewID() + ".webp"
-			url, err := uploadImmutable(r.Context(), s.ImageStore, key, webpBytes, "image/webp")
+			key := "book-covers/" + httpx.NewID() + ".webp"
+			url, err := UploadImmutable(r.Context(), h.ImageStore, key, webpBytes, "image/webp")
 			if err != nil {
 				slog.Error("muqova yuklashda xato", "err", err)
-				httpError(w, http.StatusInternalServerError, errors.New("rasm saqlashda xato"))
+				httpx.Error(w, http.StatusInternalServerError, errors.New("rasm saqlashda xato"))
 				return
 			}
-			writeJSON(w, http.StatusCreated, map[string]string{"url": url})
+			httpx.WriteJSON(w, http.StatusCreated, map[string]string{"url": url})
 		}))
 
 	// POST /uploads/book-pdf — kitob PDF fayli.
@@ -181,7 +190,7 @@ func (s *Server) registerUploadRoutes(mux *http.ServeMux) {
 	// bir marta ajratiladi. Admin panel ikkalasini ham kitob yozuviga
 	// qo'shib yuboradi.
 	// └────────────────────────────────────────────────────────────────────┘
-	mux.HandleFunc("POST /uploads/book-pdf", s.auth([]users.Role{users.RoleRestaurant, users.RoleAdmin},
+	mux.HandleFunc("POST /uploads/book-pdf", h.Auth([]users.Role{users.RoleRestaurant, users.RoleAdmin},
 		func(w http.ResponseWriter, r *http.Request) {
 			if !allowUpload(w, r) {
 				return
@@ -190,19 +199,19 @@ func (s *Server) registerUploadRoutes(mux *http.ServeMux) {
 			// Diskka emas, XOTIRAGA: chegara allaqachon 25MB va
 			// `ParseMultipartForm` ga shu qiymat berilsa vaqtinchalik
 			// fayl umuman yaratilmaydi (tozalanmay qolish xavfi yo'q).
-			if err := r.ParseMultipartForm(books.MaxPDFBytes); err != nil {
-				httpError(w, http.StatusBadRequest, errors.New("fayl juda katta (maks 25MB) yoki formati noto'g'ri"))
+			if err := r.ParseMultipartForm(books.MaxPDFBytes); err != nil { //nolint:gosec // G120: tana oldingi qatorda http.MaxBytesReader bilan cheklangan
+				httpx.Error(w, http.StatusBadRequest, errors.New("fayl juda katta (maks 25MB) yoki formati noto'g'ri"))
 				return
 			}
 			file, header, err := r.FormFile("file")
 			if err != nil {
-				httpError(w, http.StatusBadRequest, errors.New("fayl topilmadi (multipart 'file' maydoni kerak)"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("fayl topilmadi (multipart 'file' maydoni kerak)"))
 				return
 			}
 			defer file.Close()
 
 			if strings.ToLower(filepath.Ext(header.Filename)) != ".pdf" {
-				httpError(w, http.StatusBadRequest, errors.New("faqat PDF qabul qilinadi"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("faqat PDF qabul qilinadi"))
 				return
 			}
 
@@ -211,7 +220,7 @@ func (s *Server) registerUploadRoutes(mux *http.ServeMux) {
 			// ya'ni oqim bo'ylab bir marta o'tish yetmaydi.
 			raw, err := io.ReadAll(file)
 			if err != nil {
-				httpError(w, http.StatusBadRequest, errors.New("fayl o'qilmadi"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("fayl o'qilmadi"))
 				return
 			}
 
@@ -223,25 +232,25 @@ func (s *Server) registerUploadRoutes(mux *http.ServeMux) {
 			// formatni tekshiradi.
 			// └───────────────────────────────────────────────────────────┘
 			if len(raw) < 5 || !bytes.HasPrefix(raw, []byte("%PDF-")) {
-				httpError(w, http.StatusBadRequest, errors.New("fayl haqiqiy PDF emas"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("fayl haqiqiy PDF emas"))
 				return
 			}
 
 			text, pageCount, extractErr := books.ExtractText(bytes.NewReader(raw), int64(len(raw)))
 			if extractErr != nil && !errors.Is(extractErr, books.ErrNoText) {
-				httpError(w, http.StatusBadRequest, extractErr)
+				httpx.Error(w, http.StatusBadRequest, extractErr)
 				return
 			}
 
-			key := "book-pdfs/" + NewID() + ".pdf"
+			key := "book-pdfs/" + httpx.NewID() + ".pdf"
 			// Content-Type MAJBURAN qo'yiladi — klient yuborgan qiymat
 			// ishlatilmaydi. Fayl imzo bo'yicha PDF ekani tekshirilgan,
 			// shuning uchun bu yolg'on emas va brauzerning mazmunni
 			// o'zicha aniqlashiga yo'l qo'ymaydi.
-			url, err := uploadImmutable(r.Context(), s.ImageStore, key, raw, "application/pdf")
+			url, err := UploadImmutable(r.Context(), h.ImageStore, key, raw, "application/pdf")
 			if err != nil {
 				slog.Error("PDF yuklashda xato", "err", err)
-				httpError(w, http.StatusInternalServerError, errors.New("PDF saqlashda xato"))
+				httpx.Error(w, http.StatusInternalServerError, errors.New("PDF saqlashda xato"))
 				return
 			}
 
@@ -255,13 +264,13 @@ func (s *Server) registerUploadRoutes(mux *http.ServeMux) {
 			if errors.Is(extractErr, books.ErrNoText) {
 				resp["warning"] = books.ErrNoText.Error()
 			}
-			writeJSON(w, http.StatusCreated, resp)
+			httpx.WriteJSON(w, http.StatusCreated, resp)
 		}))
 
 	// GET /uploads/* — faqat lokal disk rejimida kerak (R2'da rasmlar
 	// to'g'ridan-to'g'ri R2_PUBLIC_URL orqali, bu serverni chetlab o'tib
 	// ko'rsatiladi). Yozish (yuqoridagi POST) doim himoyalangan.
-	if local, ok := s.ImageStore.(*images.LocalStore); ok {
+	if local, ok := h.ImageStore.(*LocalStore); ok {
 		mux.Handle("GET /uploads/", http.StripPrefix("/uploads/", noDirListing(http.FileServer(http.Dir(local.Dir)))))
 	}
 

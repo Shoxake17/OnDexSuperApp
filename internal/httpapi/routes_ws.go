@@ -1,11 +1,13 @@
 package httpapi
 
 import (
-	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/modules/realtime/ws"
 	"errors"
 	"net/http"
 	"strings"
+
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify/alerts"
+	"chustapp/internal/modules/realtime/ws"
 )
 
 func (s *Server) registerWsRoutes(mux *http.ServeMux) {
@@ -181,6 +183,6 @@ func (s *Server) wsSubscriptionKeys(r *http.Request, userID, entityID, role stri
 			keys = append(keys, orderTopic(orderID))
 		}
 	}
-	keys = append(keys, managerTopicIfRestaurant(role, entityID)...)
+	keys = append(keys, alerts.ManagerTopicIfRestaurant(role, entityID)...)
 	return append(keys, adminTopicIfAdmin(role)...)
 }

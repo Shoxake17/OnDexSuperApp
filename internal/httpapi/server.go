@@ -29,6 +29,7 @@ import (
 	"chustapp/internal/kit/ttlcache"
 	"chustapp/internal/modules/assistant"
 	"chustapp/internal/modules/assistant/voice"
+	"chustapp/internal/modules/books"
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/catalog/banners"
 	"chustapp/internal/modules/catalog/favorites"
@@ -58,6 +59,7 @@ import (
 	"chustapp/internal/modules/payments"
 	"chustapp/internal/modules/payments/mcconnect"
 	"chustapp/internal/modules/payments/octo"
+	"chustapp/internal/modules/payments/paymentshttp"
 	"chustapp/internal/modules/qurt"
 	"chustapp/internal/modules/qurt/qurtorders"
 	"chustapp/internal/modules/realtime/ws"
@@ -516,10 +518,10 @@ func (s *Server) Routes(allowedOrigins []string) http.Handler {
 	s.registerAvatarRoutes(mux)
 	s.registerMerchantRoutes(mux)
 	s.registerMeRoutes(mux)
-	s.registerNotificationRoutes(mux)
+	(&notify.HTTP{Auth: s.auth, Notifications: s.Notifications, PushTokens: s.PushTokens}).RegisterNotifications(mux)
 	s.registerCatalogRoutes(mux)
 	s.registerBannerRoutes(mux)
-	s.registerFavoriteRoutes(mux)
+	(&favorites.HTTP{Auth: s.auth, CatalogRepo: s.CatalogRepo, FavoritesRepo: s.FavoritesRepo}).RegisterFavorites(mux)
 	s.registerOrderRoutes(mux)
 	s.registerRatingRoutes(mux)
 	s.registerTrackingRoutes(mux)
@@ -528,21 +530,22 @@ func (s *Server) Routes(allowedOrigins []string) http.Handler {
 	s.registerFinanceRoutes(mux)
 	s.registerRestaurantSettingsRoutes(mux)
 	s.registerStaffRoutes(mux)
-	s.registerAlertRoutes(mux)
+	(&alerts.HTTP{Auth: s.auth, AlertsSvc: s.AlertsSvc, CatalogRepo: s.CatalogRepo}).RegisterAlerts(mux)
 	s.registerSupportRoutes(mux)
-	s.registerTableRoutes(mux)
+	tablesHTTP := &tables.HTTP{Auth: s.auth, CatalogRepo: s.CatalogRepo, CatalogSvc: s.CatalogSvc, Hub: s.Hub, OrderRepo: s.OrderRepo, OrderSvc: s.OrderSvc, TableOrders: s.TableOrders, TableSvc: s.TableSvc, Telegram: s.Telegram, UserRepo: s.UserRepo}
+	tablesHTTP.RegisterTables(mux)
 	s.registerReservationRoutes(mux)
 	s.registerFlowRoutes(mux)
 	s.registerPickupRoutes(mux)
-	s.registerTableBillRoutes(mux)
+	(&tablebill.HTTP{Auth: s.auth, OrderRepo: s.OrderRepo, Payments: s.Payments, TableBillSvc: s.TableBillSvc, TableSvc: s.TableSvc}).RegisterTablebill(mux)
 	s.registerShopRoutes(mux)
 	s.registerAdminLiveRoutes(mux)
-	s.registerBookRoutes(mux)
-	s.registerWaiterRoutes(mux)
+	(&books.HTTP{Auth: s.auth, BookRepo: s.BookRepo, CatalogRepo: s.CatalogRepo}).RegisterBooks(mux)
+	tablesHTTP.RegisterWaiter(mux)
 	s.registerCourierRoutes(mux)
 	s.registerPromotionRoutes(mux)
-	s.registerPaymentRoutes(mux)
-	s.registerWalletRoutes(mux)
+	(&paymentshttp.HTTP{Auth: s.auth, CatalogRepo: s.CatalogRepo, MC: s.MC, OctoClient: s.OctoClient, OrderRepo: s.OrderRepo, Payments: s.Payments}).RegisterPayments(mux)
+	(&wallet.HTTP{Auth: s.auth, WalletSvc: s.WalletSvc}).RegisterWallet(mux)
 	s.registerAdminRoutes(mux)
 	s.registerAdminStoreRoutes(mux)
 	s.registerQurtRoutes(mux)
@@ -552,8 +555,8 @@ func (s *Server) Routes(allowedOrigins []string) http.Handler {
 	s.registerGeoRoutes(mux)
 	s.registerMapPickerRoutes(mux)
 	s.registerDeliveryMapRoutes(mux)
-	s.registerUploadRoutes(mux)
-	s.registerModel3DRoutes(mux)
+	(&images.HTTP{Auth: s.auth, ImageStore: s.ImageStore, UploadLimiter: s.UploadLimiter}).RegisterUploads(mux)
+	(&model3d.HTTP{Auth: s.auth, CatalogRepo: s.CatalogRepo, Model3D: s.Model3D, Model3DLimiter: s.Model3DLimiter}).RegisterModel3D(mux)
 	s.registerFeatureRoutes(mux)
 	// Tashqi AI agentlar: sherik yuzasi (`/agent/v1/*`) va
 	// foydalanuvchi nazorati (`/me/agent/*`) — ATAYLAB ikki alohida
@@ -563,9 +566,9 @@ func (s *Server) Routes(allowedOrigins []string) http.Handler {
 	s.registerMeAgentRoutes(mux)
 	// Ilova ichidagi AI yordamchi (chat + ovoz). Tashqi agent
 	// yo'lidan MUSTAQIL: oddiy foydalanuvchi JWT'si bilan ishlaydi.
-	s.registerAssistantRoutes(mux)
+	(&assistant.HTTP{Auth: s.auth, Assistant: s.Assistant, AssistantLive: s.AssistantLive, UserRepo: s.UserRepo}).RegisterAssistant(mux)
 	s.registerAssistantLiveRoutes(mux, allowedOrigins)
-	s.registerMeAIToolRoutes(mux)
+	(&assistant.HTTP{Auth: s.auth, UserRepo: s.UserRepo}).RegisterMeAiTools(mux)
 
 	// RS-7: /r/api/* — merchant web panel BFF (cookie -> token), qolganlari
 	// o'zgarishsiz (`panelweb_bff.go`).

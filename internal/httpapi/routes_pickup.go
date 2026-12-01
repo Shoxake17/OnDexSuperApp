@@ -73,7 +73,7 @@ func (s *Server) createPickupOrder(w http.ResponseWriter, r *http.Request, reqIt
 		PickupDiscountPercent: rest.PickupDiscount(),
 		IdempotencyKey:        idempotencyKey,
 	}
-	setPaymentMethod(&o, pm)
+	orders.SetPaymentMethod(&o, pm)
 	created, err := s.OrderSvc.CreateExpecting(r.Context(), &o, expectedTotal)
 	if err != nil {
 		var changed *orders.TotalChangedError

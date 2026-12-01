@@ -304,7 +304,7 @@ func (s *Server) registerQurtRoutes(mux *http.ServeMux) {
 			return
 		}
 		key := "qurt/" + NewID() + ".webp"
-		url, err := uploadImmutable(r.Context(), s.ImageStore, key, webpBytes, "image/webp")
+		url, err := images.UploadImmutable(r.Context(), s.ImageStore, key, webpBytes, "image/webp")
 		if err != nil {
 			slog.Error("qurt rasmini yuklashda xato", "err", err)
 			httpError(w, http.StatusInternalServerError, errors.New("rasm saqlashda xato"))

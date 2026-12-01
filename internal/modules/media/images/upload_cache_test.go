@@ -1,14 +1,12 @@
-package httpapi
+package images
 
 import (
 	"context"
 	"io"
 	"testing"
-
-	"chustapp/internal/modules/media/images"
 )
 
-// recordingStore — `images.Store` (sarlavhasiz) va `optionUploader` ni yozib oladi.
+// recordingStore — `Store` (sarlavhasiz) va `optionUploader` ni yozib oladi.
 type recordingStore struct {
 	plainCalls int
 }
@@ -21,12 +19,12 @@ func (s *recordingStore) Upload(_ context.Context, key string, r io.Reader, _ in
 
 type optionStore struct {
 	recordingStore
-	gotOpt  images.UploadOptions
+	gotOpt  UploadOptions
 	gotKey  string
 	gotSize int64
 }
 
-func (s *optionStore) UploadWithOptions(_ context.Context, key string, r io.Reader, size int64, opt images.UploadOptions) (string, error) {
+func (s *optionStore) UploadWithOptions(_ context.Context, key string, r io.Reader, size int64, opt UploadOptions) (string, error) {
 	s.gotOpt, s.gotKey, s.gotSize = opt, key, size
 	_, _ = io.Copy(io.Discard, r)
 	return "https://cdn.example/" + key, nil
@@ -35,7 +33,7 @@ func (s *optionStore) UploadWithOptions(_ context.Context, key string, r io.Read
 // R2 (sarlavhalarni biladi): immutable Cache-Control va to'g'ri Content-Type yuboriladi.
 func TestUploadImmutable_UsesHeadersWhenSupported(t *testing.T) {
 	st := &optionStore{}
-	url, err := uploadImmutable(context.Background(), st, "logos/abc.webp", []byte("12345"), "image/webp")
+	url, err := UploadImmutable(context.Background(), st, "logos/abc.webp", []byte("12345"), "image/webp")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +54,7 @@ func TestUploadImmutable_UsesHeadersWhenSupported(t *testing.T) {
 // Lokal disk (dev): sarlavha tushunchasi yo'q, oddiy Upload ishlaydi.
 func TestUploadImmutable_FallsBackToPlainUpload(t *testing.T) {
 	st := &recordingStore{}
-	url, err := uploadImmutable(context.Background(), st, "logos/abc.webp", []byte("12345"), "image/webp")
+	url, err := UploadImmutable(context.Background(), st, "logos/abc.webp", []byte("12345"), "image/webp")
 	if err != nil {
 		t.Fatal(err)
 	}

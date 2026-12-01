@@ -10,26 +10,36 @@
 // tashqi xizmat bilan gaplashadi. Kalit hech qachon tarmoqqa mijozga
 // qarab ketmaydi.
 // └───────────────────────────────────────────────────────────────────┘
-package httpapi
+package model3d
 
 import (
 	"errors"
 	"net/http"
 
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/identity/users"
-	"chustapp/internal/modules/media/model3d"
 )
 
-func (s *Server) registerModel3DRoutes(mux *http.ServeMux) {
+// HTTP — modulning HTTP qismi (MM-1.3, ADR-003). Bog'liqliklarni
+// kompozitsiya ildizi (httpapi.Server) beradi; kirish qoidasi Auth orqali.
+type HTTP struct {
+	Auth           users.AuthFunc
+	CatalogRepo    catalog.Repository
+	Model3D        *Service
+	Model3DLimiter *ratelimit.Limiter
+}
+
+func (h *HTTP) RegisterModel3D(mux *http.ServeMux) {
 	staff := []users.Role{users.RoleRestaurant, users.RoleAdmin}
 
 	// POST /restaurants/{id}/products/{productId}/model3d
 	// Generatsiyani boshlaydi. TEZ qaytadi (202): model bir necha
 	// daqiqada tayyor bo'ladi va panel WebSocket orqali xabar oladi.
-	mux.HandleFunc("POST /restaurants/{id}/products/{productId}/model3d", s.auth(staff,
+	mux.HandleFunc("POST /restaurants/{id}/products/{productId}/model3d", h.Auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
-			p, restaurantID, ok := s.productForStaff(w, r)
+			p, restaurantID, ok := h.productForStaff(w, r)
 			if !ok {
 				return
 			}
@@ -43,17 +53,17 @@ func (s *Server) registerModel3DRoutes(mux *http.ServeMux) {
 			// Kalit — RESTORAN bo'yicha (IP emas): bitta restoranning
 			// bir nechta xodimi bo'lishi mumkin, lekin hisob bitta.
 			// └───────────────────────────────────────────────────────┘
-			if s.Model3DLimiter != nil && !s.Model3DLimiter.Allow("model3d:"+restaurantID) {
-				httpError(w, http.StatusTooManyRequests,
+			if h.Model3DLimiter != nil && !h.Model3DLimiter.Allow("model3d:"+restaurantID) {
+				httpx.Error(w, http.StatusTooManyRequests,
 					errors.New("juda ko'p so'rov — biroz kuting va qayta urining"))
 				return
 			}
 
-			if err := s.Model3D.Start(r.Context(), p); err != nil {
-				httpError(w, model3dStatus(err), err)
+			if err := h.Model3D.Start(r.Context(), p); err != nil {
+				httpx.Error(w, model3dStatus(err), err)
 				return
 			}
-			writeJSON(w, http.StatusAccepted, map[string]any{
+			httpx.WriteJSON(w, http.StatusAccepted, map[string]any{
 				"status":     p.Model3DStatus,
 				"product_id": p.ID,
 			})
@@ -61,17 +71,17 @@ func (s *Server) registerModel3DRoutes(mux *http.ServeMux) {
 
 	// DELETE /restaurants/{id}/products/{productId}/model3d
 	// Modelni taomdan uzadi (masalan natija sifatsiz chiqqan bo'lsa).
-	mux.HandleFunc("DELETE /restaurants/{id}/products/{productId}/model3d", s.auth(staff,
+	mux.HandleFunc("DELETE /restaurants/{id}/products/{productId}/model3d", h.Auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
-			p, _, ok := s.productForStaff(w, r)
+			p, _, ok := h.productForStaff(w, r)
 			if !ok {
 				return
 			}
-			if err := s.Model3D.Remove(r.Context(), p); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+			if err := h.Model3D.Remove(r.Context(), p); err != nil {
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]bool{"removed": true})
+			httpx.WriteJSON(w, http.StatusOK, map[string]bool{"removed": true})
 		}))
 }
 
@@ -86,32 +96,32 @@ func (s *Server) registerModel3DRoutes(mux *http.ServeMux) {
 //
 // Uchinchisi shart: ikkinchisisiz ham restoran o'z ID'sini yozib,
 // boshqa restoranning taom ID'sini qo'shib yuborishi mumkin edi.
-func (s *Server) productForStaff(w http.ResponseWriter, r *http.Request) (*catalog.Product, string, bool) {
-	if s.Model3D == nil {
-		unavailable(w, "3D model xizmati sozlanmagan")
+func (h *HTTP) productForStaff(w http.ResponseWriter, r *http.Request) (*catalog.Product, string, bool) {
+	if h.Model3D == nil {
+		httpx.Unavailable(w, "3D model xizmati sozlanmagan")
 		return nil, "", false
 	}
 
 	restaurantID := r.PathValue("id")
 	productID := r.PathValue("productId")
-	claims := claimsFrom(r)
+	claims := users.ClaimsFrom(r)
 	if claims.Role == users.RoleRestaurant && claims.EntityID != restaurantID {
-		httpError(w, http.StatusForbidden,
+		httpx.Error(w, http.StatusForbidden,
 			errors.New("boshqa restoran menyusini o'zgartirib bo'lmaydi"))
 		return nil, "", false
 	}
 
-	products, err := s.CatalogRepo.GetProductsByIDs(r.Context(), []string{productID})
+	products, err := h.CatalogRepo.GetProductsByIDs(r.Context(), []string{productID})
 	if err != nil {
-		httpError(w, http.StatusInternalServerError, err)
+		httpx.Error(w, http.StatusInternalServerError, err)
 		return nil, "", false
 	}
 	if len(products) == 0 {
-		httpError(w, http.StatusNotFound, catalog.ErrNotFound)
+		httpx.Error(w, http.StatusNotFound, catalog.ErrNotFound)
 		return nil, "", false
 	}
 	if products[0].RestaurantID != restaurantID {
-		httpError(w, http.StatusForbidden,
+		httpx.Error(w, http.StatusForbidden,
 			errors.New("bu taom sizning restoraningizga tegishli emas"))
 		return nil, "", false
 	}
@@ -124,19 +134,19 @@ func (s *Server) productForStaff(w http.ResponseWriter, r *http.Request) (*catal
 // bu yerda faqat kod tanlanadi — xabar ikki joyda takrorlanmaydi.
 func model3dStatus(err error) int {
 	switch {
-	case errors.Is(err, model3d.ErrNoImage):
+	case errors.Is(err, ErrNoImage):
 		return http.StatusBadRequest
-	case errors.Is(err, model3d.ErrBusy):
+	case errors.Is(err, ErrBusy):
 		return http.StatusConflict
-	case errors.Is(err, model3d.ErrNotFound):
+	case errors.Is(err, ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, model3d.ErrNoCredit):
+	case errors.Is(err, ErrNoCredit):
 		// 402: bu server nosozligi EMAS, hisobdagi mablag' holati.
 		// 5xx bo'lsa xabar yashirilardi (`httpError`) va restoran
 		// "server xatosi" ni ko'rib, sababini bilmasdan qayta-qayta
 		// urinaverardi.
 		return http.StatusPaymentRequired
-	case errors.Is(err, model3d.ErrProviderBusy):
+	case errors.Is(err, ErrProviderBusy):
 		return http.StatusTooManyRequests
 	default:
 		return http.StatusBadGateway // tashqi xizmat javob bermadi

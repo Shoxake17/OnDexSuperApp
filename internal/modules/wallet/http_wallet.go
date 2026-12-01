@@ -1,26 +1,34 @@
-package httpapi
+package wallet
 
 import (
 	"net/http"
 	"strconv"
 
-	"chustapp/internal/modules/wallet"
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/modules/identity/users"
 )
+
+// HTTP — modulning HTTP qismi (MM-1.3, ADR-003). Bog'liqliklarni
+// kompozitsiya ildizi (httpapi.Server) beradi; kirish qoidasi Auth orqali.
+type HTTP struct {
+	Auth      users.AuthFunc
+	WalletSvc *Service
+}
 
 // OnDex Wallet — mijozning platforma ichidagi hisobi. Reja va qoidalar:
 // F:\ChustApp\ondexwallet.md.
-func (s *Server) registerWalletRoutes(mux *http.ServeMux) {
+func (h *HTTP) RegisterWallet(mux *http.ServeMux) {
 	// GET /wallet — balans va so'nggi harakatlar tarixi.
-	mux.HandleFunc("GET /wallet", s.auth(nil,
+	mux.HandleFunc("GET /wallet", h.Auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
-			if s.WalletSvc == nil {
-				unavailable(w, "OnDex Wallet sozlanmagan")
+			if h.WalletSvc == nil {
+				httpx.Unavailable(w, "OnDex Wallet sozlanmagan")
 				return
 			}
-			userID := claimsFrom(r).Subject
-			balance, err := s.WalletSvc.Balance(r.Context(), userID)
+			userID := users.ClaimsFrom(r).Subject
+			balance, err := h.WalletSvc.Balance(r.Context(), userID)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			limit := 50
@@ -29,9 +37,9 @@ func (s *Server) registerWalletRoutes(mux *http.ServeMux) {
 					limit = n
 				}
 			}
-			list, err := s.WalletSvc.ListTransactions(r.Context(), userID, limit)
+			list, err := h.WalletSvc.ListTransactions(r.Context(), userID, limit)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			out := make([]map[string]any, 0, len(list))
@@ -47,10 +55,10 @@ func (s *Server) registerWalletRoutes(mux *http.ServeMux) {
 			// can_spend_min_tiyin — checkout klienti wallet'ni to'lov
 			// usuli sifatida QACHON ko'rsatishni shundan biladi: balans
 			// shu chegaradan HAM, buyurtma summasidan HAM katta-teng
-			// bo'lishi kerak (`wallet.Service.CanSpend`).
-			writeJSON(w, http.StatusOK, map[string]any{
+			// bo'lishi kerak (`Service.CanSpend`).
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{
 				"balance_tiyin":       balance,
-				"can_spend_min_tiyin": wallet.SpendMinBalanceTiyin,
+				"can_spend_min_tiyin": SpendMinBalanceTiyin,
 				"transactions":        out,
 			})
 		}))
