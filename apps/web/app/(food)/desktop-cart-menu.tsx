@@ -252,7 +252,7 @@ function CartBlock({
                 type="button"
                 onClick={onToggleExpand}
                 aria-label={`Yana ${hidden} ta mahsulotni ko'rsatish`}
-                className="flex h-[62px] w-[62px] shrink-0 items-center justify-center rounded-xl bg-white/10 text-sm font-bold text-white/70 transition-colors hover:bg-white/[0.18] hover:text-white"
+                className="flex h-[62px] w-[62px] shrink-0 items-center justify-center rounded-xl bg-white/10 text-sm font-bold text-white/70 transition-colors hover:bg-white/18 hover:text-white"
               >
                 +{hidden}
               </button>
@@ -275,7 +275,7 @@ function CartBlock({
         <Link
           href={`/restaurants/${restaurantId}`}
           onClick={onGo}
-          className="flex h-11 flex-1 items-center justify-center rounded-xl bg-white/10 text-sm font-semibold transition-colors hover:bg-white/[0.16]"
+          className="flex h-11 flex-1 items-center justify-center rounded-xl bg-white/10 text-sm font-semibold transition-colors hover:bg-white/16"
         >
           Menyuga
         </Link>

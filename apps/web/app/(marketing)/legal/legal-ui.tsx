@@ -53,7 +53,7 @@ export const OPERATOR = {
 export function req(value: string): ReactNode {
   if (value) return value;
   return (
-    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">
+    <span className="rounded-sm bg-amber-100 px-1.5 py-0.5 text-amber-900">
       to‘ldirilishi kerak
     </span>
   );
@@ -160,7 +160,7 @@ export function DataTable({
 }) {
   return (
     <div className="mt-4 overflow-x-auto">
-      <table className="w-full min-w-[42rem] border-collapse text-sm">
+      <table className="w-full min-w-2xl border-collapse text-sm">
         <thead>
           <tr className="border-b border-neutral-300 text-left align-bottom">
             <th className="py-2 pr-4 font-semibold">Qanday ma’lumot</th>

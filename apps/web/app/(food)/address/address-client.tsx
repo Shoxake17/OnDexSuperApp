@@ -269,7 +269,7 @@ function AddressPicker() {
         <button
           type="button"
           onClick={() => goBack(() => router.back())}
-          className="absolute left-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur"
+          className="absolute left-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm"
           aria-label="Orqaga"
         >
           <ArrowLeft size={22} />
@@ -279,7 +279,7 @@ function AddressPicker() {
           type="button"
           onClick={goToMyLocation}
           disabled={locating}
-          className="absolute bottom-3 right-3 flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur disabled:opacity-60"
+          className="absolute bottom-3 right-3 flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm disabled:opacity-60"
           aria-label="Mening joylashuvim"
         >
           <LocateFixed size={22} className={locating ? "animate-pulse" : ""} />
@@ -364,7 +364,7 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={label}
-        className="w-full bg-transparent text-base text-white outline-none placeholder:text-neutral-500"
+        className="w-full bg-transparent text-base text-white outline-hidden placeholder:text-neutral-500"
       />
     </label>
   );

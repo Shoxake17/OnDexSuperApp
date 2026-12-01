@@ -259,7 +259,7 @@ export default function DesktopCheckoutDialog({
           <div className="ondex-scroll min-h-0 flex-1 overflow-y-auto px-6 pb-2">
             {/* ── Manzil (stol rejimida umuman kerak emas) ─────────── */}
             {!table && (
-              <section className="rounded-2xl bg-white/[0.05] p-4">
+              <section className="rounded-2xl bg-white/5 p-4">
                 <div className="flex items-start gap-3">
                   <MapPin size={18} className="mt-0.5 shrink-0 text-white/50" />
                   <div className="min-w-0 flex-1">
@@ -273,7 +273,7 @@ export default function DesktopCheckoutDialog({
                   <button
                     type="button"
                     onClick={() => setAddressOpen(true)}
-                    className="shrink-0 rounded-xl bg-white/10 px-3.5 py-2 text-[13px] font-semibold transition-colors hover:bg-white/[0.16]"
+                    className="shrink-0 rounded-xl bg-white/10 px-3.5 py-2 text-[13px] font-semibold transition-colors hover:bg-white/16"
                   >
                     {address ? "O'zgartirish" : "Tanlash"}
                   </button>
@@ -283,7 +283,7 @@ export default function DesktopCheckoutDialog({
 
             {/* ── Stol rejimi: mehmonlar soni ──────────────────────── */}
             {table && (
-              <section className="rounded-2xl bg-white/[0.05] p-4">
+              <section className="rounded-2xl bg-white/5 p-4">
                 <p className="text-[12px] text-white/40">Necha kishisiz?</p>
                 <div className="mt-2 flex gap-2">
                   {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -294,7 +294,7 @@ export default function DesktopCheckoutDialog({
                       className={`h-10 w-10 rounded-xl text-sm font-bold transition-colors ${
                         partySize === n
                           ? "bg-brand text-white"
-                          : "bg-white/10 text-white/70 hover:bg-white/[0.16]"
+                          : "bg-white/10 text-white/70 hover:bg-white/16"
                       }`}
                     >
                       {n}
@@ -305,7 +305,7 @@ export default function DesktopCheckoutDialog({
             )}
 
             {/* ── Savat tarkibi ─────────────────────────────────────── */}
-            <section className="mt-3 rounded-2xl bg-white/[0.05] p-4">
+            <section className="mt-3 rounded-2xl bg-white/5 p-4">
               <p className="text-[12px] text-white/40">Buyurtma tarkibi</p>
               <div className="mt-2.5 space-y-2.5">
                 {lines.map(({ id, product, qty }) => {
@@ -342,7 +342,7 @@ export default function DesktopCheckoutDialog({
             </section>
 
             {/* ── To'lov usuli ──────────────────────────────────────── */}
-            <section className="mt-3 rounded-2xl bg-white/[0.05] p-4">
+            <section className="mt-3 rounded-2xl bg-white/5 p-4">
               <p className="text-[12px] text-white/40">To'lov usuli</p>
               <div className="mt-2.5 grid grid-cols-2 gap-2.5">
                 <PayOption
@@ -467,7 +467,7 @@ function PayOption({
       className={`flex h-12 items-center justify-center gap-2 rounded-xl text-[14px] font-semibold transition-colors ${
         active
           ? "bg-brand text-white"
-          : "bg-white/10 text-white/70 hover:bg-white/[0.16]"
+          : "bg-white/10 text-white/70 hover:bg-white/16"
       }`}
     >
       <Icon size={17} />

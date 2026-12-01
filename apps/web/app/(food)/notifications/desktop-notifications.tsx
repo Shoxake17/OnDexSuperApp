@@ -78,7 +78,7 @@ export default function DesktopNotifications({
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold hover:bg-white/[0.16]"
+              className="rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold hover:bg-white/16"
             >
               Qaytadan urinish
             </button>

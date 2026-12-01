@@ -108,7 +108,7 @@ export default function CartPage() {
 
   return (
     <MobileSheet className="pb-28">
-        <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-neutral-200 bg-white/95 px-4 pb-3 pt-2.5 backdrop-blur dark:border-neutral-800 dark:bg-[#1A1A1A]/95 md:dark:bg-[#121212]/95">
+        <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-neutral-200 bg-white/95 px-4 pb-3 pt-2.5 backdrop-blur-sm dark:border-neutral-800 dark:bg-[#1A1A1A]/95 md:dark:bg-[#121212]/95">
           <BackButton onClick={() => router.push(`/restaurants/${restaurantId}`)} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-base font-semibold">

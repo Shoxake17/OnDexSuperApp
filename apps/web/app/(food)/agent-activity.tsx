@@ -93,7 +93,7 @@ function ActivityBar({ text }: { text: string }) {
       aria-live="polite"
       className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center px-3 pt-3"
     >
-      <div className="pointer-events-auto flex max-w-md items-center gap-2.5 rounded-2xl bg-neutral-900/92 px-3.5 py-2.5 text-white shadow-lg backdrop-blur">
+      <div className="pointer-events-auto flex max-w-md items-center gap-2.5 rounded-2xl bg-neutral-900/92 px-3.5 py-2.5 text-white shadow-lg backdrop-blur-sm">
         <span className="relative flex h-2 w-2 shrink-0">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand opacity-75" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-brand" />

@@ -1,6 +1,44 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+
+/* ┌─ QORONG'I REJIM O'CHIRILGAN (2026-08-17) ──────────────────────────┐
+   Ilova FAQAT yorug' mavzuda. Tailwind v4 da sozlama shu yerda (v3 dagi
+   `tailwind.config.ts` -> `darkMode: "class"` o'rniga, 2026-12-01).
+
+   NEGA 69 ta `dark:` sinfni o'chirib emas: standart holatda `dark:`
+   TELEFON sozlamasiga qarab o'zi yoqilardi. Endi u faqat
+   `<html class="dark">` bo'lganda ishlaydi, bu sinf esa hech qayerda
+   qo'yilmaydi - sinflar kodda qoladi, lekin qo'llanmaydi.
+
+   Qorong'i rejim kerak bo'lsa: bu qatorni o'chirish (media'ga qaytadi)
+   yoki `<html>` ga `dark` qo'yadigan almashtirgich yetarli. Qattiq
+   yozilgan ranglar uchun pastdagi `body` bloki va `lib/telegram.ts`.
+   └──────────────────────────────────────────────────────────────────┘ */
+@custom-variant dark (&:is(.dark *));
+
+/* OnDex brend to'q sariq rangi - logotipdagi "Dex", faol pastki menyu
+   elementi va QR tugmasi. Rebrendda faqat shu qatorlar o'zgaradi. */
+@theme {
+  --color-brand: #f4511e;
+  --color-brand-light: #ff7043;
+}
+
+/*
+  The default border color has changed to `currentcolor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
 
 /* Real bug found via live browser testing (Phase 5 checkout): several
    components use `dark:bg-black`/`dark:bg-neutral-900` for sticky bars

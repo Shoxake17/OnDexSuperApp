@@ -363,7 +363,7 @@ function PhoneStep({
           onChange={(e) =>
             onDigits(e.target.value.replace(/\D/g, "").slice(0, PHONE_DIGITS))
           }
-          className="min-w-0 flex-1 bg-transparent px-2.5 text-[14.5px] outline-none"
+          className="min-w-0 flex-1 bg-transparent px-2.5 text-[14.5px] outline-hidden"
           style={{ color: TEXT }}
           autoFocus
         />
@@ -441,7 +441,7 @@ function PasswordInput({
         autoCorrect="off"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-full min-w-0 flex-1 bg-transparent px-3 text-[14.5px] outline-none"
+        className="h-full min-w-0 flex-1 bg-transparent px-3 text-[14.5px] outline-hidden"
         style={{ color: TEXT }}
       />
       <button
@@ -580,7 +580,7 @@ function CodeStep({
               clearError();
               fill(e.clipboardData.getData("text"), 0);
             }}
-            className="h-[54px] w-full min-w-0 rounded-[11px] border bg-white text-center text-[21px] font-bold outline-none transition-colors placeholder:font-normal placeholder:text-[18px]"
+            className="h-[54px] w-full min-w-0 rounded-[11px] border bg-white text-center text-[21px] font-bold outline-hidden transition-colors placeholder:font-normal placeholder:text-[18px]"
             style={{
               color: TEXT,
               borderColor: error ? "#F87171" : digit ? BRAND : BORDER,

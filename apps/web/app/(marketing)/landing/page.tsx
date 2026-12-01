@@ -278,7 +278,7 @@ function SocialRow({ idPrefix }: { idPrefix: string }) {
           title={label}
           target="_blank"
           rel="noopener noreferrer"
-          className="rounded-full transition-transform hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className="rounded-full transition-transform hover:scale-110 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           {Icon === InstagramIcon ? (
             <InstagramIcon className="h-7 w-7" gradientId={`${idPrefix}-instagram`} />
@@ -550,7 +550,7 @@ function DownloadBanner() {
 
         <a
           href={ANDROID_DOWNLOAD_PATH}
-          className="inline-flex shrink-0 items-center gap-2 rounded-2xl bg-white px-6 py-3.5 text-[15px] font-bold text-brand shadow-sm transition-transform hover:scale-[1.02]"
+          className="inline-flex shrink-0 items-center gap-2 rounded-2xl bg-white px-6 py-3.5 text-[15px] font-bold text-brand shadow-xs transition-transform hover:scale-[1.02]"
         >
           Ilovani yuklab olish
           <ArrowRight className="h-[18px] w-[18px]" />

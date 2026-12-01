@@ -180,13 +180,13 @@ function CategoryRow({
 
       {canLeft && (
         <>
-          <div className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#141414] to-transparent" />
+          <div className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-linear-to-r from-[#141414] to-transparent" />
           <ScrollButton side="left" onClick={() => nudge(-1)} />
         </>
       )}
       {canRight && (
         <>
-          <div className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-[#141414] to-transparent" />
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-linear-to-l from-[#141414] to-transparent" />
           <ScrollButton side="right" onClick={() => nudge(1)} />
         </>
       )}
@@ -230,7 +230,7 @@ function Pill({
       type="button"
       onClick={onClick}
       className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
-        active ? "bg-brand text-white" : "bg-white/10 text-white/80 hover:bg-white/[0.16]"
+        active ? "bg-brand text-white" : "bg-white/10 text-white/80 hover:bg-white/16"
       }`}
     >
       {children}

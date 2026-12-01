@@ -185,7 +185,7 @@ function MobileHome({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Restoran yoki taom qidirish..."
-                  className="w-full bg-transparent py-2.5 text-base outline-none"
+                  className="w-full bg-transparent py-2.5 text-base outline-hidden"
                 />
               </div>
               <button

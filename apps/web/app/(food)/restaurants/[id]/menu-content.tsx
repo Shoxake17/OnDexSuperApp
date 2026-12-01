@@ -256,7 +256,7 @@ export default function MenuContent({
 
   return (
     <MobileSheet className="pb-24">
-      <div className="sticky top-0 z-10 border-b border-neutral-200 bg-white/95 px-4 pb-3 pt-2.5 backdrop-blur dark:border-neutral-800 dark:bg-[#1A1A1A]/95 md:dark:bg-[#121212]/95">
+      <div className="sticky top-0 z-10 border-b border-neutral-200 bg-white/95 px-4 pb-3 pt-2.5 backdrop-blur-sm dark:border-neutral-800 dark:bg-[#1A1A1A]/95 md:dark:bg-[#121212]/95">
         <div className="flex items-center gap-2">
           <BackButton onClick={() => goBack(() => router.push("/"))} />
           {/* Logo + nom O'RTADA — chap/o'ngdagi tugmalar bir xil
@@ -376,7 +376,7 @@ export default function MenuContent({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Taom qidirish..."
-                  className="w-full bg-transparent py-2.5 text-base outline-none"
+                  className="w-full bg-transparent py-2.5 text-base outline-hidden"
                 />
               </div>
               <button

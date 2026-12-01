@@ -74,7 +74,7 @@ export function LandingHeader({ items }: { items: LandingNavItem[] }) {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-neutral-100 bg-white/90 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-neutral-100 bg-white/90 backdrop-blur-sm">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
         <a href="#bosh" onClick={(e) => go(e, "bosh")} aria-label="OnDex — bosh sahifa">
           <OndexLogo size={30} />
@@ -110,7 +110,7 @@ export function LandingHeader({ items }: { items: LandingNavItem[] }) {
           </a>
           <a
             href={ANDROID_DOWNLOAD_PATH}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-light"
+            className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-brand-light"
           >
             <span className="hidden sm:inline">Ilovani yuklab olish</span>
             <span className="sm:hidden">Yuklab olish</span>

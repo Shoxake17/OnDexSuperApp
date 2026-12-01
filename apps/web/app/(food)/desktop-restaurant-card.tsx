@@ -57,7 +57,7 @@ export default function DesktopRestaurantCard({
             balandlikda (rasm nisbati har xil bo'lsa ham).
             └─────────────────────────────────────────────────────────┘ */}
         {r.cover_url ? (
-          <div className="aspect-[267/133] w-full">
+          <div className="aspect-267/133 w-full">
             {/* eslint-disable-next-line @next/next/no-img-element -- manzil muhitga qarab dinamik (R2/lokal disk), `next/image` uchun `remotePatterns` oldindan belgilab bo'lmaydi */}
             <img
               src={fullImageUrl(r.cover_url)}
@@ -66,7 +66,7 @@ export default function DesktopRestaurantCard({
             />
           </div>
         ) : (
-          <div className="flex aspect-[267/133] w-full items-center justify-center text-white/20">
+          <div className="flex aspect-267/133 w-full items-center justify-center text-white/20">
             <Store size={44} />
           </div>
         )}

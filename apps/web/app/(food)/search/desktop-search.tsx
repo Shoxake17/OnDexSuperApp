@@ -158,7 +158,7 @@ function ReloadButton() {
     <button
       type="button"
       onClick={() => window.location.reload()}
-      className="shrink-0 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold hover:bg-white/[0.16]"
+      className="shrink-0 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold hover:bg-white/16"
     >
       Qaytadan urinish
     </button>

@@ -234,7 +234,7 @@ function Field({
   return (
     <label
       className={`block rounded-2xl px-4 py-2.5 transition-colors ${
-        readOnly ? "bg-white/[0.04]" : "bg-white/[0.07] focus-within:bg-white/10"
+        readOnly ? "bg-white/4" : "bg-white/[0.07] focus-within:bg-white/10"
       }`}
     >
       <span className="block text-[12px] text-white/40">{label}</span>
@@ -243,7 +243,7 @@ function Field({
         onChange={(e) => onChange?.(e.target.value)}
         readOnly={readOnly}
         maxLength={64}
-        className={`w-full bg-transparent text-[16px] font-medium outline-none ${
+        className={`w-full bg-transparent text-[16px] font-medium outline-hidden ${
           readOnly ? "text-white/55" : "text-white"
         }`}
       />

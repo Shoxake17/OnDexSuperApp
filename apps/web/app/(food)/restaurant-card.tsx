@@ -57,7 +57,7 @@ export default function RestaurantCard({
           Ikkala ko'rinishda bir xil bo'lishi muhim: bitta restoran
           telefonda va kompyuterda boshqacha qirqilgan ko'rinmasin. */}
       {cover ? (
-        <div className="aspect-[267/133] w-full">
+        <div className="aspect-267/133 w-full">
           {/* eslint-disable-next-line @next/next/no-img-element -- manzil muhitga qarab dinamik (R2/lokal disk), next/image uchun `remotePatterns` oldindan belgilab bo'lmaydi */}
           <img
             src={fullImageUrl(cover)}
@@ -67,7 +67,7 @@ export default function RestaurantCard({
           />
         </div>
       ) : (
-        <div className="flex aspect-[267/133] w-full items-center justify-center text-white/25">
+        <div className="flex aspect-267/133 w-full items-center justify-center text-white/25">
           <Store size={64} />
         </div>
       )}
@@ -78,12 +78,12 @@ export default function RestaurantCard({
           ASL holida chiziladi.
 
           Matn o'qilishi gradient bilan emas, HARF SOYASI bilan
-          ta'minlanadi (`drop-shadow`): soya faqat harflar atrofida
+          ta'minlanadi (`drop-shadow-sm`): soya faqat harflar atrofida
           bo'ladi, rasmning o'ziga tegmaydi.
           └─────────────────────────────────────────────────────────────┘ */}
 
       <span
-        className={`absolute right-4 top-4 max-w-[70%] truncate rounded-full bg-white px-3 py-1.5 text-xs font-bold shadow-sm ${
+        className={`absolute right-4 top-4 max-w-[70%] truncate rounded-full bg-white px-3 py-1.5 text-xs font-bold shadow-xs ${
           status.open ? "text-green-600" : "text-red-600"
         }`}
       >
@@ -147,7 +147,7 @@ export default function RestaurantCard({
 
 function Chip({ children }: { children: React.ReactNode }) {
   return (
-    <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 shadow-sm">
+    <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 shadow-xs">
       {children}
     </span>
   );

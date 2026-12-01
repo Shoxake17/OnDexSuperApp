@@ -91,7 +91,7 @@ export default function QrScanButton() {
         disabled={busy}
         aria-label="Stol QR kodini skanerlash"
         // `-mt-7` — tugma menyu chizig'idan yuqoriga ko'tarilib turadi
-        // (maketdagi asosiy urg'u). `ring` fon rangida: menyu chizig'i
+        // (maketdagi asosiy urg'u). `ring-3` fon rangida: menyu chizig'i
         // tugmaning ostidan o'tib ketmasin.
         className="-mt-7 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-lg ring-4 ring-white transition-transform active:scale-95 disabled:opacity-60 dark:ring-[#1A1A1A]"
       >

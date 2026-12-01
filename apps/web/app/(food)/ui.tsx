@@ -109,7 +109,7 @@ export function SheetHandle({ overlay = false }: { overlay?: boolean }) {
   if (overlay) {
     return (
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center pt-2.5">
-        <div className="h-1 w-10 rounded-full bg-black/30 shadow-sm" />
+        <div className="h-1 w-10 rounded-full bg-black/30 shadow-xs" />
       </div>
     );
   }

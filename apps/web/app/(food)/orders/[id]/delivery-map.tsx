@@ -260,7 +260,7 @@ export default function DeliveryMap({
     <div
       className={
         dark
-          ? "rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+          ? "rounded-2xl border border-white/10 bg-white/3 p-4"
           : "rounded-2xl border border-neutral-200 p-3.5 dark:border-neutral-800"
       }
     >

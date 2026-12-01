@@ -393,7 +393,7 @@ function Field({
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-11 w-full rounded-xl bg-white/[0.07] px-3.5 text-[14px] outline-none transition-colors focus:bg-white/10"
+        className="h-11 w-full rounded-xl bg-white/[0.07] px-3.5 text-[14px] outline-hidden transition-colors focus:bg-white/10"
       />
     </label>
   );

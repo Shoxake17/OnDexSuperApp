@@ -113,7 +113,7 @@ export default function DesktopNavbar({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={placeholder}
-            className="w-full min-w-0 bg-transparent text-sm text-white placeholder:text-white/50 outline-none"
+            className="w-full min-w-0 bg-transparent text-sm text-white placeholder:text-white/50 outline-hidden"
           />
         </form>
 
@@ -138,7 +138,7 @@ export default function DesktopNavbar({
             }
             setAddressOpen(true);
           }}
-          className="flex shrink-0 items-center gap-2 rounded-full bg-white/10 px-4 py-2.5 text-sm font-medium transition-colors hover:bg-white/[0.16]"
+          className="flex shrink-0 items-center gap-2 rounded-full bg-white/10 px-4 py-2.5 text-sm font-medium transition-colors hover:bg-white/16"
         >
           <MapPin size={16} className="text-white/60" />
           <span className="max-w-[160px] truncate">{addressLabel}</span>
@@ -285,7 +285,7 @@ function UserMenu() {
         }}
         aria-label="Bildirishnomalar"
         aria-expanded={panel === "notifications"}
-        className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 transition-colors hover:bg-white/[0.16]"
+        className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 transition-colors hover:bg-white/16"
       >
         <Bell size={18} />
         {unread > 0 && (
@@ -301,7 +301,7 @@ function UserMenu() {
         onClick={() => setOpen((v) => !v)}
         aria-label="Profil menyusi"
         aria-expanded={open}
-        className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/[0.16]"
+        className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/16"
       >
         <User size={18} />
       </button>
