@@ -1616,11 +1616,12 @@ class _ProductFormPageState extends State<_ProductFormPage> {
   }
 
   Future<void> _pickImage() async {
-    final result = await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
-    final f = result?.files.firstOrNull;
-    if (f?.bytes == null) return;
+    final f = await FilePicker.pickFile(type: FileType.image);
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
+    if (!mounted) return;
     setState(() {
-      _pickedBytes = f!.bytes;
+      _pickedBytes = bytes;
       _pickedName = f.name;
     });
   }

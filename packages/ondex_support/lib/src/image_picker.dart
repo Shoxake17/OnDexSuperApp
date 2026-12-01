@@ -1,7 +1,4 @@
-import 'dart:io' show File;
-
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
 
 import 'models.dart';
 
@@ -11,27 +8,22 @@ import 'models.dart';
 /// qo'yilsa ham panel uni xotiraga yuklab qotib qolmaydi.
 /// Shakl (JPG/PNG/WEBP imzosi) keyin `validateSupportImage` da tekshiriladi.
 Future<SupportImageDraft?> pickSupportImage() async {
-  final res = await FilePicker.platform.pickFiles(
+  final f = await FilePicker.pickFile(
     type: FileType.custom,
     allowedExtensions: kSupportImageExtensions,
-    allowMultiple: false,
-    withData: kIsWeb,
     dialogTitle: 'Rasm tanlang',
   );
-  if (res == null || res.files.isEmpty) return null;
-  final f = res.files.first;
-  if (f.size > kSupportMaxImageBytes) {
+  if (f == null) return null;
+  // Hajm O'QISHDAN OLDIN: picker bilgan uzunlik, bo'lmasa diskdan.
+  final size = f.lengthSync() ?? await f.length();
+  if (size != null && size > kSupportMaxImageBytes) {
     throw const SupportImageException('Rasm 10 MB dan oshmasligi kerak');
   }
-  Uint8List? bytes = f.bytes;
-  if (bytes == null && !kIsWeb && f.path != null) {
-    final file = File(f.path!);
-    if (await file.length() > kSupportMaxImageBytes) {
-      throw const SupportImageException('Rasm 10 MB dan oshmasligi kerak');
-    }
-    bytes = await file.readAsBytes();
+  final bytes = await f.readAsBytes();
+  if (bytes.length > kSupportMaxImageBytes) {
+    throw const SupportImageException('Rasm 10 MB dan oshmasligi kerak');
   }
-  if (bytes == null || bytes.isEmpty) {
+  if (bytes.isEmpty) {
     throw const SupportImageException('Rasmni o\'qib bo\'lmadi');
   }
   return SupportImageDraft(bytes: bytes, filename: f.name);

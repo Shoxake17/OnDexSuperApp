@@ -9,18 +9,20 @@ Future<String?> saveBytesAs({
   required Uint8List bytes,
   required String extension,
 }) async {
-  final picked = await FilePicker.platform.saveFile(
+  // file_picker 13: saveFile baytlarni O'ZI yozadi va Uri qaytaradi.
+  final uri = await FilePicker.saveFile(
     dialogTitle: 'Saqlash',
     fileName: fileName,
-    type: FileType.custom,
-    allowedExtensions: [extension],
-    lockParentWindow: true,
+    bytes: bytes,
+    windowsOptions: const WindowsOptions(lockParentWindow: true),
   );
-  if (picked == null) return null;
+  if (uri == null) return null;
+  if (uri.scheme != 'file') return uri.toString();
+  var path = uri.toFilePath();
   // Foydalanuvchi kengaytmani o'chirib yozgan bo'lsa ham fayl ochiladigan
   // bo'lsin.
-  final path =
-      picked.toLowerCase().endsWith('.$extension') ? picked : '$picked.$extension';
-  await File(path).writeAsBytes(bytes, flush: true);
+  if (!path.toLowerCase().endsWith('.$extension')) {
+    path = (await File(path).rename('$path.$extension')).path;
+  }
   return path;
 }

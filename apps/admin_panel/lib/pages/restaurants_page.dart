@@ -794,23 +794,23 @@ class _EditRestaurantDialogState extends State<_EditRestaurantDialog> {
   }
 
   Future<void> _pickLogo() async {
-    final result =
-        await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
-    final f = result?.files.firstOrNull;
-    if (f?.bytes == null) return;
+    final f = await FilePicker.pickFile(type: FileType.image);
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
+    if (!mounted) return;
     setState(() {
-      _logoBytes = f!.bytes;
+      _logoBytes = bytes;
       _logoName = f.name;
     });
   }
 
   Future<void> _pickCover() async {
-    final result =
-        await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
-    final f = result?.files.firstOrNull;
-    if (f?.bytes == null) return;
+    final f = await FilePicker.pickFile(type: FileType.image);
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
+    if (!mounted) return;
     setState(() {
-      _coverBytes = f!.bytes;
+      _coverBytes = bytes;
       _coverName = f.name;
     });
   }

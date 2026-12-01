@@ -175,25 +175,26 @@ class _AddProductPageState extends State<AddProductPage> {
   }
 
   Future<void> _pickImage() async {
-    final r = await FilePicker.platform.pickFiles(
-        type: FileType.custom, allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'], withData: true);
-    final f = r?.files.single;
-    if (f == null || f.bytes == null) return;
+    final f = await FilePicker.pickFile(
+        type: FileType.custom, allowedExtensions: ['jpg', 'jpeg', 'png', 'webp']);
+    if (f == null) return;
     final ext = (f.extension ?? '').toLowerCase();
     if (!['jpg', 'jpeg', 'png', 'webp'].contains(ext)) {
       _show(_MsgType.error, 'Faqat jpg, png yoki webp rasm tanlang');
       return;
     }
-    if (f.size > 5 * 1024 * 1024) {
+    if ((f.lengthSync() ?? await f.length() ?? 0) > 5 * 1024 * 1024) {
       _show(_MsgType.error, 'Rasm juda katta (maks 5 MB)');
       return;
     }
+    final bytes = await f.readAsBytes();
+    if (!mounted) return;
     setState(() {
       _uploading = true;
       _msg = null;
     });
     try {
-      final res = await api.sendMultipart('POST', '/merchant/qurt/uploads', f.bytes!, f.name,
+      final res = await api.sendMultipart('POST', '/merchant/qurt/uploads', bytes, f.name,
           errorText: 'Rasm yuklab bo\'lmadi');
       if (!mounted) return;
       setState(() => _imageUrl = (res is Map ? res['url'] as String? : null) ?? '');

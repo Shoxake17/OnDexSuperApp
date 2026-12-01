@@ -9,6 +9,6 @@ Future<String?> saveBytesAs({
   required Uint8List bytes,
   required String extension,
 }) async {
-  await FilePicker.platform.saveFile(fileName: fileName, bytes: bytes);
+  await FilePicker.saveFile(fileName: fileName, bytes: bytes);
   return fileName;
 }

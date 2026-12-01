@@ -152,10 +152,10 @@ Future<void> registerPush() async {
     await android?.createNotificationChannel(_readyChannel);
     await android?.createNotificationChannel(_quietChannel);
     await android?.createNotificationChannel(_ordersChannel);
-    await android?.deleteNotificationChannel(_legacyChannelId);
+    await android?.deleteNotificationChannel(channelId: _legacyChannelId);
 
     await _local.initialize(
-      const InitializationSettings(
+      settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         iOS: DarwinInitializationSettings(),
       ),
@@ -178,6 +178,10 @@ Future<void> registerPush() async {
       );
     });
 
+    // firebase_messaging 17: FCM token API eskirgan, lekin ishlaydi. Yangi
+    // register()/onRegistered FID beradi, server esa FCM tokeniga yuboradi -
+    // o'tish backend bilan birga (ONDEXECOSY-566).
+    // ignore: deprecated_member_use
     final token = await messaging.getToken();
     if (token != null) {
       _currentToken = token;
@@ -187,6 +191,7 @@ Future<void> registerPush() async {
     // Token vaqti-vaqti bilan yangilanadi (OS qayta beradi). Yangisi
     // serverga yozilmasa, push ESKI tokenga ketaverib, hech qayerga
     // yetmasdi.
+    // ignore: deprecated_member_use
     FirebaseMessaging.instance.onTokenRefresh.listen((t) async {
       _currentToken = t;
       try {
@@ -246,10 +251,10 @@ Future<void> alertReady({
   final channel = _soundEnabled ? _readyChannel : _quietChannel;
   try {
     await _local.show(
-      key.hashCode & 0x7fffffff,
-      title,
-      body,
-      NotificationDetails(
+      id: key.hashCode & 0x7fffffff,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           channel.id,
           channel.name,

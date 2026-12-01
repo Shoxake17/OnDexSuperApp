@@ -64,6 +64,10 @@ class PushService {
       // etamiz — token baribir olinadi, xabar shunchaki ko'rinmaydi.
       await messaging.requestPermission();
 
+      // firebase_messaging 17: FCM token API eskirgan, lekin ishlaydi. Yangi
+      // register()/onRegistered FID beradi, server esa FCM tokeniga yuboradi -
+      // o'tish backend bilan birga (ONDEXECOSY-566).
+      // ignore: deprecated_member_use
       final token = await messaging.getToken();
       if (token == null || token.isEmpty) return;
       await _sendToServer(token);
@@ -72,6 +76,7 @@ class PushService {
       // ma'lumotlar tozalanganda, Google o'zi yangilaganda). Kuzatilmasa
       // push jimgina yetib kelmay qo'yardi.
       _refreshSub?.cancel();
+      // ignore: deprecated_member_use
       _refreshSub = messaging.onTokenRefresh.listen(
         (t) async {
           // Sessiya yopilgan bo'lsa ro'yxatdan o'tkazmaymiz — aks holda
@@ -115,6 +120,7 @@ class PushService {
       }
       // Google tomonida ham o'ldiramiz — yuqoridagi 3-qatlam himoya.
       // Yuqoridagi so'rov muvaffaqiyatsiz bo'lsa ham BU BAJARILADI.
+      // ignore: deprecated_member_use
       await FirebaseMessaging.instance.deleteToken();
     } catch (e) {
       debugPrint('Push tokenini o\'chirib bo\'lmadi: $e');
