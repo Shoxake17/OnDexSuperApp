@@ -263,6 +263,40 @@ func TestPushTokenDeleted(t *testing.T) {
 	}
 }
 
+// ONDEXECOSY-566: yangi ilovalar FID yuboradi. U `fid:` prefiksi bilan
+// saqlanadi, DELETE ?fid= bilan o'chadi; noto'g'ri kirish - 400.
+func TestPushTokenFID(t *testing.T) {
+	store := newRecordingTokenStore()
+	h, jwts := pushTestServer(t, store)
+	const fid = "cAbCdEfGhIjKlMnOpQrStU"
+
+	w := do(t, h, "POST", "/me/push-token", jwts["u1"], `{"fid":"`+fid+`","platform":"android"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("kutilgan 200, keldi %d: %s", w.Code, w.Body.String())
+	}
+	if store.ownerOf("fid:"+fid) != "u1" {
+		t.Fatal("FID fid: prefiksi bilan saqlanmadi")
+	}
+
+	for name, body := range map[string]string{
+		"ikkalasi":         `{"token":"t","fid":"` + fid + `"}`,
+		"yaroqsiz belgi":   `{"fid":"abc/def"}`,
+		"juda uzun":        `{"fid":"` + strings.Repeat("a", 65) + `"}`,
+		"token fid: bilan": `{"token":"fid:` + fid + `"}`,
+	} {
+		if w := do(t, h, "POST", "/me/push-token", jwts["u1"], body); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: kutilgan 400, keldi %d", name, w.Code)
+		}
+	}
+
+	if w := do(t, h, "DELETE", "/me/push-token?fid="+fid, jwts["u1"], ""); w.Code != http.StatusOK {
+		t.Fatalf("DELETE ?fid: kutilgan 200, keldi %d", w.Code)
+	}
+	if store.ownerOf("fid:"+fid) != "" {
+		t.Fatal("FID o'chirilmadi")
+	}
+}
+
 // Push sozlanmagan (FCM kaliti yo'q) — ilova SINMASLIGI kerak.
 //
 // `saved:false` qaytadi, 500 EMAS: bildirishnomalar WebSocket va DB

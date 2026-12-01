@@ -119,20 +119,12 @@ Future<bool> _setUp(void Function() onOfferHint) async {
     _openedSub = FirebaseMessaging.onMessageOpenedApp.listen((_) => onOfferHint());
     if (await messaging.getInitialMessage() != null) onOfferHint();
 
-    // Token vaqti-vaqti bilan yangilanadi — yangisi yozilmasa push eski
-    // tokenga ketib, hech qayerga yetmasdi.
-    // firebase_messaging 17: FCM token API eskirgan, lekin ishlaydi. Yangi
-    // register()/onRegistered FID beradi, server esa FCM tokeniga yuboradi -
-    // o'tish backend bilan birga (ONDEXECOSY-566).
-    // ignore: deprecated_member_use
-    _refreshSub = messaging.onTokenRefresh.listen((t) async {
-      if (api.token == null) return;
-      try {
-        await api.savePushToken(t, _platform);
-        _token = t;
-        _tokenSavedAt = DateTime.now();
-      } catch (_) {}
-    });
+    // Manzil - Firebase Installation ID (ONDEXECOSY-566): manifestda FID
+    // rejimi yoqilgan, eski getToken/onTokenRefresh ishlatilmaydi (Firebase
+    // ikki API'ni aralashtirmaslikni so'raydi). `onRegistered` ilova
+    // ochilganda, har `register()` da va FID o'zgarganda keladi -
+    // yozilmasa push eski manzilga ketib, hech qayerga yetmasdi.
+    _refreshSub = messaging.onRegistered.listen(_saveFid, onError: (_) {});
     return true;
   } catch (e) {
     await _cancelSubscriptions();
@@ -141,22 +133,31 @@ Future<bool> _setUp(void Function() onOfferHint) async {
   }
 }
 
-/// Tokenni serverga yozadi. Xato yutiladi — keyingi chaqiruvda qayta uriniladi.
+/// Ro'yxatdan o'tishni so'raydi - natija `onRegistered` orqali `_saveFid`
+/// ga keladi (allaqachon o'tgan bo'lsa ham hodisa qayta keladi; chiqishdagi
+/// `unregister()` dan keyin esa bu chaqiruv SHART).
 Future<void> _saveToken() async {
   if (api.token == null) return;
   try {
-    // ignore: deprecated_member_use
-    final token = await FirebaseMessaging.instance.getToken();
-    if (token == null || token.isEmpty) return;
-    final savedAt = _tokenSavedAt;
-    if (token == _token && savedAt != null && DateTime.now().difference(savedAt) < _tokenResaveAfter) {
-      return;
-    }
-    await api.savePushToken(token, _platform);
-    _token = token;
+    await FirebaseMessaging.instance.register();
+  } catch (e) {
+    debugPrint('[push] ro\'yxatdan o\'tmadi — ilova oldinga chiqqanda qayta uriniladi: $e');
+  }
+}
+
+/// FID'ni serverga yozadi. Xato yutiladi — keyingi chaqiruvda qayta uriniladi.
+Future<void> _saveFid(String fid) async {
+  if (api.token == null || fid.isEmpty) return;
+  final savedAt = _tokenSavedAt;
+  if (fid == _token && savedAt != null && DateTime.now().difference(savedAt) < _tokenResaveAfter) {
+    return;
+  }
+  try {
+    await api.savePushFid(fid, _platform);
+    _token = fid;
     _tokenSavedAt = DateTime.now();
   } catch (e) {
-    debugPrint('[push] token saqlanmadi — ilova oldinga chiqqanda qayta uriniladi: $e');
+    debugPrint('[push] manzil saqlanmadi — ilova oldinga chiqqanda qayta uriniladi: $e');
   }
 }
 
@@ -179,10 +180,9 @@ Future<void> unregisterCourierPush() async {
   final t = _token;
   _token = null;
   try {
-    if (t != null) await api.deletePushToken(t);
+    if (t != null) await api.deletePushFid(t);
   } catch (_) {}
   try {
-    // ignore: deprecated_member_use
-    if (Firebase.apps.isNotEmpty) await FirebaseMessaging.instance.deleteToken();
+    if (Firebase.apps.isNotEmpty) await FirebaseMessaging.instance.unregister();
   } catch (_) {}
 }

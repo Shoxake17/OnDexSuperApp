@@ -76,20 +76,21 @@ class WaiterApi extends ApiClient {
   Future<void> markServed(String orderId) =>
       send('POST', '/orders/$orderId/transition', {'to': 'served'});
 
-  /// Push tokenini serverga bog'laydi (`routes_notifications.go`).
-  Future<void> savePushToken(String token, String platform) =>
-      send('POST', '/me/push-token', {'token': token, 'platform': platform});
+  /// Push manzilini (Firebase Installation ID, ONDEXECOSY-566) serverga
+  /// bog'laydi (`routes_notifications.go`).
+  Future<void> savePushFid(String fid, String platform) =>
+      send('POST', '/me/push-token', {'fid': fid, 'platform': platform});
 
   /// Chiqishda chaqiriladi: token o'chirilmasa, chiqib ketgan
   /// affitsiantning telefoni keyingi xodimning bildirishnomalarini
   /// olishda davom etardi.
   ///
-  /// Token QUERY orqali ketadi — server uni aynan shu yerdan o'qiydi
+  /// FID QUERY orqali ketadi — server uni aynan shu yerdan o'qiydi
   /// (`routes_notifications.go`), `ApiClient.send` esa DELETE uchun
   /// tana yubormaydi.
-  Future<void> deletePushToken(String token) => send(
+  Future<void> deletePushFid(String fid) => send(
         'DELETE',
-        '/me/push-token?token=${Uri.encodeQueryComponent(token)}',
+        '/me/push-token?fid=${Uri.encodeQueryComponent(fid)}',
       );
 
   Future<List<Map<String, dynamic>>> _list(String path) async {

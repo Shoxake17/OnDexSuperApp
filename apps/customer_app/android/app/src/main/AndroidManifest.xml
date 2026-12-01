@@ -32,6 +32,9 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:networkSecurityConfig="@xml/network_security_config">
+        <!-- FCM: Firebase Installation ID rejimi (ONDEXECOSY-566). -->
+        <meta-data android:name="firebase_messaging_installation_id_enabled"
+            android:value="true" />
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="${mapsApiKey}"/>

@@ -95,8 +95,9 @@ func fcmMessage(token string, e Event) map[string]any {
 	if e.TTL > 0 {
 		android["ttl"] = strconv.Itoa(int(math.Ceil(e.TTL.Seconds()))) + "s"
 	}
+	field, target := fcmTarget(token)
 	msg := map[string]any{
-		"token":   token,
+		field:     target,
 		"data":    data,
 		"android": android,
 	}

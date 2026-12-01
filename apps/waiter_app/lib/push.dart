@@ -106,7 +106,9 @@ final _ordersChannel = AndroidNotificationChannel(
 final _local = FlutterLocalNotificationsPlugin();
 final _player = AudioPlayer();
 
+/// Serverga yozilgan Firebase Installation ID (chiqishda shu o'chiriladi).
 String? _currentToken;
+StreamSubscription<String>? _registeredSub;
 
 /// Bildirishnoma plagini tayyor va ruxsat berilganmi. `false` bo'lsa
 /// signal ilova ichidagi ovoz va vibratsiya bilan beriladi.
@@ -178,26 +180,20 @@ Future<void> registerPush() async {
       );
     });
 
-    // firebase_messaging 17: FCM token API eskirgan, lekin ishlaydi. Yangi
-    // register()/onRegistered FID beradi, server esa FCM tokeniga yuboradi -
-    // o'tish backend bilan birga (ONDEXECOSY-566).
-    // ignore: deprecated_member_use
-    final token = await messaging.getToken();
-    if (token != null) {
-      _currentToken = token;
-      await api.savePushToken(token, defaultTargetPlatform.name);
-    }
-
-    // Token vaqti-vaqti bilan yangilanadi (OS qayta beradi). Yangisi
-    // serverga yozilmasa, push ESKI tokenga ketaverib, hech qayerga
-    // yetmasdi.
-    // ignore: deprecated_member_use
-    FirebaseMessaging.instance.onTokenRefresh.listen((t) async {
-      _currentToken = t;
+    // Manzil - Firebase Installation ID (ONDEXECOSY-566): manifest/Info.plist
+    // da FID rejimi yoqilgan; eski getToken/onTokenRefresh ishlatilmaydi.
+    // `onRegistered` har `register()` da va FID o'zgarganda keladi - yangisi
+    // serverga yozilmasa push ESKI manzilga ketaverib, hech qayerga yetmasdi.
+    // Obuna BITTA (har kirishda qayta qo'shilmaydi), `register()` esa har
+    // kirishda - chiqishdagi `unregister()` dan keyin bu SHART.
+    _registeredSub ??= messaging.onRegistered.listen((fid) async {
+      if (fid.isEmpty) return;
+      _currentToken = fid;
       try {
-        await api.savePushToken(t, defaultTargetPlatform.name);
+        await api.savePushFid(fid, defaultTargetPlatform.name);
       } catch (_) {}
-    });
+    }, onError: (_) {});
+    await messaging.register();
   } catch (_) {
     // Push yo'q — ilova jonli kanal bilan ishlashda davom etadi.
   }
@@ -207,11 +203,18 @@ Future<void> registerPush() async {
 /// keyingi xodimning bildirishnomalarini olishda davom etardi.
 Future<void> unregisterPush() async {
   final t = _currentToken;
-  if (t == null) return;
-  try {
-    await api.deletePushToken(t);
-  } catch (_) {}
   _currentToken = null;
+  if (t != null) {
+    try {
+      await api.deletePushFid(t);
+    } catch (_) {}
+  }
+  // Google tomonida ham bekor qilinadi: server so'rovi tarmoqsizlik
+  // sababli o'tmasa ham eski manzilga yuborilgan push hech qayerga
+  // yetmaydi. Keyingi kirishda `registerPush` qayta ro'yxatdan o'tkazadi.
+  try {
+    if (Firebase.apps.isNotEmpty) await FirebaseMessaging.instance.unregister();
+  } catch (_) {}
 }
 
 /// Ovoz yoqilganmi (Profil ekranidagi sozlama).

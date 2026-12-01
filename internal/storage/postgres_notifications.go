@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"chustapp/internal/notify"
 
@@ -101,15 +102,50 @@ func NewPgTokenStore(pool *pgxpool.Pool) *PgTokenStore { return &PgTokenStore{po
 // o'tadi (bitta telefonda ikki hisob almashgan holat). Busiz chiqib
 // ketgan foydalanuvchi begona buyurtmalar haqida push olishda davom
 // etardi.
+//
+// FID saqlanganda (ONDEXECOSY-566) shu foydalanuvchining SHU platformadagi
+// eski FCM tokenlari o'chiriladi: ilova yangilangach qurilmaning eski
+// tokeni bazada qolib, har xabar IKKI MARTA kelardi (qurilma ID'si yo'q -
+// telefonni boshqa yo'l bilan ajratib bo'lmaydi). Narxi: shu odamning
+// ESKI versiyadagi ikkinchi telefoni ilovani qayta ochguncha push olmaydi
+// - eski versiya har ochilishda tokenini qayta yozadi, o'zi tiklanadi.
 func (r *PgTokenStore) SaveToken(ctx context.Context, userID, token, platform string) error {
-	_, err := r.pool.Exec(ctx, `
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // Commit'dan keyin no-op
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO device_tokens (token, user_id, platform)
 		VALUES ($1,$2,$3)
 		ON CONFLICT (token) DO UPDATE
 		   SET user_id = EXCLUDED.user_id,
 		       platform = EXCLUDED.platform,
-		       updated_at = now()`, token, userID, platform)
-	return err
+		       updated_at = now()`, token, userID, platform); err != nil {
+		return err
+	}
+	if notify.IsFIDTarget(token) {
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM device_tokens
+			 WHERE user_id = $1 AND lower(platform) = lower($2)
+			   AND token NOT LIKE 'fid:%'`, userID, platform); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// PruneStale — `olderThan` dan beri yangilanmagan manzillarni o'chiradi.
+// Ilovalar har ochilishda manzilini qayta yozadi (`updated_at`), FCM esa
+// bir oy ulanmagan qurilmani "eskirgan" deb hisoblaydi (manage-tokens).
+func (r *PgTokenStore) PruneStale(ctx context.Context, olderThan time.Duration) (int64, error) {
+	tag, err := r.pool.Exec(ctx,
+		`DELETE FROM device_tokens WHERE updated_at < now() - make_interval(secs => $1)`,
+		olderThan.Seconds())
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 func (r *PgTokenStore) DeleteToken(ctx context.Context, token string) error {

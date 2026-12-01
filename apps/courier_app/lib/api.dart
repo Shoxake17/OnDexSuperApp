@@ -82,12 +82,13 @@ class CourierApi extends ApiClient {
   }
 
   /// Push tokeni — kuryer akkauntiga bog'lanadi (`lib/push.dart`).
-  Future<void> savePushToken(String token, String platform) =>
-      send('POST', '/me/push-token', {'token': token, 'platform': platform});
+  /// Push manzili - Firebase Installation ID (ONDEXECOSY-566).
+  Future<void> savePushFid(String fid, String platform) =>
+      send('POST', '/me/push-token', {'fid': fid, 'platform': platform});
 
-  /// Chiqishda: token QUERY orqali (server shu yerdan o'qiydi).
-  Future<void> deletePushToken(String token) =>
-      send('DELETE', '/me/push-token?token=${Uri.encodeQueryComponent(token)}');
+  /// Chiqishda: FID QUERY orqali (server shu yerdan o'qiydi).
+  Future<void> deletePushFid(String fid) =>
+      send('DELETE', '/me/push-token?fid=${Uri.encodeQueryComponent(fid)}');
 
   Future<void> setAvailable(String courierId, bool available) =>
       send('POST', '/couriers/$courierId/available', {'available': available});

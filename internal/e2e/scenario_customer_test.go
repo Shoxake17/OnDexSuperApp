@@ -130,6 +130,9 @@ func TestCustomerAccountFlow(t *testing.T) {
 		// Token QUERY orqali (ilovalar shunday yuboradi); tanasiz so'rov — 400.
 		w.Do(t, me, "DELETE", "/me/push-token", nil).Expect(t, 400)
 		w.Do(t, me, "DELETE", "/me/push-token?token=fcm-e2e-token-123456789", nil).Expect(t, 200)
+		// Yangi ilovalar: Firebase Installation ID (ONDEXECOSY-566).
+		w.Do(t, me, "POST", "/me/push-token", map[string]any{"fid": "cE2eFidAbCdEfGhIjKlMnO", "platform": "android"}).Expect(t, 200)
+		w.Do(t, me, "DELETE", "/me/push-token?fid=cE2eFidAbCdEfGhIjKlMnO", nil).Expect(t, 200)
 	})
 
 	w.Step(t, "hamyon", func(t *testing.T) {

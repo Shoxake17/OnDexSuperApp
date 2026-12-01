@@ -710,7 +710,24 @@ func main() {
 	var tokenStore notify.TokenStore
 	if pgPool != nil {
 		notifStore = storage.NewPgNotificationStore(pgPool)
-		tokenStore = storage.NewPgTokenStore(pgPool)
+		pgTokens := storage.NewPgTokenStore(pgPool)
+		tokenStore = pgTokens
+		// Eskirgan push manzillari (ONDEXECOSY-566): ilova 60 kun
+		// ochilmagan qurilmalar - FCM bir oyda "eskirgan" deydi, Android
+		// 270 kunda o'chiradi. 60 kun - order paytida ilova baribir
+		// ochiladi, ya'ni faol foydalanuvchi yo'qolmaydi.
+		safego.Go("push.pruneStale", func() {
+			for {
+				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+				if n, err := pgTokens.PruneStale(ctx, 60*24*time.Hour); err != nil {
+					slog.Warn("push: eskirgan manzillar tozalanmadi", "err", err)
+				} else if n > 0 {
+					slog.Info("push: eskirgan manzillar o'chirildi", "soni", n)
+				}
+				cancel()
+				time.Sleep(24 * time.Hour)
+			}
+		})
 	} else {
 		// Postgres yo'q (dev/test) — xotirada. Server qayta ishga
 		// tushganda tarix yo'qoladi, lekin oqim bir xil ishlaydi.

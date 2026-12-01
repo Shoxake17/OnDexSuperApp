@@ -36,12 +36,21 @@ class PushService {
   PushService._();
   static final instance = PushService._();
 
-  /// Serverga ro'yxatdan o'tkazilgan token. Chiqishda AYNAN SHUNI
-  /// o'chirish kerak — orada token yangilangan bo'lsa `getToken()`
-  /// boshqasini qaytaradi va serverda eski yozuv qolib ketardi.
+  /// Serverga ro'yxatdan o'tkazilgan Firebase Installation ID (FID).
+  /// Chiqishda AYNAN SHUNI o'chirish kerak.
+  ///
+  /// ┌─ FID, ESKI FCM TOKENI EMAS (ONDEXECOSY-566) ──────────────────────┐
+  /// firebase_messaging 17 da getToken/onTokenRefresh/deleteToken
+  /// eskirgan. Ilova manifestda FID rejimiga o'tkazilgan
+  /// (`firebase_messaging_installation_id_enabled`), shuning uchun manzil
+  /// `onRegistered` dan keladi va serverga `{"fid": ...}` bo'lib ketadi.
+  /// Server FID'ni saqlaganda shu qurilmaning eski tokenini o'chiradi -
+  /// yangilangan telefon xabarni ikki marta olmaydi. Firebase ikki API'ni
+  /// aralashtirmaslikni so'raydi - bu yerda faqat yangisi.
+  /// └───────────────────────────────────────────────────────────────────┘
   String? _registered;
 
-  StreamSubscription<String>? _refreshSub;
+  StreamSubscription<String>? _registeredSub;
   bool _starting = false;
 
   /// Sessiya ochilgandan KEYIN chaqiriladi (`HomeShell`).
@@ -64,28 +73,28 @@ class PushService {
       // etamiz — token baribir olinadi, xabar shunchaki ko'rinmaydi.
       await messaging.requestPermission();
 
-      // firebase_messaging 17: FCM token API eskirgan, lekin ishlaydi. Yangi
-      // register()/onRegistered FID beradi, server esa FCM tokeniga yuboradi -
-      // o'tish backend bilan birga (ONDEXECOSY-566).
-      // ignore: deprecated_member_use
-      final token = await messaging.getToken();
-      if (token == null || token.isEmpty) return;
-      await _sendToServer(token);
-
-      // Token vaqti-vaqti bilan yangilanadi (ilova qayta o'rnatilganda,
-      // ma'lumotlar tozalanganda, Google o'zi yangilaganda). Kuzatilmasa
-      // push jimgina yetib kelmay qo'yardi.
-      _refreshSub?.cancel();
-      // ignore: deprecated_member_use
-      _refreshSub = messaging.onTokenRefresh.listen(
-        (t) async {
+      // `onRegistered` - ilova ochilganda, har `register()` chaqiruvida va
+      // FID o'zgarganda (qayta o'rnatish, ma'lumot tozalash) keladi.
+      // Kuzatilmasa push jimgina yetib kelmay qo'yardi. Obuna `register()`
+      // dan OLDIN - aks holda birinchi hodisa o'tib ketishi mumkin.
+      await _registeredSub?.cancel();
+      _registeredSub = messaging.onRegistered.listen(
+        (fid) async {
           // Sessiya yopilgan bo'lsa ro'yxatdan o'tkazmaymiz — aks holda
-          // chiqib ketgan foydalanuvchining tokeni qayta tiklanardi.
-          if (api.token == null) return;
-          await _sendToServer(t);
+          // chiqib ketgan foydalanuvchining manzili qayta tiklanardi.
+          if (api.token == null || fid.isEmpty) return;
+          try {
+            await _sendToServer(fid);
+          } catch (e) {
+            debugPrint('Push manzili serverga yozilmadi: $e');
+          }
         },
         onError: (_) {},
       );
+      // Har sessiyada: chiqishdagi `unregister()` dan keyin qayta
+      // ro'yxatdan o'tish shart; allaqachon o'tgan bo'lsa ham hodisa
+      // qayta keladi (server `updated_at` ni yangilaydi).
+      await messaging.register();
     } catch (e) {
       debugPrint('Push ro\'yxatdan o\'tmadi (bildirishnomalar kelmaydi): $e');
     } finally {
@@ -93,15 +102,15 @@ class PushService {
     }
   }
 
-  Future<void> _sendToServer(String token) async {
+  Future<void> _sendToServer(String fid) async {
     await api.send('POST', '/me/push-token', {
-      'token': token,
+      'fid': fid,
       // "android" / "ios" — backend shu satrni o'zgartirmasdan saqlaydi,
       // shuning uchun kichik harfga keltiriladi (`TargetPlatform.iOS.name`
       // aks holda "iOS" bo'lib ketardi).
       'platform': defaultTargetPlatform.name.toLowerCase(),
     });
-    _registered = token;
+    _registered = fid;
   }
 
   /// Chiqishdan OLDIN chaqiriladi — `api.logout()` dan ham oldin,
@@ -109,19 +118,22 @@ class PushService {
   /// Logout barcha sessiyalarni bekor qilgandan keyin bu so'rov 401
   /// olardi va yozuv serverda abadiy qolib ketardi.
   Future<void> stop() async {
-    await _refreshSub?.cancel();
-    _refreshSub = null;
-    final token = _registered;
+    await _registeredSub?.cancel();
+    _registeredSub = null;
+    final fid = _registered;
     _registered = null;
     try {
-      if (token != null) {
+      if (fid != null) {
         await api.send(
-            'DELETE', '/me/push-token?token=${Uri.encodeQueryComponent(token)}');
+            'DELETE', '/me/push-token?fid=${Uri.encodeQueryComponent(fid)}');
       }
-      // Google tomonida ham o'ldiramiz — yuqoridagi 3-qatlam himoya.
+    } catch (e) {
+      debugPrint('Push manzilini serverdan o\'chirib bo\'lmadi: $e');
+    }
+    try {
+      // Google tomonida ham bekor qilamiz — yuqoridagi 3-qatlam himoya.
       // Yuqoridagi so'rov muvaffaqiyatsiz bo'lsa ham BU BAJARILADI.
-      // ignore: deprecated_member_use
-      await FirebaseMessaging.instance.deleteToken();
+      await FirebaseMessaging.instance.unregister();
     } catch (e) {
       debugPrint('Push tokenini o\'chirib bo\'lmadi: $e');
     }

@@ -17,6 +17,34 @@ import (
 // DB'ga yoziladi va foydalanuvchi ilovani ochganda shu endpointlar
 // orqali o'qilmaganlarni ko'radi.
 // └───────────────────────────────────────────────────────────────────┘
+// pushTarget — so'rovdagi eski FCM tokeni YOKI FID'ni bazadagi manzilga
+// aylantiradi (`notify.FIDTarget`). Aynan bittasi bo'lishi shart.
+//
+// FID - 22 belgili base64url (Firebase Installations); qat'iy shakl
+// tekshirilmaydi (Google o'zgartirishi mumkin), lekin belgilar to'plami
+// va uzunlik cheklanadi. Token `fid:` bilan boshlana olmaydi - aks holda
+// eski mijoz o'zini FID deb ko'rsatib, boshqa qoidaga tushardi.
+func pushTarget(token, fid string) (string, error) {
+	token, fid = strings.TrimSpace(token), strings.TrimSpace(fid)
+	switch {
+	case token != "" && fid != "":
+		return "", errors.New("token yoki fid - faqat bittasi")
+	case fid != "":
+		if len(fid) > 64 || strings.Trim(fid,
+			"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != "" {
+			return "", errors.New("fid noto'g'ri")
+		}
+		return notify.FIDTarget(fid), nil
+	default:
+		// Uzunlik chegarasi: FCM tokeni ~160-200 belgi. Chegarasiz
+		// qoldirilsa bu jadval xotira yeguvchiga aylanardi.
+		if token == "" || len(token) > 512 || notify.IsFIDTarget(token) {
+			return "", errors.New("token noto'g'ri")
+		}
+		return token, nil
+	}
+}
+
 func (s *Server) registerNotificationRoutes(mux *http.ServeMux) {
 	// GET /notifications?limit=50 — eng yangilaridan.
 	mux.HandleFunc("GET /notifications", s.auth(nil,
@@ -104,16 +132,15 @@ func (s *Server) registerNotificationRoutes(mux *http.ServeMux) {
 			}
 			var req struct {
 				Token    string `json:"token"`
+				FID      string `json:"fid"` // yangi ilovalar (ONDEXECOSY-566)
 				Platform string `json:"platform"`
 			}
 			if !decodeJSON(w, r, &req) {
 				return
 			}
-			req.Token = strings.TrimSpace(req.Token)
-			// Uzunlik chegarasi: FCM tokeni ~160-200 belgi. Chegarasiz
-			// qoldirilsa bu jadval xotira yeguvchiga aylanardi.
-			if req.Token == "" || len(req.Token) > 512 {
-				httpError(w, http.StatusBadRequest, errors.New("token noto'g'ri"))
+			target, err := pushTarget(req.Token, req.FID)
+			if err != nil {
+				httpError(w, http.StatusBadRequest, err)
 				return
 			}
 			// `platform` ham cheklanadi. Umumiy tana chegarasi 1MB
@@ -128,7 +155,7 @@ func (s *Server) registerNotificationRoutes(mux *http.ServeMux) {
 				req.Platform = req.Platform[:32]
 			}
 			if err := s.PushTokens.SaveToken(r.Context(),
-				claimsFrom(r).Subject, req.Token, req.Platform); err != nil {
+				claimsFrom(r).Subject, target, req.Platform); err != nil {
 				httpError(w, http.StatusInternalServerError, err)
 				return
 			}
@@ -146,12 +173,17 @@ func (s *Server) registerNotificationRoutes(mux *http.ServeMux) {
 				writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 				return
 			}
-			token := strings.TrimSpace(r.URL.Query().Get("token"))
-			if token == "" {
+			q := r.URL.Query()
+			if q.Get("token") == "" && q.Get("fid") == "" {
 				httpError(w, http.StatusBadRequest, errors.New("token yo'q"))
 				return
 			}
-			if err := s.PushTokens.DeleteToken(r.Context(), token); err != nil {
+			target, err := pushTarget(q.Get("token"), q.Get("fid"))
+			if err != nil {
+				httpError(w, http.StatusBadRequest, err)
+				return
+			}
+			if err := s.PushTokens.DeleteToken(r.Context(), target); err != nil {
 				httpError(w, http.StatusInternalServerError, err)
 				return
 			}

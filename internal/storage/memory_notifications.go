@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -94,19 +95,30 @@ func (r *MemoryNotificationStore) MarkAllRead(_ context.Context, userID string) 
 // ---------- Push tokenlari ----------
 
 type MemoryTokenStore struct {
-	mu   sync.RWMutex
-	data map[string]string // token -> userID
+	mu       sync.RWMutex
+	data     map[string]string // token -> userID
+	platform map[string]string // token -> platform
 }
 
 func NewMemoryTokenStore() *MemoryTokenStore {
-	return &MemoryTokenStore{data: make(map[string]string)}
+	return &MemoryTokenStore{data: make(map[string]string), platform: make(map[string]string)}
 }
 
-func (r *MemoryTokenStore) SaveToken(_ context.Context, userID, token, _ string) error {
+func (r *MemoryTokenStore) SaveToken(_ context.Context, userID, token, platform string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	// Token YANGI egasiga o'tadi (Postgres'dagi ON CONFLICT bilan bir xil).
 	r.data[token] = userID
+	r.platform[token] = platform
+	// FID eski tokenlarni almashtiradi - sabab PgTokenStore.SaveToken'da.
+	if notify.IsFIDTarget(token) {
+		for t, u := range r.data {
+			if u == userID && !notify.IsFIDTarget(t) && strings.EqualFold(r.platform[t], platform) {
+				delete(r.data, t)
+				delete(r.platform, t)
+			}
+		}
+	}
 	return nil
 }
 
@@ -114,6 +126,7 @@ func (r *MemoryTokenStore) DeleteToken(_ context.Context, token string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.data, token)
+	delete(r.platform, token)
 	return nil
 }
 
