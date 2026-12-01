@@ -11,6 +11,10 @@ dependencies:
     sdk: flutter
   # Chatga rasm tanlash oynasi — ikkala panel ham shu versiyani ishlatadi.
   file_picker: ^13.3.3
+  # Windows panel o'zini yangilashi (FF-5): manifest + zip yuklash va
+  # Ed25519 imzo / SHA-256 tekshiruvi.
+  http: ^1.2.0
+  cryptography: ^2.9.0
 
 dev_dependencies:
   flutter_test:

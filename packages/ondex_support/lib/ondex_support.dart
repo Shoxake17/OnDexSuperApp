@@ -10,3 +10,4 @@ export 'src/format.dart';
 export 'src/image_picker.dart';
 export 'src/links.dart';
 export 'src/models.dart';
+export 'src/panel_updater.dart' show PanelUpdateBanner, PanelUpdater, PanelUpdateInfo;

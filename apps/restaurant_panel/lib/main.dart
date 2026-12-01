@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:ondex_core/ondex_core.dart' show appVersion;
+import 'package:ondex_support/ondex_support.dart' show PanelUpdateBanner;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
@@ -100,18 +102,27 @@ class RestaurantApp extends StatelessWidget {
       title: 'OnDex — Restoran paneli',
       debugShowCheckedModeBanner: false,
       theme: buildOnDexTheme(),
-      builder: selectable
-          ? (context, child) => Overlay(
-                // `SelectionArea` Overlay talab qiladi, `builder` esa
-                // Navigator (va uning Overlay'i) ustida turadi.
-                initialEntries: [
-                  OverlayEntry(
-                    builder: (_) =>
-                        SelectionArea(child: child ?? const SizedBox.shrink()),
-                  ),
-                ],
-              )
-          : null,
+      builder: (context, child) {
+        Widget body = child ?? const SizedBox.shrink();
+        if (selectable) {
+          final inner = body;
+          body = Overlay(
+            // `SelectionArea` Overlay talab qiladi, `builder` esa
+            // Navigator (va uning Overlay'i) ustida turadi.
+            initialEntries: [
+              OverlayEntry(builder: (_) => SelectionArea(child: inner)),
+            ],
+          );
+        }
+        // FF-5: Windows'da yangi versiya chiqsa tepada taklif (web'da yo'q).
+        return PanelUpdateBanner(
+          channel: 'restoran-win',
+          currentVersion: appVersion,
+          exeName: 'chust_restaurant.exe',
+          navigatorKey: restaurantNavigatorKey,
+          child: body,
+        );
+      },
       home: const _Root(),
     );
   }

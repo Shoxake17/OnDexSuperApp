@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:ondex_core/ondex_core.dart' show appVersion;
+import 'package:ondex_support/ondex_support.dart' show PanelUpdateBanner;
 
 import 'api.dart';
 import 'live.dart';
@@ -86,6 +88,14 @@ class AdminApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B5D1E)),
         useMaterial3: true,
+      ),
+      // FF-5: Windows'da yangi versiya chiqsa tepada taklif (web'da yo'q).
+      builder: (context, child) => PanelUpdateBanner(
+        channel: 'admin-win',
+        currentVersion: appVersion,
+        exeName: 'chust_admin.exe',
+        navigatorKey: adminNavigatorKey,
+        child: child ?? const SizedBox.shrink(),
       ),
       home: const _Root(),
     );
