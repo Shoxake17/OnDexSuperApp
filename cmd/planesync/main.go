@@ -1,4 +1,4 @@
-// Command planesync â€” Plane vazifalarini kod va prod bilan avtomatik moslaydi
+// Command planesync — Plane vazifalarini kod va prod bilan avtomatik moslaydi
 // (ONDEXECOSY-505). Qo'lda holat o'zgartirish shart emas.
 //
 //	planesync commits --range A..B   CI (push main): commit eslatgan vazifa ->
@@ -116,7 +116,7 @@ func commitLink(sha string) string {
 	return fmt.Sprintf(`<a href="%s/commit/%s">%s</a>`, repo, sha, sha[:7])
 }
 
-// â”€â”€ commits â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── commits ──────────────────────────────────────────────────────────
 
 func runCommits(ctx context.Context, p *Plane, args []string) error {
 	fs := flag.NewFlagSet("commits", flag.ExitOnError)
@@ -159,7 +159,7 @@ func applyCommit(ctx context.Context, p *Plane, c Commit) error {
 		switch {
 		case closing[n] && st != "Done":
 			target = "Review"
-			note += "<br>Kod tayyor â€” prod deploy kutilmoqda (avtomatik)."
+			note += "<br>Kod tayyor — prod deploy kutilmoqda (avtomatik)."
 		case st == "Backlog" || st == "Todo":
 			target = "In Progress"
 		}
@@ -177,7 +177,7 @@ func applyCommit(ctx context.Context, p *Plane, c Commit) error {
 	return nil
 }
 
-// â”€â”€ deploy â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── deploy ───────────────────────────────────────────────────────────
 
 func runDeploy(ctx context.Context, p *Plane, args []string) error {
 	fs := flag.NewFlagSet("deploy", flag.ExitOnError)
@@ -212,7 +212,7 @@ func runDeploy(ctx context.Context, p *Plane, args []string) error {
 			if err := p.SetState(ctx, i, "Done"); err != nil {
 				return err
 			}
-			msg := fmt.Sprintf("<p>Prod'ga chiqdi (%s, %s) â€” avtomatik Done. Yopgan commit: %s</p>",
+			msg := fmt.Sprintf("<p>Prod'ga chiqdi (%s, %s) — avtomatik Done. Yopgan commit: %s</p>",
 				html.EscapeString(*what), (*sha)[:7], commitLink(c.SHA))
 			if err := p.Comment(ctx, i, msg); err != nil {
 				return err
@@ -223,11 +223,11 @@ func runDeploy(ctx context.Context, p *Plane, args []string) error {
 	return nil
 }
 
-// â”€â”€ errors â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── errors ───────────────────────────────────────────────────────────
 
 type errState struct {
 	Seq      int    `json:"seq"`
-	LastNote string `json:"last_note"` // YYYY-MM-DD â€” kuniga bittadan ko'p izoh yozilmaydi
+	LastNote string `json:"last_note"` // YYYY-MM-DD — kuniga bittadan ko'p izoh yozilmaydi
 	Total    int    `json:"total"`
 }
 
@@ -300,7 +300,7 @@ func applyError(ctx context.Context, p *Plane, g LogError, prev errState, contai
 			return prev, err
 		}
 		prev.LastNote = today
-		return prev, p.Comment(ctx, i, fmt.Sprintf("<p>Xato QAYTDI (%dx) â€” avtomatik qayta ochildi.</p>%s", g.Count, sample))
+		return prev, p.Comment(ctx, i, fmt.Sprintf("<p>Xato QAYTDI (%dx) — avtomatik qayta ochildi.</p>%s", g.Count, sample))
 	case prev.LastNote != today:
 		prev.LastNote = today
 		return prev, p.Comment(ctx, i, fmt.Sprintf("<p>Hali ham takrorlanmoqda: %dx (jami %d).</p>", g.Count, prev.Total))
