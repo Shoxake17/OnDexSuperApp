@@ -2,10 +2,12 @@ package paymentsstore
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"sync"
 	"time"
 
+	"chustapp/internal/kit/outbox"
 	"chustapp/internal/modules/payments"
 )
 
@@ -18,6 +20,25 @@ import (
 type MemoryPaymentRepo struct {
 	mu    sync.RWMutex
 	items map[string]payments.Payment
+	ob    *outbox.MemoryStore // WithOutbox
+}
+
+// WithOutbox — xotira rejimida outbox hodisalari shu navbatga.
+func (r *MemoryPaymentRepo) WithOutbox(st *outbox.MemoryStore) *MemoryPaymentRepo {
+	r.ob = st
+	return r
+}
+
+// UpdateWithEvents — Update + hodisalar (faqat Update muvaffaqiyatli bo'lsa).
+func (r *MemoryPaymentRepo) UpdateWithEvents(ctx context.Context, p *payments.Payment, evs []outbox.Event) error {
+	if r.ob == nil {
+		return errors.New("paymentsstore: xotira outbox'i ulanmagan (WithOutbox)")
+	}
+	if err := r.Update(ctx, p); err != nil {
+		return err
+	}
+	r.ob.Add(evs...)
+	return nil
 }
 
 func NewMemoryPaymentRepo() *MemoryPaymentRepo {

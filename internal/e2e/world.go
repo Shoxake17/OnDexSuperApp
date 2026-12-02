@@ -18,6 +18,7 @@ import (
 
 	"chustapp/internal/e2e/report"
 	"chustapp/internal/httpapi"
+	"chustapp/internal/kit/outbox"
 	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/kit/secretstore"
 	"chustapp/internal/modules/catalog"
@@ -152,8 +153,11 @@ type World struct {
 	Gateway *Gateway
 	client  *http.Client
 
-	Users    *identitystore.MemoryUserRepo
-	Orders   *ordersstore.MemoryOrderRepo
+	Users  *identitystore.MemoryUserRepo
+	Orders *ordersstore.MemoryOrderRepo
+	// Outbox — prod bilan bir xil (MM-2.2): pul ta'sirlari hodisa orqali.
+	// Har HTTP so'rovdan keyin navbat bo'shatiladi (Drain) - deterministik.
+	Outbox   *outbox.Dispatcher
 	Couriers *couriersstore.MemoryCourierRepo
 	Catalog  *catalogstore.MemoryCatalogRepo
 	Payments *paymentsstore.MemoryPaymentRepo
@@ -310,8 +314,10 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 			{ID: ProdB, RestaurantID: RestB, Name: "Somsa", Category: "Asosiy", PriceTiyin: 1_000_000, Available: true},
 		})
 	w.Couriers = couriersstore.NewMemoryCourierRepo()
-	w.Orders = ordersstore.NewMemoryOrderRepo()
-	w.Payments = paymentsstore.NewMemoryPaymentRepo()
+	var obStore *outbox.MemoryStore
+	obStore, w.Outbox = newWorldOutbox(t)
+	w.Orders = ordersstore.NewMemoryOrderRepo().WithOutbox(obStore)
+	w.Payments = paymentsstore.NewMemoryPaymentRepo().WithOutbox(obStore)
 	// Production bilan bir xil: narxlash yo'lidagi qisqa keshlar (storage/cached_*.go).
 	// E2E ssenariylari butun oqimni AYNAN shu keshlar orqali o'tkazadi: yozishda
 	// bekor qilish buzilsa (restoran yopildi, narx/haq o'zgardi) ssenariy yiqiladi.
@@ -367,6 +373,8 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 	orderSvc := orders.NewService(w.Orders, alertsSvc.WrapOrders(notifier), httpapi.NewID, promo).WithClock(w.now)
 	orderSvc.WithDelivery(httpapi.NewDeliveryPricer(staffRepo))
 	orderSvc.WithWallet(walletSvc)
+	orderSvc.WithOutbox(w.Outbox)
+	orderSvc.RegisterOutbox(w.Outbox)
 
 	reg := mcconnect.NewRegistry(
 		func(ctx context.Context, id string) (mcconnect.Credentials, error) {
@@ -386,6 +394,8 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 		t.Fatal(err)
 	}
 	orderSvc.WithPayments(paySvc)
+	paySvc.WithOutbox(w.Outbox)
+	paySvc.RegisterOutbox(w.Outbox)
 
 	offerTTL := opts.OfferTTL
 	if offerTTL == 0 {
@@ -547,7 +557,11 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 	api.FlowSvc = flowSvc
 	api.PickupCodeKey = httpapi.DerivePickupCodeKey("e2e-pickup")
 	w.api = api
-	w.Srv = httptest.NewServer(api.Routes(nil))
+	routes := api.Routes(nil)
+	w.Srv = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		routes.ServeHTTP(rw, r)
+		w.Outbox.Drain(context.WithoutCancel(r.Context()))
+	}))
 	t.Cleanup(w.Srv.Close)
 	return w
 }
@@ -854,4 +868,18 @@ func qaSet(ids []string) map[string]bool {
 		m[id] = true
 	}
 	return m
+}
+
+// newWorldOutbox — prod bilan bir xil outbox (MM-2.2). Invariant: ssenariy
+// oxirida hech bir hodisa osilib (xato bilan qayta urinishda) yoki o'lik
+// qolmagan - pul ta'siri bajarilmay qolmagan.
+func newWorldOutbox(t *testing.T) (*outbox.MemoryStore, *outbox.Dispatcher) {
+	t.Helper()
+	st := outbox.NewMemoryStore()
+	t.Cleanup(func() {
+		if s, _ := st.Stats(context.Background()); s.Pending != 0 || s.Dead != 0 {
+			t.Errorf("outbox invarianti: %d kutayotgan, %d o'lik hodisa qoldi", s.Pending, s.Dead)
+		}
+	})
+	return st, outbox.NewDispatcher(st, outbox.Config{MaxAttempts: 3})
 }

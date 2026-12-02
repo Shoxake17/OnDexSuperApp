@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"chustapp/internal/kit/outbox"
 	"chustapp/internal/modules/payments"
 )
 
@@ -61,7 +62,21 @@ func (r *PostgresPaymentRepo) Create(ctx context.Context, p *payments.Payment) e
 }
 
 func (r *PostgresPaymentRepo) Update(ctx context.Context, p *payments.Payment) error {
-	_, err := r.pool.Exec(ctx, `
+	return r.update(ctx, r.pool, p)
+}
+
+// UpdateWithEvents — to'lov holati va outbox hodisasi BIR tranzaksiyada (MM-2.2).
+func (r *PostgresPaymentRepo) UpdateWithEvents(ctx context.Context, p *payments.Payment, evs []outbox.Event) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := r.update(ctx, tx, p); err != nil {
+			return err
+		}
+		return outbox.Insert(ctx, tx, evs...)
+	})
+}
+
+func (r *PostgresPaymentRepo) update(ctx context.Context, q outbox.Execer, p *payments.Payment) error {
+	_, err := q.Exec(ctx, `
 		UPDATE payments SET
 			provider_payment_id = $2, amount_tiyin = $3, status = $4, pay_url = $5,
 			needs_review = $6, review_reason = $7, updated_at = $8, paid_at = $9,

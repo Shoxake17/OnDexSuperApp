@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"chustapp/internal/kit/outbox"
 	"chustapp/internal/modules/orders"
 )
 
@@ -74,6 +75,33 @@ func (r *PgOrderRepo) FindByIdempotencyKey(ctx context.Context, customerID, key 
 // SELECT FOR UPDATE'dan farqli, qulf USHLAMAYDI (parallel o'qishlarga
 // to'sqinlik qilmaydi, faqat ziddiyatli yozuvni aniqlaydi).
 func (r *PgOrderRepo) Save(ctx context.Context, o *orders.Order) error {
+	return r.save(ctx, r.pool, o)
+}
+
+// rowQuerier — pool yoki tranzaksiya (SaveWithEvents bir tranzaksiyada yozadi).
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// SaveWithEvents — buyurtma va outbox hodisalari BIR tranzaksiyada
+// (MM-2.2): commit bo'lsa ikkalasi ham bor, bo'lmasa ikkalasi ham yo'q.
+// Xatoda `o` ning versiya/raqami eski holiga qaytadi (chaqiruvchi
+// ErrConflict'da qayta o'qib urinadi).
+func (r *PgOrderRepo) SaveWithEvents(ctx context.Context, o *orders.Order, evs []outbox.Event) error {
+	ver, num := o.Version, o.OrderNumber
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := r.save(ctx, tx, o); err != nil {
+			return err
+		}
+		return outbox.Insert(ctx, tx, evs...)
+	})
+	if err != nil {
+		o.Version, o.OrderNumber = ver, num
+	}
+	return err
+}
+
+func (r *PgOrderRepo) save(ctx context.Context, q rowQuerier, o *orders.Order) error {
 	itemsJSON, err := json.Marshal(o.Items)
 	if err != nil {
 		return err
@@ -120,7 +148,7 @@ func (r *PgOrderRepo) Save(ctx context.Context, o *orders.Order) error {
 	// qaytarish yoki 409 berish).
 	const maxOrderNumberRetries = 3
 	for attempt := 0; attempt < maxOrderNumberRetries; attempt++ {
-		err = r.pool.QueryRow(ctx, `
+		err = q.QueryRow(ctx, `
 			INSERT INTO orders (id, customer_id, restaurant_id, courier_id, status, total_tiyin,
 			                    delivery_lat, delivery_lng, items, history, created_at, updated_at,
 			                    preparation_minutes, ready_at, version, idempotency_key,
