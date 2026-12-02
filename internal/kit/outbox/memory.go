@@ -45,7 +45,9 @@ func (s *MemoryStore) Add(evs ...Event) {
 			continue
 		}
 		s.seq++
-		s.recs = append(s.recs, &memRec{ev: e, seq: s.seq, status: "pending", next: e.CreatedAt})
+		// Darhol tayyor (Postgres'dagi `DEFAULT now()` kabi) - store soati
+		// bo'yicha, hodisa yaratilgan vaqtga bog'liq emas.
+		s.recs = append(s.recs, &memRec{ev: e, seq: s.seq, status: "pending", next: s.now()})
 	}
 }
 
