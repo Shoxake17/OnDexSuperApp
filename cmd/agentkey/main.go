@@ -30,8 +30,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"chustapp/internal/kit/storage"
 	"chustapp/internal/modules/partner/agentapi"
 	"chustapp/internal/modules/partner/partnerstore"
@@ -51,7 +49,7 @@ func main() {
 	if dbURL == "" {
 		fail("DATABASE_URL yo'q — .env faylni tekshiring")
 	}
-	pool, err := pgxpool.New(ctx, dbURL)
+	pool, err := storage.NewPool(ctx, dbURL)
 	if err != nil {
 		fail("PostgreSQL konfiguratsiya xatosi: %v", err)
 	}

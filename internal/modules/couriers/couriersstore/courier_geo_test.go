@@ -9,8 +9,6 @@ import (
 	"chustapp/internal/kit/storage"
 	"chustapp/internal/modules/couriers"
 	"chustapp/internal/modules/geo"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Yaqinlik bo'yicha qidiruv (migration 0029) testlari.
@@ -224,7 +222,7 @@ func TestProximityPostgres(t *testing.T) {
 		t.Skip("TEST_DATABASE_URL berilmagan — Postgres testi o'tkazib yuborildi")
 	}
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := storage.NewPool(ctx, dsn)
 	if err != nil {
 		t.Fatalf("pgxpool: %v", err)
 	}

@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"chustapp/internal/kit/storage"
 	"chustapp/internal/modules/wallet"
 )
@@ -127,7 +125,7 @@ func TestWalletRepoPostgres(t *testing.T) {
 		t.Skip("TEST_DATABASE_URL berilmagan — Postgres testi o'tkazib yuborildi")
 	}
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := storage.NewPool(ctx, dsn)
 	if err != nil {
 		t.Fatalf("pgxpool: %v", err)
 	}
