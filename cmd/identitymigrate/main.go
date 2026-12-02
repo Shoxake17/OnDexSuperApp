@@ -20,11 +20,11 @@ import (
 	"os"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
 	"chustapp/internal/httpapi"
+	"chustapp/internal/kit/storage"
 	"chustapp/internal/modules/catalog/catalogstore"
 	"chustapp/internal/modules/identity/authz"
 	"chustapp/internal/modules/identity/identitystore"
@@ -47,7 +47,7 @@ func run(apply bool) error {
 	if dsn == "" {
 		return fmt.Errorf("DATABASE_URL majburiy")
 	}
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := storage.NewPool(ctx, dsn)
 	if err != nil {
 		return err
 	}

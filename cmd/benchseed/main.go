@@ -13,7 +13,6 @@
 package main
 
 import (
-	"chustapp/cmd/internal/toolauth"
 	"context"
 	"encoding/json"
 	"flag"
@@ -23,8 +22,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"chustapp/cmd/internal/toolauth"
 
+	"chustapp/internal/kit/storage"
 	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
 )
@@ -46,7 +46,7 @@ func main() {
 	}
 
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, *dsn)
+	pool, err := storage.NewPool(ctx, *dsn)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "baza:", err)
 		os.Exit(1)

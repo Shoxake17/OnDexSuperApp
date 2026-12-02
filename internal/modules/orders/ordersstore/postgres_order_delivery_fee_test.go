@@ -3,13 +3,10 @@ package ordersstore
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"chustapp/internal/kit/storage"
+	"chustapp/internal/kit/storage/storagetest"
 	"chustapp/internal/modules/orders"
 )
 
@@ -34,48 +31,16 @@ import (
 // bo'lishi SHART.
 // └───────────────────────────────────────────────────────────────────┘
 func TestPgOrderRepo_DeliveryFeeSurvivesRoundTrip(t *testing.T) {
-	dsn := os.Getenv("TEST_DATABASE_URL")
-	if dsn == "" {
-		if os.Getenv("CI") != "" {
-			t.Fatal("CI'da TEST_DATABASE_URL BO'LISHI SHART")
-		}
-		t.Skip("TEST_DATABASE_URL berilmagan — Postgres testi o'tkazib yuborildi")
-	}
+	// Umumiy migratsiyalangan baza (MM-2.1 dan keyin jadvallar modul
+	// sxemasida, jurnal public.schema_migrations - izolyatsiya qilingan
+	// sxemaga migratsiya qayta qo'llanmaydi). ID har ishga tushishda yangi.
+	pool := storagetest.Pool(t)
 	ctx := context.Background()
-	root, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("pgxpool: %v", err)
-	}
-	defer root.Close()
-	schema := fmt.Sprintf("order_fee_it_%d", time.Now().UnixNano())
-	if _, err := root.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
-		t.Fatalf("sxema: %v", err)
-	}
-	defer func() {
-		if _, err := root.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
-			t.Errorf("sxema o'chirilmadi: %v", err)
-		}
-	}()
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// "public" ham kerak — PostGIS kengaytmasi turlari (`geography`,
-	// 0029-migratsiya) o'sha sxemada yashaydi.
-	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	if err := storage.Migrate(ctx, pool); err != nil {
-		t.Fatalf("migratsiya: %v", err)
-	}
 
 	repo := NewPgOrderRepo(pool)
 	now := time.Now()
 	o := &orders.Order{
-		ID:               "o-fee-1",
+		ID:               fmt.Sprintf("o-fee-%d", time.Now().UnixNano()),
 		CustomerID:       "cust-1",
 		RestaurantID:     "rest-1",
 		Status:           orders.StatusCreated,

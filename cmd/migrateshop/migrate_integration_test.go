@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -32,7 +31,7 @@ func TestMigrateEndToEnd(t *testing.T) {
 		t.Skip("TEST_DATABASE_URL / TEST_SHOXPOS_MONGO_URI berilmagan")
 	}
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := storage.NewPool(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}

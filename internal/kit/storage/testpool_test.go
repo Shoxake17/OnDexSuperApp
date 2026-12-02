@@ -20,7 +20,7 @@ func realmTestPool(t *testing.T) *pgxpool.Pool {
 		t.Skip("TEST_DATABASE_URL berilmagan — Postgres testi o'tkazib yuborildi")
 	}
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := NewPool(ctx, dsn)
 	if err != nil {
 		t.Fatalf("pgxpool: %v", err)
 	}

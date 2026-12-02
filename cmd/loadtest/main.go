@@ -26,7 +26,6 @@
 package main
 
 import (
-	"chustapp/cmd/internal/toolauth"
 	"context"
 	"encoding/json"
 	"errors"
@@ -38,10 +37,14 @@ import (
 	"strings"
 	"time"
 
+	"chustapp/cmd/internal/toolauth"
+
 	"github.com/jackc/pgx/v5/pgxpool"
+
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
+	"chustapp/internal/kit/storage"
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/catalog/catalogstore"
 	"chustapp/internal/modules/identity/identitystore"
@@ -84,7 +87,7 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 
-	pool, err := pgxpool.New(ctx, mustEnv("DATABASE_URL"))
+	pool, err := storage.NewPool(ctx, mustEnv("DATABASE_URL"))
 	if err != nil {
 		fail("postgres: " + err.Error())
 	}

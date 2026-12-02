@@ -37,11 +37,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
+
+	"chustapp/internal/kit/storage"
 )
 
 func main() {
@@ -79,7 +81,7 @@ func run(apply bool) error {
 	if dsn == "" || muri == "" || mdb == "" {
 		return errors.New("DATABASE_URL, SHOXPOS_MONGO_URI va SHOXPOS_MONGO_DB majburiy")
 	}
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := storage.NewPool(ctx, dsn)
 	if err != nil {
 		return err
 	}

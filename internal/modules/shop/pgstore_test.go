@@ -27,7 +27,7 @@ func pgPool(t *testing.T) *pgxpool.Pool {
 		t.Skip("TEST_DATABASE_URL berilmagan — Postgres testi o'tkazib yuborildi")
 	}
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := storage.NewPool(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}

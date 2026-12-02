@@ -39,7 +39,7 @@ func TestMigrateConcurrentInstances(t *testing.T) {
 	errs := make([]error, n)
 	pools := make([]*pgxpool.Pool, n)
 	for i := range n {
-		p, err := pgxpool.New(ctx, u.String())
+		p, err := NewPool(ctx, u.String())
 		if err != nil {
 			t.Fatal(err)
 		}
