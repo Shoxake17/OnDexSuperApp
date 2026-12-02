@@ -35,6 +35,11 @@ func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 		cfg.MinConns = 2 // birinchi so'rovlar ulanish ochishni kutmasin
 	}
 	cfg.ConnConfig.BuildContextWatcherHandler = cancelRequestHandler
+	// MM-2.1: modul jadvallari o'z sxemasida - har ulanish ularni nomi bilan
+	// topadi (DSN'da aniq search_path berilgan bo'lsa, o'sha ustun).
+	if _, set := cfg.ConnConfig.RuntimeParams["search_path"]; !set {
+		cfg.ConnConfig.RuntimeParams["search_path"] = SearchPath()
+	}
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
 

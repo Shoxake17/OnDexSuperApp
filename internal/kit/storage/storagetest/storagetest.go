@@ -27,7 +27,8 @@ func Pool(t testing.TB) *pgxpool.Pool {
 		t.Skip("TEST_DATABASE_URL berilmagan — Postgres testi o'tkazib yuborildi")
 	}
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
+	// Ilova bilan bir xil ulanish (MM-2.1 search_path) - testlar prod yo'lini sinaydi.
+	pool, err := storage.NewPool(ctx, dsn)
 	if err != nil {
 		t.Fatalf("pgxpool: %v", err)
 	}
