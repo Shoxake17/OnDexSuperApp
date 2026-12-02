@@ -22,8 +22,10 @@ import (
 	"chustapp/internal/httpapi"
 	"chustapp/internal/kit/appenv"
 	"chustapp/internal/kit/cache"
+	"chustapp/internal/kit/outbox"
 	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/kit/ratelimit/redisbackend"
+	"chustapp/internal/kit/runtimex"
 	"chustapp/internal/kit/safego"
 	"chustapp/internal/kit/secretstore"
 	"chustapp/internal/kit/storage"
@@ -229,6 +231,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
 		os.Exit(selfHealthcheck())
 	}
+	// Vertikal masshtab: xotira chegarasi konteynerdan (GOMEMLIMIT), CPU
+	// soni log'da; pool va outbox ishchilari shu CPU soniga moslashadi.
+	runtimex.Apply()
 	slog.SetDefault(slog.New(slog.NewTextHandler(apiLogWriter(), nil)))
 	loadDotEnv()
 	appEnv := strings.TrimSpace(strings.ToLower(os.Getenv("APP_ENV")))
@@ -252,6 +257,8 @@ func main() {
 	appenv.Report(devMode)
 
 	var orderRepo orders.Repository
+	// MM-2.2: modullararo hodisalar navbati (Postgres yoki xotira).
+	var outboxStore outbox.Store
 	// Statistika manbai — buyurtmalar ombori bilan AYNAN bir obyekt
 	// (Postgres yoki xotira), faqat boshqa interfeys orqali.
 	var statsSource stats.Source
@@ -356,6 +363,7 @@ func main() {
 		pgPool = pool
 		pgOrders := ordersstore.NewPgOrderRepo(pool)
 		orderRepo = pgOrders
+		outboxStore = outbox.NewPgStore(pool)
 		statsSource = pgOrders
 		historySource = pgOrders
 		tableOrders = pgOrders
@@ -370,8 +378,10 @@ func main() {
 			couriers.Courier{ID: "c2", Name: "Bekzod", Lat: 41.0010, Lng: 71.2400, Available: true, Approved: true, VehicleType: couriers.VehicleBike, Rating: 5.0},
 			couriers.Courier{ID: "c3", Name: "Doniyor", Lat: 40.9980, Lng: 71.2330, Available: true, Approved: true, VehicleType: couriers.VehicleFoot, Rating: 5.0},
 		)
-		memOrders := ordersstore.NewMemoryOrderRepo()
+		memOutbox := outbox.NewMemoryStore()
+		memOrders := ordersstore.NewMemoryOrderRepo().WithOutbox(memOutbox)
 		orderRepo = memOrders
+		outboxStore = memOutbox
 		statsSource = memOrders
 		historySource = memOrders
 		tableOrders = memOrders
@@ -1094,6 +1104,11 @@ func main() {
 		slog.Warn("TELEGRAM_BOT_TOKEN yo'q — /auth/telegram/start o'chirilgan")
 	}
 	orderSvc := orders.NewService(orderRepo, alertsSvc.WrapOrders(notifier), httpapi.NewID, promotionsRepo)
+	// MM-2.2: holat o'zgarishining pul ta'sirlari (to'lov, wallet, keshbek)
+	// holat bilan bir tranzaksiyada outbox'ga yoziladi va qayta urinish bilan bajariladi.
+	outboxDisp := outbox.NewDispatcher(outboxStore, outboxConfigFromEnv())
+	orderSvc.WithOutbox(outboxDisp)
+	orderSvc.RegisterOutbox(outboxDisp)
 	catalogSvc := catalog.NewService(catalogRepo)
 
 	// ── Multicard (Rahmat) — restoran Moliya bo'limi ──
@@ -1473,7 +1488,11 @@ func main() {
 		if pgPool != nil {
 			paymentRepo = paymentsstore.NewPostgresPaymentRepo(pgPool)
 		} else {
-			paymentRepo = paymentsstore.NewMemoryPaymentRepo()
+			memPay := paymentsstore.NewMemoryPaymentRepo()
+			if ms, ok := outboxStore.(*outbox.MemoryStore); ok {
+				memPay.WithOutbox(ms)
+			}
+			paymentRepo = memPay
 			slog.Warn("rejim: in-memory (to'lovlar) — server qayta ishga tushganda yo'qoladi")
 		}
 
@@ -1506,6 +1525,9 @@ func main() {
 		// Buyurtma qabul qilinganda pulni yechish / rad etilganda
 		// bo'shatish (Multicard'da — QAYTARISH) shu bog'lanish orqali.
 		orderSvc.WithPayments(paymentSvc)
+		// MM-2.2: to'lov yakuniy holati -> buyurtma/zaklad/ulush xabari outbox orqali.
+		paymentSvc.WithOutbox(outboxDisp)
+		paymentSvc.RegisterOutbox(outboxDisp)
 		// Pul haqiqatan yechilganda — restoranga "To'lov qabul qilindi".
 		paymentSvc.OnPaid(func(p payments.Payment) {
 			if p.ReservationID != "" || p.BillShareID != "" {
@@ -1861,6 +1883,10 @@ func main() {
 
 	startPprof(pgPool)
 	startMetrics(pgPool)
+	if os.Getenv("METRICS_ADDR") != "" {
+		registerOutboxMetrics(outboxDisp)
+	}
+	stopOutbox := startOutbox(outboxDisp)
 
 	addr := listenAddr
 	// ANIQ timeout'lar — `http.ListenAndServe` nol-qiymatli serverdan
@@ -1898,6 +1924,8 @@ func main() {
 			if err := srv.Shutdown(ctx); err != nil {
 				slog.Error("graceful shutdown xatosi", "err", err)
 			}
+			// So'rovlar tugadi - endi outbox: boshlangan handlerlar yakunlansin.
+			stopOutbox(15 * time.Second)
 		})
 	}()
 

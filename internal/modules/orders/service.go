@@ -173,6 +173,10 @@ type Service struct {
 	// ro'yxatdan o'tish ham xavfsiz bo'lsin.
 	listenersMu sync.RWMutex
 	listeners   []func(o *Order, from Status)
+
+	// MM-2.2 outbox (WithOutbox): nil = ta'sirlar sinxron (testlar, xotira rejimi).
+	events EventSaver
+	wake   Waker
 }
 
 // OnStatusChanged — holat o'zgarishi tinglovchisini qo'shadi. Tinglovchi
@@ -833,15 +837,17 @@ func (s *Service) ChangeStatus(ctx context.Context, orderID string, to Status, b
 		o.UpdatedAt = s.now()
 		o.History = append(o.History, StatusChange{From: from, To: to, By: by, At: o.UpdatedAt})
 		applyDispatchPolicy(o, to, o.UpdatedAt)
-		err = s.repo.Save(ctx, o)
+		// Outbox ulangan bo'lsa (prod) holat va `orders.status_changed`
+		// hodisasi BIR tranzaksiyada yoziladi; pul bilan bog'liq ta'sirlar
+		// (to'lov, wallet, keshbek) outbox handler'ida, qayta urinish bilan.
+		err = s.saveTransition(ctx, o, from, to)
 		if errors.Is(err, ErrConflict) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		s.settlePayment(ctx, o, to)
-		s.creditCashback(ctx, o, to)
+		s.afterTransition(ctx, o, to)
 		if s.notifier != nil {
 			s.notifier.OrderStatusChanged(o, from)
 		}
@@ -862,16 +868,17 @@ func (s *Service) ChangeStatus(ctx context.Context, orderID string, to Status, b
 // qoidaga bo'ysunadi, lekin MEXANIZMI butunlay boshqa (karta — hold
 // keyin capture; wallet — darhol to'liq debit, "capture" tushunchasi
 // yo'q, faqat rad/bekorda qaytarish bor).
-func (s *Service) settlePayment(ctx context.Context, o *Order, to Status) {
+func (s *Service) settlePayment(ctx context.Context, o *Order, to Status) error {
 	if !o.PaymentMethod.RequiresPrepayment() {
-		return
+		return nil
 	}
 	switch o.PaymentMethod {
 	case PaymentCard:
-		s.settleCardPayment(ctx, o, to)
+		return s.settleCardPayment(ctx, o, to)
 	case PaymentWallet:
-		s.settleWalletPayment(ctx, o, to)
+		return s.settleWalletPayment(ctx, o, to)
 	}
+	return nil
 }
 
 // settleCardPayment — karta (Octo) to'lovi:
@@ -884,22 +891,23 @@ func (s *Service) settlePayment(ctx context.Context, o *Order, to Status) {
 // provayderining vaqtincha nosozligi tufayli oshxona to'xtab qolmasligi
 // kerak; yechilmagan blok esa keyin qo'lda yoki takroriy urinishda
 // tugallanadi va 30 kundan keyin AVTOMATIK bo'shaydi (pul mijozda).
-func (s *Service) settleCardPayment(ctx context.Context, o *Order, to Status) {
+func (s *Service) settleCardPayment(ctx context.Context, o *Order, to Status) error {
 	if s.payments == nil {
-		return
+		return nil
 	}
 	switch to {
 	case StatusAccepted:
 		if o.PaymentState != PaymentHeld {
-			return
+			return nil
 		}
+		// Qayta urinish xavfsiz: `CaptureForOrder` faqat HALI bloklangan
+		// to'lovni yechadi (avvalgi urinishda yechilgan bo'lsa jim qaytadi).
 		if err := s.payments.CaptureForOrder(ctx, o.ID, o.TotalTiyin); err != nil {
-			slog.Error("to'lovni yechib bo'lmadi", "order", o.ID, "error", err)
-			return
+			return fmt.Errorf("to'lovni yechib bo'lmadi: %w", err)
 		}
 		// PUL ALLAQACHON YECHILGAN — holat SAQLANISHI shart
 		// (bug.md 35-band).
-		s.persistPaymentState(ctx, o, PaymentPaid)
+		return s.persistPaymentStateErr(ctx, o, PaymentPaid)
 	case StatusRejected, StatusCancelled:
 		if !o.PaymentState.Settled() {
 			// TO'LANMAGAN karta buyurtmasi: pul yechilmagan, lekin provayderda
@@ -914,39 +922,40 @@ func (s *Service) settleCardPayment(ctx context.Context, o *Order, to Status) {
 			if rerr := s.payments.ReleaseForOrder(ctx, o.ID); rerr != nil {
 				slog.Warn("to'lanmagan to'lovni yopib bo'lmadi", "order", o.ID, "error", rerr)
 			}
-			return
+			return nil
 		}
 		if err := s.payments.ReleaseForOrder(ctx, o.ID); err != nil {
-			slog.Error("to'lovni bo'shatib bo'lmadi", "order", o.ID, "error", err)
-			return
+			return fmt.Errorf("to'lovni bo'shatib bo'lmadi: %w", err)
 		}
 		next := PaymentFailed
 		if o.PaymentState == PaymentPaid {
 			next = PaymentRefunded
 		}
-		s.persistPaymentState(ctx, o, next)
+		return s.persistPaymentStateErr(ctx, o, next)
 	}
+	return nil
 }
 
 // settleWalletPayment — OnDex Wallet to'lovi. `StatusAccepted`da
 // hech narsa qilinmaydi: pul buyurtma YARATILGANDA allaqachon TO'LIQ
 // yechilgan (hold/capture bosqichi yo'q). Faqat rad/bekor qilinganda
 // yechilgan summa mijozga QAYTARILADI.
-func (s *Service) settleWalletPayment(ctx context.Context, o *Order, to Status) {
+func (s *Service) settleWalletPayment(ctx context.Context, o *Order, to Status) error {
 	if s.wallet == nil {
-		return
+		return nil
 	}
 	if to != StatusRejected && to != StatusCancelled {
-		return
+		return nil
 	}
 	if o.PaymentState != PaymentPaid {
-		return
+		return nil
 	}
+	// Qayta urinish xavfsiz: wallet (order_id, type) noyob indeksi
+	// qaytarishni ikki marta yozmaydi.
 	if err := s.wallet.RefundForOrder(ctx, o.ID, o.CustomerID, o.TotalTiyin); err != nil {
-		slog.Error("wallet to'lovini qaytarib bo'lmadi", "order", o.ID, "error", err)
-		return
+		return fmt.Errorf("wallet to'lovini qaytarib bo'lmadi: %w", err)
 	}
-	s.persistPaymentState(ctx, o, PaymentRefunded)
+	return s.persistPaymentStateErr(ctx, o, PaymentRefunded)
 }
 
 // creditCashback — buyurtma MUVAFFAQIYATLI yakunlangach (yetkazildi/
@@ -954,16 +963,18 @@ func (s *Service) settleWalletPayment(ctx context.Context, o *Order, to Status) 
 // usulidan qat'i nazar (naqd/karta/wallet) — foydalanuvchi qarori,
 // `ondexwallet.md`. Chegara/foiz qoidasi `wallet.Service` ichida,
 // bu yerda faqat "muvaffaqiyatli yakunlandi" signali beriladi.
-func (s *Service) creditCashback(ctx context.Context, o *Order, to Status) {
+func (s *Service) creditCashback(ctx context.Context, o *Order, to Status) error {
 	if s.wallet == nil || o.CustomerID == "" {
-		return
+		return nil
 	}
 	if to != StatusDelivered && to != StatusServed {
-		return
+		return nil
 	}
+	// Idempotent: (order_id, cashback) noyob - qayta urinish ikki marta bermaydi.
 	if err := s.wallet.CreditCashback(ctx, o.ID, o.CustomerID, o.TotalTiyin); err != nil {
-		slog.Error("keshbek berilmadi", "order", o.ID, "error", err)
+		return fmt.Errorf("keshbek berilmadi: %w", err)
 	}
+	return nil
 }
 
 // persistPaymentState — to'lov holatini QAT'IY saqlaydi.
@@ -988,6 +999,12 @@ func (s *Service) creditCashback(ctx context.Context, o *Order, to Status) {
 // mumkin, holat esa baribir yozilishi shart.
 // └────────────────────────────────────────────────────────────────────┘
 func (s *Service) persistPaymentState(ctx context.Context, o *Order, state PaymentState) {
+	_ = s.persistPaymentStateErr(ctx, o, state) // xato ichkarida log qilingan
+}
+
+// persistPaymentStateErr — persistPaymentState, xatoni qaytaradi (outbox
+// handler'i uni qayta urinish uchun ishlatadi).
+func (s *Service) persistPaymentStateErr(ctx context.Context, o *Order, state PaymentState) error {
 	if err := ctx.Err(); err != nil {
 		// So'rov konteksti allaqachon bekor qilingan — o'z muddatimiz.
 		var cancel context.CancelFunc
@@ -999,12 +1016,12 @@ func (s *Service) persistPaymentState(ctx context.Context, o *Order, state Payme
 	for attempt := 0; attempt < maxOptimisticRetries; attempt++ {
 		err := s.repo.Save(ctx, o)
 		if err == nil {
-			return
+			return nil
 		}
 		if !errors.Is(err, ErrConflict) {
 			slog.Error("to'lov holatini saqlab bo'lmadi (qayta urinilmaydi)",
 				"order", o.ID, "holat", state, "error", err)
-			return
+			return fmt.Errorf("to'lov holati saqlanmadi: %w", err)
 		}
 		// Konflikt — boshqa so'rov yozib ulgurdi. Yangi versiyani
 		// o'qib, holatni QAYTA qo'yamiz.
@@ -1012,13 +1029,14 @@ func (s *Service) persistPaymentState(ctx context.Context, o *Order, state Payme
 		if getErr != nil {
 			slog.Error("to'lov holatini saqlash uchun buyurtma qayta o'qilmadi",
 				"order", o.ID, "holat", state, "error", getErr)
-			return
+			return fmt.Errorf("to'lov holati uchun buyurtma o'qilmadi: %w", getErr)
 		}
 		fresh.PaymentState = state
 		*o = *fresh
 	}
 	slog.Error("PUL HARAKATLANDI, LEKIN HOLAT SAQLANMADI — QO'LDA tekshirish kerak",
 		"order", o.ID, "kutilgan_holat", state, "urinishlar", maxOptimisticRetries)
+	return fmt.Errorf("to'lov holati %d urinishda saqlanmadi: %w", maxOptimisticRetries, ErrConflict)
 }
 
 // SetPreparationTime — restoran "Qabul qilindi" bosgan payt kiritgan

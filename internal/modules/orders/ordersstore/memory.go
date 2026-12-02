@@ -11,12 +11,14 @@ import (
 	"sync"
 	"time"
 
+	"chustapp/internal/kit/outbox"
 	"chustapp/internal/modules/orders"
 )
 
 type MemoryOrderRepo struct {
 	mu   sync.RWMutex
 	data map[string]orders.Order
+	ob   *outbox.MemoryStore // WithOutbox; nil = SaveWithEvents ishlamaydi
 }
 
 func NewMemoryOrderRepo() *MemoryOrderRepo {

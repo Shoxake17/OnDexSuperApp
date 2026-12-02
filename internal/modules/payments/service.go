@@ -98,8 +98,12 @@ type Service struct {
 	repo     Repository
 	provider Provider
 	orders   OrderSink
-	idgen    func() string
-	now      func() time.Time
+
+	// MM-2.2 outbox (WithOutbox): nil = xabar sinxron (testlar).
+	events EventUpdater
+	wake   Waker
+	idgen  func() string
+	now    func() time.Time
 
 	// returnURL — to'lovdan keyin mijoz qaytariladigan manzil.
 	returnURL string
@@ -597,7 +601,8 @@ func (s *Service) applyStatus(ctx context.Context, p *Payment, status Status, ra
 		t := s.now()
 		p.PaidAt = &t
 	}
-	if err := s.repo.Update(ctx, p); err != nil {
+	notifyErr, err := s.commitStatus(ctx, p)
+	if err != nil {
 		return err
 	}
 	slog.Info("to'lov holati o'zgardi", "payment", p.ID, "order", p.OrderID,
@@ -605,14 +610,7 @@ func (s *Service) applyStatus(ctx context.Context, p *Payment, status Status, ra
 	if status == StatusPaid {
 		s.emitPaid(p)
 	}
-
-	switch status {
-	case StatusHeld, StatusPaid:
-		return s.notifyPaid(ctx, p)
-	case StatusCanceled, StatusFailed:
-		return s.notifyFailed(ctx, p)
-	}
-	return nil
+	return notifyErr
 }
 
 // CaptureForOrder — restoran buyurtmani QABUL QILGANDA chaqiriladi:
@@ -808,12 +806,13 @@ func (s *Service) ExpireStale(ctx context.Context, limit int) (int, error) {
 		p.Status = StatusFailed
 		p.ReviewReason = "to'lov muddati tugadi"
 		p.UpdatedAt = now
-		if err := s.repo.Update(ctx, p); err != nil {
+		notifyErr, err := s.commitStatus(ctx, p)
+		if err != nil {
 			return n, err
 		}
-		if err := s.notifyFailed(ctx, p); err != nil {
+		if notifyErr != nil {
 			slog.Error("muddati o'tgan to'lov: buyurtmani yangilab bo'lmadi",
-				"order", p.OrderID, "error", err)
+				"order", p.OrderID, "error", notifyErr)
 		}
 		n++
 	}

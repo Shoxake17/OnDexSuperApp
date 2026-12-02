@@ -129,6 +129,11 @@ var Registry = []Var{
 	{Name: "PASSKEY_APPLE_APP_IDS", Effect: "iOS ilovalarda passkey ishlamaydi — 'TEAMID.bundle.id,...'", Default: true},
 	{Name: "PPROF_ADDR", Effect: "profiler o'chiq (faqat loopback, masalan 127.0.0.1:6060; yuklama testida yoqiladi)", Default: true},
 	{Name: "METRICS_ADDR", Effect: "Prometheus metrikasi o'chiq — endpoint vaqti/xatolari kuzatilmaydi (prod: :9464, faqat monitoring tarmog'i)"},
+	// Vertikal masshtab (kit/runtimex, MM-2.2): bo'sh bo'lsa CPU/cgroup'dan hisoblanadi.
+	{Name: "GOMEMLIMIT", Effect: "Go xotira chegarasi konteyner cgroup chegarasining 90% i (chegarasiz konteynerda yo'q)", Default: true},
+	{Name: "DB_MAX_CONNS", Effect: "Postgres pool chegarasi 4 x CPU, [10, 60] (DSN pool_max_conns ustun)", Default: true},
+	{Name: "OUTBOX_WORKERS", Effect: "outbox parallel handlerlari 2 x CPU", Default: true},
+	{Name: "OUTBOX_MAX_ATTEMPTS", Effect: "outbox hodisasi 12 urinishdan keyin dead (~2.5 soat)", Default: true},
 	{Name: "ADMIN_ALLOWED_CIDRS", Effect: "admin kirishi va admin API har qanday tarmoqdan ochiq (TOTP + parol + kod baribir talab qilinadi)"},
 	{Name: "AUTH_ISSUER", Effect: "token `iss` qiymati PUBLIC_API_URL dan olinadi", Default: true},
 	// Faqat DEV: `ondex run` API logini faylga ham yozadi (o'lchov/tahlil).
