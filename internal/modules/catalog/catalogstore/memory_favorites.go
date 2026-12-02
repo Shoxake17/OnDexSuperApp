@@ -35,6 +35,14 @@ func (r *MemoryFavoritesRepo) Add(_ context.Context, customerID, productID strin
 	return nil
 }
 
+// RemoveAll — mijozning barcha sevimlilari (akkaunt o'chirildi).
+func (r *MemoryFavoritesRepo) RemoveAll(_ context.Context, customerID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.data, customerID)
+	return nil
+}
+
 func (r *MemoryFavoritesRepo) Remove(_ context.Context, customerID, productID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

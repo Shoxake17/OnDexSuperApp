@@ -385,7 +385,7 @@ func main() {
 		statsSource = memOrders
 		historySource = memOrders
 		tableOrders = memOrders
-		userRepo = identitystore.NewMemoryUserRepo(identitystore.DemoUsers()...)
+		userRepo = identitystore.NewMemoryUserRepo(identitystore.DemoUsers()...).WithOutbox(memOutbox)
 		codeStore = identitystore.NewMemoryCodeStore()
 		favoritesRepo = catalogstore.NewMemoryFavoritesRepo()
 		slog.Warn("rejim: in-memory (DATABASE_URL berilmagan — ma'lumotlar server o'chsa yo'qoladi)")
@@ -1109,6 +1109,8 @@ func main() {
 	outboxDisp := outbox.NewDispatcher(outboxStore, outboxConfigFromEnv())
 	orderSvc.WithOutbox(outboxDisp)
 	orderSvc.RegisterOutbox(outboxDisp)
+	// Akkaunt o'chirildi -> catalog o'z sevimlilarini o'zi tozalaydi.
+	favorites.RegisterOutbox(outboxDisp, favoritesRepo)
 	catalogSvc := catalog.NewService(catalogRepo)
 
 	// ── Multicard (Rahmat) — restoran Moliya bo'limi ──

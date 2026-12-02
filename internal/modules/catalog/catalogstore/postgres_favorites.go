@@ -18,6 +18,12 @@ func (r *PgFavoritesRepo) Add(ctx context.Context, customerID, productID string)
 	return err
 }
 
+// RemoveAll — mijozning barcha sevimlilari (akkaunt o'chirildi). Idempotent.
+func (r *PgFavoritesRepo) RemoveAll(ctx context.Context, customerID string) error {
+	_, err := r.pool.Exec(ctx, `DELETE FROM favorites WHERE customer_id = $1`, customerID)
+	return err
+}
+
 func (r *PgFavoritesRepo) Remove(ctx context.Context, customerID, productID string) error {
 	_, err := r.pool.Exec(ctx,
 		`DELETE FROM favorites WHERE customer_id = $1 AND product_id = $2`,

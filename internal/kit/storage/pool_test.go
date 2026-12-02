@@ -16,8 +16,8 @@ func TestNewPoolDefaultsAndOverride(t *testing.T) {
 	if got := p.Config().MaxConns; got != DefaultMaxConns() {
 		t.Fatalf("MaxConns = %d, kutilgan %d", got, DefaultMaxConns())
 	}
-	if d := DefaultMaxConns(); d < 10 || d > 60 {
-		t.Fatalf("DefaultMaxConns = %d, [10, 60] oralig'ida bo'lishi kerak", d)
+	if d := DefaultMaxConns(); d < 20 || d > 60 {
+		t.Fatalf("DefaultMaxConns = %d, [20, 60] oralig'ida bo'lishi kerak", d)
 	}
 	t.Setenv("DB_MAX_CONNS", "33")
 	if d := DefaultMaxConns(); d != 33 {

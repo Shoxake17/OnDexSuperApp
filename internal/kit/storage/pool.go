@@ -14,7 +14,7 @@ import (
 )
 
 // DefaultMaxConns — DSN'da `pool_max_conns` berilmagan bo'lsa ishlatiladigan
-// ulanishlar chegarasi: 4 x GOMAXPROCS, [10, 60] oralig'ida; `DB_MAX_CONNS`
+// ulanishlar chegarasi: 4 x GOMAXPROCS, [20, 60] oralig'ida; `DB_MAX_CONNS`
 // env ustun.
 //
 // Nega: pgx standarti max(4, CPU soni) — 6 yadroli VPS'da atigi 6 ulanish.
@@ -23,13 +23,14 @@ import (
 // pool navbatida kutadi (kechikish ortadi), bazaning o'zi esa bo'sh turadi.
 //
 // VERTIKAL MASSHTAB: serverga yadro qo'shilsa ilova ko'proq parallel so'rov
-// bajaradi - pool ham CPU bilan o'sadi (6 yadro = 24, 16 yadro = 60).
+// bajaradi - pool ham CPU bilan o'sadi (4 yadro = 20, 8 = 32, 15+ = 60).
+// Pastki chegara 20 - avvalgi qat'iy qiymat: kam yadroda ham pasaymaydi.
 // Yuqori chegara 60 — Postgres'ning standart `max_connections=100` idan
 // past: zaxira, admin va migratsiya vositalari uchun joy qoladi. 60 dan
 // ko'p kerak bo'lsa avval Postgres'da max_connections oshiriladi, keyin
 // `DB_MAX_CONNS`.
 func DefaultMaxConns() int32 {
-	return int32(runtimex.Scaled(os.Getenv("DB_MAX_CONNS"), 4, 10, 60)) //nolint:gosec // [10,60] yoki musbat env
+	return int32(runtimex.Scaled(os.Getenv("DB_MAX_CONNS"), 4, 20, 60)) //nolint:gosec // [20,60] yoki musbat env
 }
 
 // NewPool — pgx pool; DSN'da `pool_max_conns` bo'lsa o'sha qiymat, aks holda
