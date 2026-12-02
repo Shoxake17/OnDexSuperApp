@@ -74,8 +74,14 @@ ENV NODE_ENV=production
 # `apk upgrade` yamoqni build vaqtida oladi. Bu har qurilishda
 # bajariladi, ya'ni image har doim eng so'nggi yamoqlar bilan chiqadi
 # va yangi baza chiqishini kutish shart emas.
+#
+# CI buildx GHA keshi bu qatlamni QAYTA ISHLATARDI - `apk upgrade` umuman
+# bajarilmay eski OpenSSL qolardi (CVE-2026-107494, 3.5.9-r2 -> 3.5.10-r0).
+# `APK_REFRESH` har CI ishga tushishida yangi (run_id) - shu qatlam va
+# undan keyingilar har doim qayta quriladi (arzon: faqat nusxalash).
 # └───────────────────────────────────────────────────────────────────┘
-RUN apk upgrade --no-cache
+ARG APK_REFRESH=local
+RUN echo "apk refresh: ${APK_REFRESH}" && apk upgrade --no-cache
 
 # ┌─ NPM, YARN, COREPACK OLIB TASHLANADI ─────────────────────────────┐
 # Next.js `standalone` chiqishi FAQAT `node` ni talab qiladi — paket
