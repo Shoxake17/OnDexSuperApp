@@ -8,12 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/storage"
-	"chustapp/internal/tables"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/cataloghttp"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/realtime/ws"
+	"chustapp/internal/modules/tables"
+	"chustapp/internal/modules/tables/tablesstore"
 )
 
 // settingsServer — ikki restoran (A — taom bilan), stol xizmati;
@@ -21,7 +25,7 @@ import (
 func settingsServer(t *testing.T) (http.Handler, *tables.Service, map[string]string) {
 	t.Helper()
 	ctx := context.Background()
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	jwt := map[string]string{}
 	mk := func(key, id string, role users.Role, entityID, phone string) {
@@ -42,7 +46,7 @@ func settingsServer(t *testing.T) (http.Handler, *tables.Service, map[string]str
 	mk("waiter", "u-w", users.RoleWaiter, testRestA, "+998900000064")
 	mk("customer", "u-c", users.RoleCustomer, "", "+998900000065")
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{
 			{ID: testRestA, Name: "Book Cafe", Address: "M. Fayozov ko'chasi", Kind: catalog.KindCafe,
 				Lat: 41.0, Lng: 71.23, Open: true},
@@ -50,17 +54,17 @@ func settingsServer(t *testing.T) (http.Handler, *tables.Service, map[string]str
 		},
 		[]catalog.Product{{ID: "prod-a", RestaurantID: testRestA, Name: "Osh", PriceTiyin: 3500000, Available: true}},
 	)
-	orderRepo := storage.NewMemoryOrderRepo()
-	tableSvc := tables.NewService(storage.NewMemoryTableRepo())
+	orderRepo := ordersstore.NewMemoryOrderRepo()
+	tableSvc := tables.NewService(tablesstore.NewMemoryTableRepo())
 	h := New(Deps{
 		UserRepo:       userRepo,
 		CatalogRepo:    catalogRepo,
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
 		OrderRepo:      orderRepo,
 		TableSvc:       tableSvc,
 		Identity:       tokens.Identity(),
 		CatalogSvc:     catalog.NewService(catalogRepo),
-		OrderSvc:       orders.NewService(orderRepo, nil, NewID, storage.NewMemoryPromotionsRepo()),
+		OrderSvc:       orders.NewService(orderRepo, nil, NewID, catalogstore.NewMemoryPromotionsRepo()),
 		Hub:            ws.NewHub(nil),
 		DevMode:        true,
 	}).Routes(nil)
@@ -306,7 +310,7 @@ func TestIsOwnUploadURL(t *testing.T) {
 		"//evil.com/uploads/logos/a.webp":        false,
 		"/uploads/logos/a.jpg":                   false,
 	} {
-		if got := isOwnUploadURL(raw, "logos"); got != want {
+		if got := cataloghttp.IsOwnUploadURL(raw, "logos"); got != want {
 			t.Errorf("%q: %v, kutilgan %v", raw, got, want)
 		}
 	}

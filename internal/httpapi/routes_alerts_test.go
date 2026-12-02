@@ -11,17 +11,20 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/alerts"
-	"chustapp/internal/catalog"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify/alerts"
+	"chustapp/internal/modules/notify/notifystore"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/realtime/ws"
 )
 
 func alertsServer(t *testing.T) (http.Handler, *alerts.Service, map[string]string) {
 	t.Helper()
 	ctx := context.Background()
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	jwt := map[string]string{}
 	mk := func(key, id string, role users.Role, entityID, phone string) {
@@ -41,14 +44,14 @@ func alertsServer(t *testing.T) (http.Handler, *alerts.Service, map[string]strin
 	mk("waiter", "u-w", users.RoleWaiter, testRestA, "+998900000084")
 	mk("customer", "u-c", users.RoleCustomer, "", "+998900000085")
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{{ID: testRestA, Name: "Book Cafe", Open: true}, {ID: testRestB, Name: "B", Open: true}}, nil)
-	svc := alerts.NewService(storage.NewMemoryAlertStore(), ws.NewHub(nil), NewID)
+	svc := alerts.NewService(notifystore.NewMemoryAlertStore(), ws.NewHub(nil), NewID)
 	h := New(Deps{
 		UserRepo:       userRepo,
 		CatalogRepo:    catalogRepo,
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
-		OrderRepo:      storage.NewMemoryOrderRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
+		OrderRepo:      ordersstore.NewMemoryOrderRepo(),
 		Identity:       tokens.Identity(),
 		AlertsSvc:      svc,
 		Hub:            ws.NewHub(nil),

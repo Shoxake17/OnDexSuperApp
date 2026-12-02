@@ -4,7 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/platform/adminhttp"
 )
 
 // RS-6: kechikish qoidalari.
@@ -31,7 +32,7 @@ func TestOrderDelayRules(t *testing.T) {
 		{"yo'lda 61 daq", mk(orders.StatusPickedUp, "", 10, orders.StatusChange{To: orders.StatusPickedUp, At: at(61)}), true},
 	}
 	for _, c := range cases {
-		d, got := orderDelay(c.o, now)
+		d, got := adminhttp.OrderDelay(c.o, now)
 		if got != c.want {
 			t.Errorf("%s: %v (%+v)", c.name, got, d)
 		}

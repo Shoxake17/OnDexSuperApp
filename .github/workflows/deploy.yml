@@ -133,7 +133,7 @@ jobs:
     # ┌─ PRODUCTION OMBOR QATLAMINI CI'GA ULASH (bug.md 102-band) ──────┐
     # Bu blok bo'lmaganda `go test ./...` yashil bo'lsa ham u
     # PRODUCTION'DA ISHLAYDIGAN KODDAN BOSHQA kodni tasdiqlardi:
-    # `internal/storage` dagi 12 ta production implementatsiyasining
+    # `internal/modules/*/*store` dagi production implementatsiyasining
     # BIRORTASI ham ishga tushmasdi, barcha testlar `NewMemory*`
     # nusxasida ishlardi.
     #
@@ -216,7 +216,7 @@ jobs:
         # quvur yashil bo'lib qolaveradi — aynan shu holat oylab
         # davom etgan edi. Nomlar testlar kutgani bilan AYNAN bir
         # xil bo'lishi shart:
-        #   TEST_DATABASE_URL → internal/storage/courier_geo_test.go
+        #   TEST_DATABASE_URL → internal/modules/couriers/couriersstore/courier_geo_test.go
         #   REDIS_ADDR        → internal/telegram/pending_persist_test.go
         #
         # `CI` — GitHub Actions uni o'zi qo'yadi. Testlar unga qarab

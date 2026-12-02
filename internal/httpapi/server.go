@@ -22,53 +22,74 @@ import (
 	"context"
 	"net/http"
 	"net/netip"
-	"sync"
 	"time"
 
-	"chustapp/internal/agentapi"
-	"chustapp/internal/alerts"
-	"chustapp/internal/assistant"
-	"chustapp/internal/banners"
-	"chustapp/internal/catalog"
-	"chustapp/internal/couriers"
-	"chustapp/internal/delivery"
-	"chustapp/internal/favorites"
-	"chustapp/internal/firebaseauth"
-	"chustapp/internal/identity"
-	"chustapp/internal/identity/authz"
-	"chustapp/internal/images"
-	"chustapp/internal/mapprovider"
-	"chustapp/internal/model3d"
+	"chustapp/internal/kit/health"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/kit/ttlcache"
+	"chustapp/internal/modules/assistant"
+	"chustapp/internal/modules/assistant/assistanthttp"
+	"chustapp/internal/modules/assistant/voice"
+	"chustapp/internal/modules/assistant/voice/voicehttp"
+	"chustapp/internal/modules/books"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/banners"
+	"chustapp/internal/modules/catalog/cataloghttp"
+	"chustapp/internal/modules/catalog/favorites"
+	"chustapp/internal/modules/catalog/promotions"
+	"chustapp/internal/modules/catalog/ratings"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/couriers/couriershttp"
+	"chustapp/internal/modules/features/featureshttp"
 	"chustapp/internal/modules/flow"
+	"chustapp/internal/modules/flow/flowhttp"
+	"chustapp/internal/modules/geo/geohttp"
+	"chustapp/internal/modules/geo/mapprovider"
+	"chustapp/internal/modules/geo/ondexmap"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/firebaseauth"
+	"chustapp/internal/modules/identity/identityhttp"
+	"chustapp/internal/modules/identity/revoke"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/media/images"
+	"chustapp/internal/modules/media/model3d"
+	"chustapp/internal/modules/media/scenes"
+	"chustapp/internal/modules/merchant/staff"
+	"chustapp/internal/modules/merchant/staff/staffhttp"
+	"chustapp/internal/modules/merchant/stats"
+	"chustapp/internal/modules/merchant/stats/statshttp"
+	"chustapp/internal/modules/notify"
+	"chustapp/internal/modules/notify/alerts"
+	"chustapp/internal/modules/notify/telegram"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/delivery"
+	"chustapp/internal/modules/orders/ordershttp"
+	"chustapp/internal/modules/orders/tracking"
+	"chustapp/internal/modules/orders/trackinghttp"
+	"chustapp/internal/modules/partner/agentapi"
+	"chustapp/internal/modules/partner/agenthttp"
+	"chustapp/internal/modules/payments"
+	"chustapp/internal/modules/payments/financehttp"
+	"chustapp/internal/modules/payments/mcconnect"
+	"chustapp/internal/modules/payments/octo"
+	"chustapp/internal/modules/payments/paymentshttp"
+	"chustapp/internal/modules/platform/adminhttp"
+	"chustapp/internal/modules/qurt"
+	"chustapp/internal/modules/qurt/qurthttp"
+	"chustapp/internal/modules/qurt/qurtorders"
+	"chustapp/internal/modules/realtime/ws"
+	"chustapp/internal/modules/realtime/wshttp"
 	"chustapp/internal/modules/reservation"
+	"chustapp/internal/modules/reservation/reservationhttp"
 	"chustapp/internal/modules/shop"
+	"chustapp/internal/modules/support"
+	"chustapp/internal/modules/support/supporthttp"
 	"chustapp/internal/modules/tablebill"
-	"chustapp/internal/notify"
-	"chustapp/internal/ondexmap"
-	"chustapp/internal/orders"
-	"chustapp/internal/payments"
-	"chustapp/internal/payments/mcconnect"
-	"chustapp/internal/payments/octo"
-	"chustapp/internal/promotions"
-	"chustapp/internal/qurt"
-	"chustapp/internal/qurtorders"
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/ratings"
-	"chustapp/internal/revoke"
-	"chustapp/internal/scenes"
-	"chustapp/internal/staff"
-	"chustapp/internal/stats"
-	"chustapp/internal/support"
-	"chustapp/internal/tables"
-	"chustapp/internal/telegram"
-	"chustapp/internal/tracking"
-	"chustapp/internal/ttlcache"
-	"chustapp/internal/users"
-	"chustapp/internal/voice"
-	"chustapp/internal/wallet"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/tables"
+	"chustapp/internal/modules/wallet"
 
-	"chustapp/internal/cache"
+	"chustapp/internal/kit/cache"
 )
 
 // Deps — `main()` yig'adigan bog'liqliklar. Alohida struct sifatida:
@@ -101,7 +122,7 @@ type Deps struct {
 	RouteRepo tracking.Repository
 	// Directions — yo'l hisoblovchi. `nil` — Google Directions API
 	// (`directions.go`); testlar soxtasini beradi.
-	Directions DirectionsFunc
+	Directions geohttp.DirectionsFunc
 	// MapMode — GOOGLE_MAP bayrog'i (internal/mapprovider). Bo'sh qiymat —
 	// Google. OnDexMap rejimi faqat OndexMap ham berilgan bo'lsa ishlaydi.
 	MapMode mapprovider.Mode
@@ -232,7 +253,7 @@ type Deps struct {
 	OIDC *identity.Provider
 
 	// Avatars — akkaunt rasmi (0073). `nil` bo'lsa /v2/me/avatar 503.
-	Avatars AvatarStore
+	Avatars identityhttp.AvatarStore
 
 	// QurtRepo — qurt do'konlari mahsulotlari (internal/qurt): POS serveri
 	// yozadi, mijoz ilovasi o'qiydi. `nil` bo'lsa /qurt/* va /merchant/qurt/*
@@ -383,6 +404,8 @@ type Deps struct {
 // Server — HTTP qatlamining holati. Barcha handler'lar shu turning
 // metodlari, ya'ni bog'liqliklar oshkora va almashtiriladigan.
 type Server struct {
+	trackinghttpH *trackinghttp.HTTP // MM-1.3: holatli modul (New yaratadi)
+	geohttpH      *geohttp.HTTP      // MM-1.3: holatli modul (New yaratadi)
 	Deps
 
 	// qaUsers — QA akkaunti keshi (qa_sandbox.go).
@@ -416,28 +439,6 @@ type Server struct {
 	// o'g'irlangan token bilan admin kanalini xabarga ko'mib tashlash uchun emas.
 	supportLimiter *ratelimit.Limiter
 
-	// liveRoutes — kuryer kuzatuvidagi yo'llar keshi (`order_tracking.go`):
-	// Google Directions'ga buyurtma bo'yicha ko'pi bilan 30 soniyada bir.
-	liveRoutes *liveRouteCache
-
-	// ┌─ XARITA MANBASI — ADMIN PANELDAN REAL VAQTDA ──────────────────────┐
-	// `Deps.MapMode` (`GOOGLE_MAP` muhit o'zgaruvchisi) — ISHGA TUSHISH
-	// payti standart qiymati. Admin panel endi buni server qayta
-	// ishga tushirilmasdan, JONLI o'zgartira oladi
-	// (`POST /admin/config/map-mode`) — natija XOTIRADA saqlanadi
-	// (keshga murojaatsiz, har so'rovda darhol), Redis'ga esa FAQAT
-	// qayta ishga tushganda tiklash uchun yoziladi.
-	//
-	// `nil` — hali o'zgartirilmagan, `Deps.MapMode` ishlatiladi.
-	// └──────────────────────────────────────────────────────────────────┘
-	mapModeMu       sync.RWMutex
-	mapModeOverride *mapprovider.Mode
-
-	// qurtLiveOnce — qurt buyurtma voqealarini jonli kanalga ulash BIR marta
-	// (registerQurtCourierRoutes). `Deps` da EMAS: Deps qiymat sifatida
-	// nusxalanadi, sync.Once nusxalanmasligi kerak (govet copylocks).
-	qurtLiveOnce sync.Once
-
 	// panelWebCache — RS-7 BFF: cookie bo'yicha access token keshi
 	// (`panelweb_bff.go`). Deps'da EMAS — mutex nusxalanmasin.
 	panelWebCache panelWebAccessCache
@@ -454,8 +455,9 @@ func New(d Deps) *Server {
 		statsLimiter:   ratelimit.New(0.5, 30).Shared("statsLimiter"),
 		historyLimiter: ratelimit.New(2, 60).Shared("historyLimiter"),
 		supportLimiter: ratelimit.New(0.5, 10).Shared("supportLimiter"),
-		liveRoutes:     newLiveRouteCache(),
 	}
+	s.geohttpH = &geohttp.HTTP{Auth: s.auth, Cache: s.Cache, CatalogRepo: s.CatalogRepo, CourierRepo: s.CourierRepo, Directions: s.Directions, MapMode: s.MapMode, OndexMap: s.OndexMap, OndexMapBase: s.OndexMapBase, OrderRepo: s.OrderRepo, PanelWebOriginFn: s.panelWebOrigin}
+	s.trackinghttpH = &trackinghttp.HTTP{Auth: s.auth, CatalogRepo: s.CatalogRepo, CourierRepo: s.CourierRepo, Geo: s.geohttpH, LiveRoutes: trackinghttp.NewLiveRouteCache(), OrderSvc: s.OrderSvc, RouteRepo: s.RouteRepo}
 	// Buyurtma yakunlandi (yetkazildi / stolga olib borildi) — restoranning
 	// yetkazish vaqti oralig'i o'zgaradi: hosilaviy kesh kaliti darhol
 	// bekor qilinadi (`restaurant_derived.go`).
@@ -469,7 +471,7 @@ func New(d Deps) *Server {
 
 	// Admin oldin o'zgartirgan xarita rejimini tiklaydi (server qayta
 	// ishga tushgan bo'lsa) — topilmasa `Deps.MapMode` standart qoladi.
-	s.loadMapModeOverride(context.Background())
+	s.geohttpH.LoadMapModeOverride(context.Background())
 
 	// 3D model holati o'zgarganda ikki ish qilinadi. Ikkalasi ham
 	// SHART:
@@ -504,68 +506,86 @@ func New(d Deps) *Server {
 func (s *Server) Routes(allowedOrigins []string) http.Handler {
 	mux := http.NewServeMux()
 
-	s.registerHealthRoutes(mux)
-	s.registerWsRoutes(mux)
-	s.registerAuthRoutes(mux)
-	s.registerAuthV2Routes(mux)
-	s.registerMerchantAuthRoutes(mux)
-	s.registerQARoutes(mux)
-	s.registerOIDCRoutes(mux)
-	s.registerAccountRoutes(mux)
-	s.registerAdminV2Routes(mux)
-	s.registerAvatarRoutes(mux)
-	s.registerMerchantRoutes(mux)
-	s.registerMeRoutes(mux)
-	s.registerNotificationRoutes(mux)
-	s.registerCatalogRoutes(mux)
-	s.registerBannerRoutes(mux)
-	s.registerFavoriteRoutes(mux)
-	s.registerOrderRoutes(mux)
-	s.registerRatingRoutes(mux)
-	s.registerTrackingRoutes(mux)
-	s.registerVoiceRoutes(mux)
-	s.registerStatsRoutes(mux)
-	s.registerFinanceRoutes(mux)
-	s.registerRestaurantSettingsRoutes(mux)
-	s.registerStaffRoutes(mux)
-	s.registerAlertRoutes(mux)
-	s.registerSupportRoutes(mux)
-	s.registerTableRoutes(mux)
-	s.registerReservationRoutes(mux)
-	s.registerFlowRoutes(mux)
-	s.registerPickupRoutes(mux)
-	s.registerTableBillRoutes(mux)
-	s.registerShopRoutes(mux)
-	s.registerAdminLiveRoutes(mux)
-	s.registerBookRoutes(mux)
-	s.registerWaiterRoutes(mux)
-	s.registerCourierRoutes(mux)
-	s.registerPromotionRoutes(mux)
-	s.registerPaymentRoutes(mux)
-	s.registerWalletRoutes(mux)
-	s.registerAdminRoutes(mux)
-	s.registerAdminStoreRoutes(mux)
-	s.registerQurtRoutes(mux)
-	s.registerQurtOrderRoutes(mux)
-	s.registerQurtCourierRoutes(mux)
-	s.registerAdminUserRoutes(mux)
-	s.registerGeoRoutes(mux)
-	s.registerMapPickerRoutes(mux)
-	s.registerDeliveryMapRoutes(mux)
-	s.registerUploadRoutes(mux)
-	s.registerModel3DRoutes(mux)
-	s.registerFeatureRoutes(mux)
+	health.Register(mux)
+	wshttpH := &wshttp.HTTP{Auth: s.auth, Hub: s.Hub, VerifyBearer: s.verifyBearer, WsSubscriptionKeys: s.wsSubscriptionKeys, WsTickets: s.WsTickets}
+	wshttpH.RegisterWsRoutes(mux)
+	identityhttpH := &identityhttp.HTTP{Auth: s.auth, AdminIPAllowed: s.adminIPAllowed, AuthSvc: s.AuthSvc, Authz: s.Authz, Avatars: s.Avatars, CatalogRepo: s.CatalogRepo, DevMode: s.DevMode, EmailConfigured: s.EmailConfigured, EmailLoginEnabled: s.EmailLoginEnabled, Firebase: s.Firebase, Identity: s.Identity, ImageStore: s.ImageStore, MerchantAuth: s.MerchantAuth, OIDC: s.OIDC, QAKeyHash: s.QAKeyHash, QaAdminReadOnly: s.qaAdminReadOnly, Revoked: s.Revoked, Telegram: s.Telegram, TelegramBotToken: s.TelegramBotToken, UploadLimiter: s.UploadLimiter, UserRepo: s.UserRepo}
+	identityhttpH.RegisterAuthRoutes(mux)
+	identityhttpH.RegisterAuthV2Routes(mux)
+	identityhttpH.RegisterMerchantAuthRoutes(mux)
+	identityhttpH.RegisterQARoutes(mux)
+	identityhttpH.RegisterOIDCRoutes(mux)
+	identityhttpH.RegisterAccountRoutes(mux)
+	identityhttpH.RegisterAdminV2Routes(mux)
+	identityhttpH.RegisterAvatarRoutes(mux)
+	identityhttpH.RegisterMerchantRoutes(mux)
+	identityhttpH.RegisterMeRoutes(mux)
+	(&notify.HTTP{Auth: s.auth, Notifications: s.Notifications, PushTokens: s.PushTokens}).RegisterNotifications(mux)
+	cataloghttpH := &cataloghttp.HTTP{Auth: s.auth, BannerRepo: s.BannerRepo, Cache: s.Cache, CatalogRepo: s.CatalogRepo, DropMenuCache: s.dropMenuCache, DropRestaurantsCache: s.dropRestaurantsCache, InvalidateRestaurantDerived: s.invalidateRestaurantDerived, MC: s.MC, MenuJSON: s.menuJSON, OptionalAuth: s.optionalAuth, OrderRepo: s.OrderRepo, OrderSvc: s.OrderSvc, Payments: s.Payments, PromotionsRepo: s.PromotionsRepo, QaFilterRestaurants: s.qaFilterRestaurants, QaFilterSearch: s.qaFilterSearch, QaHiddenFrom: s.qaHiddenFrom, RatingsRepo: s.RatingsRepo, RestaurantOrderViews: s.restaurantOrderViews, RestaurantsList: s.restaurantsList, SceneViewMany: s.sceneViewMany, SceneViewOne: s.sceneViewOne, SendPublicRestaurantEvent: s.sendPublicRestaurantEvent, UserRepo: s.UserRepo, VisibleBanners: s.visibleBanners, VisibleRestaurants: s.visibleRestaurants}
+	cataloghttpH.RegisterCatalogRoutes(mux)
+	cataloghttpH.RegisterBannerRoutes(mux)
+	(&favorites.HTTP{Auth: s.auth, CatalogRepo: s.CatalogRepo, FavoritesRepo: s.FavoritesRepo}).RegisterFavorites(mux)
+	ordershttpH := &ordershttp.HTTP{Auth: s.auth, CatalogRepo: s.CatalogRepo, CatalogSvc: s.CatalogSvc, CheckPickupCode: s.checkPickupCode, CheckRestaurantServes: s.checkRestaurantServes, CourierRepo: s.CourierRepo, DispatchOrder: s.dispatchOrder, LaunchDispatch: s.launchDispatch, OrderRepo: s.OrderRepo, OrderSvc: s.OrderSvc, Payments: s.Payments, PickupCode: s.pickupCode, PickupCodeKey: s.PickupCodeKey, PublishDispatchState: s.publishDispatchState, QaOrderGuard: s.qaOrderGuard, StopDispatch: s.stopDispatch, TableSvc: s.TableSvc, UserRepo: s.UserRepo, WithCourierInfo: s.withCourierInfo}
+	ordershttpH.RegisterOrderRoutes(mux)
+	cataloghttpH.RegisterRatingRoutes(mux)
+	s.trackinghttpH.RegisterTrackingRoutes(mux)
+	voicehttpH := &voicehttp.HTTP{Auth: s.auth, OrderSvc: s.OrderSvc, RestaurantFor: s.trackinghttpH.RestaurantFor, Voice: s.Voice}
+	voicehttpH.RegisterVoiceRoutes(mux)
+	statshttpH := &statshttp.HTTP{Auth: s.auth, Cache: s.Cache, CatalogRepo: s.CatalogRepo, HistoryLimiter: s.historyLimiter, HistorySource: s.HistorySource, RestaurantOrderViews: s.restaurantOrderViews, StatsLimiter: s.statsLimiter, StatsSource: s.StatsSource}
+	statshttpH.RegisterStatsRoutes(mux)
+	financehttpH := &financehttp.HTTP{Auth: s.auth, Cache: s.Cache, CatalogRepo: s.CatalogRepo, DropRestaurantsCache: s.dropRestaurantsCache, MC: s.MC}
+	financehttpH.RegisterFinanceRoutes(mux)
+	cataloghttpH.RegisterRestaurantSettingsRoutes(mux)
+	staffhttpH := &staffhttp.HTTP{Auth: s.auth, CatalogRepo: s.CatalogRepo, InvalidateRestaurantDerived: s.invalidateRestaurantDerived, StaffSvc: s.StaffSvc}
+	staffhttpH.RegisterStaffRoutes(mux)
+	(&alerts.HTTP{Auth: s.auth, AlertsSvc: s.AlertsSvc, CatalogRepo: s.CatalogRepo}).RegisterAlerts(mux)
+	supporthttpH := &supporthttp.HTTP{Auth: s.auth, CatalogRepo: s.CatalogRepo, Hub: s.Hub, SupportLimiter: s.supportLimiter, SupportSvc: s.SupportSvc, UploadLimiter: s.UploadLimiter}
+	supporthttpH.RegisterSupportRoutes(mux)
+	tablesHTTP := &tables.HTTP{Auth: s.auth, CatalogRepo: s.CatalogRepo, CatalogSvc: s.CatalogSvc, Hub: s.Hub, OrderRepo: s.OrderRepo, OrderSvc: s.OrderSvc, TableOrders: s.TableOrders, TableSvc: s.TableSvc, Telegram: s.Telegram, UserRepo: s.UserRepo}
+	tablesHTTP.RegisterTables(mux)
+	reservationhttpH := &reservationhttp.HTTP{Auth: s.auth, BookableTablesCtx: s.bookableTablesCtx, CatalogRepo: s.CatalogRepo, CatalogSvc: s.CatalogSvc, InvalidateRestaurantDerived: s.invalidateRestaurantDerived, Payments: s.Payments, ReservationSvc: s.ReservationSvc, UserRepo: s.UserRepo, WalletSvc: s.WalletSvc}
+	reservationhttpH.RegisterReservationRoutes(mux)
+	flowhttpH := &flowhttp.HTTP{Auth: s.auth, AdminAction: s.adminAction, FlowSvc: s.FlowSvc}
+	flowhttpH.RegisterFlowRoutes(mux)
+	ordershttpH.RegisterPickupRoutes(mux)
+	(&tablebill.HTTP{Auth: s.auth, OrderRepo: s.OrderRepo, Payments: s.Payments, TableBillSvc: s.TableBillSvc, TableSvc: s.TableSvc}).RegisterTablebill(mux)
+	qurthttpH := &qurthttp.HTTP{Auth: s.auth, ActiveStoreAccount: s.activeStoreAccount, CourierRepo: s.CourierRepo, Hub: s.Hub, ImageStore: s.ImageStore, Notifier: s.Notifier, ProductLookup: s.ProductLookup, QurtOrderSvc: s.QurtOrderSvc, QurtRepo: s.QurtRepo, RecordDevice: s.recordDevice, Revoked: s.Revoked, ShopSvc: s.ShopSvc, StoreCategoryOf: s.storeCategoryOf, StoreNames: s.storeNames, UploadLimiter: s.UploadLimiter, UserRepo: s.UserRepo, VerifyBearer: s.verifyBearer, WithBusiness: s.withBusiness}
+	qurthttpH.RegisterShopRoutes(mux)
+	adminhttpH := &adminhttp.HTTP{Auth: s.auth, AdminAction: s.adminAction, Authz: s.Authz, BlockIfBusy: s.blockIfBusy, CatalogRepo: s.CatalogRepo, CourierRepo: s.CourierRepo, Devices: s.Devices, DropMenuCache: s.dropMenuCache, DropRestaurantsCache: s.dropRestaurantsCache, Hub: s.Hub, IsQARestaurant: s.isQARestaurant, OrderRepo: s.OrderRepo, PromotionsRepo: s.PromotionsRepo, QaRestaurantIDs: s.qaRestaurantIDs, QurtRepo: s.QurtRepo, ReservationSvc: s.ReservationSvc, Revoked: s.Revoked, TableBillSvc: s.TableBillSvc, UserRepo: s.UserRepo, WithoutQARestaurants: s.withoutQARestaurants}
+	adminhttpH.RegisterAdminLiveRoutes(mux)
+	(&books.HTTP{Auth: s.auth, BookRepo: s.BookRepo, CatalogRepo: s.CatalogRepo}).RegisterBooks(mux)
+	tablesHTTP.RegisterWaiter(mux)
+	couriershttpH := &couriershttp.HTTP{Auth: s.auth, CourierRepo: s.CourierRepo, Dispatcher: s.Dispatcher, Hub: s.Hub, OrderRepo: s.OrderRepo, PlatformCouriers: s.PlatformCouriers, Revoked: s.Revoked, SpeedGate: s.speedGate, UserRepo: s.UserRepo}
+	couriershttpH.RegisterCourierRoutes(mux)
+	cataloghttpH.RegisterPromotionRoutes(mux)
+	(&paymentshttp.HTTP{Auth: s.auth, CatalogRepo: s.CatalogRepo, MC: s.MC, OctoClient: s.OctoClient, OrderRepo: s.OrderRepo, Payments: s.Payments}).RegisterPayments(mux)
+	(&wallet.HTTP{Auth: s.auth, WalletSvc: s.WalletSvc}).RegisterWallet(mux)
+	adminhttpH.RegisterAdminRoutes(mux)
+	adminhttpH.RegisterAdminStoreRoutes(mux)
+	qurthttpH.RegisterQurtRoutes(mux)
+	qurthttpH.RegisterQurtOrderRoutes(mux)
+	qurthttpH.RegisterQurtCourierRoutes(mux)
+	adminhttpH.RegisterAdminUserRoutes(mux)
+	s.geohttpH.RegisterGeoRoutes(mux)
+	s.geohttpH.RegisterMapPickerRoutes(mux)
+	s.geohttpH.RegisterDeliveryMapRoutes(mux)
+	(&images.HTTP{Auth: s.auth, ImageStore: s.ImageStore, UploadLimiter: s.UploadLimiter}).RegisterUploads(mux)
+	(&model3d.HTTP{Auth: s.auth, CatalogRepo: s.CatalogRepo, Model3D: s.Model3D, Model3DLimiter: s.Model3DLimiter}).RegisterModel3D(mux)
+	featureshttpH := &featureshttp.HTTP{Auth: s.auth, AgentSvc: s.AgentSvc, Assistant: s.Assistant, FlowSvc: s.FlowSvc, Model3D: s.Model3D, Payments: s.Payments, ReservationSvc: s.ReservationSvc, ShopSvc: s.ShopSvc, SupportSvc: s.SupportSvc, TableBillSvc: s.TableBillSvc, TableSvc: s.TableSvc, Voice: s.Voice, WalletSvc: s.WalletSvc}
+	featureshttpH.RegisterFeatureRoutes(mux)
 	// Tashqi AI agentlar: sherik yuzasi (`/agent/v1/*`) va
 	// foydalanuvchi nazorati (`/me/agent/*`) — ATAYLAB ikki alohida
 	// ro'yxat, chunki ular butunlay boshqa autentifikatsiyaga
 	// tayanadi (sherik kaliti + grant / oddiy foydalanuvchi JWT).
-	s.registerAgentRoutes(mux)
-	s.registerMeAgentRoutes(mux)
+	agenthttpH := &agenthttp.HTTP{Auth: s.auth, AgentSvc: s.AgentSvc, CatalogRepo: s.CatalogRepo, CatalogSvc: s.CatalogSvc, CheckRestaurantServes: s.checkRestaurantServes, IsQARestaurant: s.isQARestaurant, Notifier: s.Notifier, OrderRepo: s.OrderRepo, OrderSvc: s.OrderSvc, QaOrderGuard: s.qaOrderGuard, UserRepo: s.UserRepo}
+	agenthttpH.RegisterAgentRoutes(mux)
+	agenthttpH.RegisterMeAgentRoutes(mux)
 	// Ilova ichidagi AI yordamchi (chat + ovoz). Tashqi agent
 	// yo'lidan MUSTAQIL: oddiy foydalanuvchi JWT'si bilan ishlaydi.
-	s.registerAssistantRoutes(mux)
-	s.registerAssistantLiveRoutes(mux, allowedOrigins)
-	s.registerMeAIToolRoutes(mux)
+	(&assistant.HTTP{Auth: s.auth, Assistant: s.Assistant, AssistantLive: s.AssistantLive, UserRepo: s.UserRepo}).RegisterAssistant(mux)
+	assistanthttpH := &assistanthttp.HTTP{Auth: s.auth, Assistant: s.Assistant, AssistantLive: s.AssistantLive, UserRepo: s.UserRepo, WsTickets: s.WsTickets}
+	assistanthttpH.RegisterAssistantLiveRoutes(mux, allowedOrigins)
+	(&assistant.HTTP{Auth: s.auth, UserRepo: s.UserRepo}).RegisterMeAiTools(mux)
 
 	// RS-7: /r/api/* — merchant web panel BFF (cookie -> token), qolganlari
 	// o'zgarishsiz (`panelweb_bff.go`).

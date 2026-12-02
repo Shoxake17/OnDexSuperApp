@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,12 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/couriers"
-	"chustapp/internal/orders"
-	"chustapp/internal/revoke"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
+	"chustapp/internal/kit/repo"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/couriers/couriersstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/revoke"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/realtime/ws"
 )
 
 // ┌─ NEGA BU TEST BOR ──────────────────────────────────────────────────┐
@@ -49,7 +54,7 @@ type authRoute struct {
 // Rol ro'yxati keyingi qatorga o'tishi mumkin, shuning uchun `(?s)` va
 // cheklangan oraliq ishlatiladi.
 var authDecl = regexp.MustCompile(
-	`(?s)mux\.HandleFunc\("([A-Z]+) ([^"]+)",\s*s\.auth\(\s*(\[\]users\.Role\{([^}]*)\}|nil)`)
+	`(?s)mux\.HandleFunc\("([A-Z]+) ([^"]+)",\s*(?:s\.auth|h\.Auth)\(\s*(\[\]users\.Role\{([^}]*)\}|nil)`)
 
 var roleName = map[string]users.Role{
 	"RoleAdmin":      users.RoleAdmin,
@@ -91,6 +96,14 @@ func discoverProtectedRoutes(t *testing.T) []authRoute {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// MM-1.3: endpointlar modullarning http_*.go fayllariga ko'chmoqda -
+	// ular ham matritsaga kiradi (aks holda ko'chgan endpoint JIM
+	// tekshiruvsiz qolardi).
+	modFiles, err := moduleHTTPFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, modFiles...)
 	var out []authRoute
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
@@ -126,8 +139,8 @@ func authzServer(t *testing.T) (http.Handler, map[users.Role]string) {
 	t.Helper()
 	ctx := context.Background()
 
-	userRepo := storage.NewMemoryUserRepo()
-	courierRepo := storage.NewMemoryCourierRepo(
+	userRepo := identitystore.NewMemoryUserRepo()
+	courierRepo := couriersstore.NewMemoryCourierRepo(
 		couriers.Courier{ID: "cour-ent-1", Name: "Kuryer", Approved: true})
 	tokens := newTestTokens(t)
 
@@ -162,26 +175,26 @@ func authzServer(t *testing.T) (http.Handler, map[users.Role]string) {
 	// murojaat qilganda nil-pointer panika bo'ladi va test avtorizatsiyaga
 	// umuman aloqasiz sababdan qulaydi. (Birinchi ishga tushirishda
 	// aynan shunday bo'ldi — `PromotionsRepo` va `Dispatcher` unutilgan edi.)
-	orderRepo := storage.NewMemoryOrderRepo()
-	promoRepo := storage.NewMemoryPromotionsRepo()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
+	promoRepo := catalogstore.NewMemoryPromotionsRepo()
 
 	deps := Deps{
 		UserRepo:       userRepo,
 		OrderRepo:      orderRepo,
 		CourierRepo:    courierRepo,
-		CatalogRepo:    storage.NewMemoryCatalogRepo(nil, nil),
+		CatalogRepo:    catalogstore.NewMemoryCatalogRepo(nil, nil),
 		PromotionsRepo: promoRepo,
-		FavoritesRepo:  storage.NewMemoryFavoritesRepo(),
-		BannerRepo:     storage.NewMemoryBannerRepo(),
-		RatingsRepo:    storage.NewMemoryRatingRepo(),
-		Devices:        storage.NewMemoryDeviceStore(),
+		FavoritesRepo:  catalogstore.NewMemoryFavoritesRepo(),
+		BannerRepo:     catalogstore.NewMemoryBannerRepo(),
+		RatingsRepo:    catalogstore.NewMemoryRatingRepo(),
+		Devices:        identitystore.NewMemoryDeviceStore(),
 		Identity:       tokens.Identity(),
 		Revoked:        revoke.New(nil, time.Hour),
 		Hub:            ws.NewHub(nil),
 		WsTickets:      ws.NewTicketStore(),
 		Dispatcher:     couriers.NewDispatcher(courierRepo, nil, nil, time.Second),
 		// Parol o'zgartirish endpointi shunga murojaat qiladi.
-		AuthSvc: users.NewService(userRepo, storage.NewMemoryCodeStore(),
+		AuthSvc: users.NewService(userRepo, identitystore.NewMemoryCodeStore(),
 			nil, "test-secret", func() string { return "gen-id" }),
 		// Buyurtma o'qish/o'tkazish endpointlari shunga murojaat qiladi.
 		OrderSvc: orders.NewService(orderRepo, nil,
@@ -366,4 +379,20 @@ func TestProtectedRoutesRejectForgedToken(t *testing.T) {
 				r.method, r.pattern, w.Code, r.file)
 		}
 	}
+}
+
+// moduleHTTPFiles — internal/modules ostidagi barcha http_*.go (testsiz).
+func moduleHTTPFiles() ([]string, error) {
+	var out []string
+	err := filepath.WalkDir(repo.Path("internal", "modules"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name := d.Name()
+		if !d.IsDir() && strings.HasPrefix(name, "http_") && strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go") {
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out, err
 }

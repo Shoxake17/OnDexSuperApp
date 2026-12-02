@@ -2,13 +2,14 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
-	"chustapp/internal/catalog"
+	"chustapp/internal/kit/qasandbox"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/identity/users"
 )
 
 // ┌─ QA SANDBOX (ONDEXECOSY-509) ─────────────────────────────────────────┐
@@ -23,8 +24,6 @@ import (
 // Kesh: QA javobi doim tokenli so'rovga — `publicCache` uni `private`
 // qiladi, ya'ni umumiy (CDN) keshga test restoranlari tushmaydi.
 // └───────────────────────────────────────────────────────────────────────┘
-
-var errQARestaurant = errors.New("restoran topilmadi")
 
 // qaUserCache — foydalanuvchi QA akkauntimi (5 daqiqa kesh: har ro'yxat
 // so'rovida bazaga bormaslik uchun).
@@ -69,8 +68,6 @@ func (s *Server) qaAdminReadOnly(r *http.Request, userID string) bool {
 	return s.isQAAccount(r.Context(), userID)
 }
 
-var errQAAdminReadOnly = errors.New("QA admin faqat o'qiydi — o'zgartirish ruxsat etilmagan")
-
 // isQAAccount — akkaunt QA_PHONES ro'yxatidami (5 daqiqa kesh).
 func (s *Server) isQAAccount(ctx context.Context, userID string) bool {
 	if userID == "" || s.AuthSvc == nil || !s.AuthSvc.QAEnabled() {
@@ -104,7 +101,7 @@ func (s *Server) qaViewer(r *http.Request) bool {
 	if !s.qaSandboxOn() {
 		return false
 	}
-	c := claimsFrom(r)
+	c := users.ClaimsFrom(r)
 	if c == nil {
 		h := r.Header.Get("Authorization")
 		if !strings.HasPrefix(h, "Bearer ") {
@@ -189,7 +186,7 @@ func (s *Server) qaOrderGuard(ctx context.Context, customerID, restaurantID stri
 		return nil
 	}
 	if s.isQARestaurant(restaurantID) != s.isQAUser(ctx, customerID) {
-		return errQARestaurant
+		return qasandbox.ErrQARestaurant
 	}
 	return nil
 }

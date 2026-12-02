@@ -7,12 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/couriers"
-	"chustapp/internal/orders"
-	"chustapp/internal/revoke"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/couriers/couriersstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/revoke"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/realtime/ws"
 )
 
 // Superadmin panelidagi "odamlar" bo'limi testlari.
@@ -31,10 +34,10 @@ import (
 
 type adminFixture struct {
 	h           http.Handler
-	userRepo    *storage.MemoryUserRepo
+	userRepo    *identitystore.MemoryUserRepo
 	orderRepo   orders.Repository
-	courierRepo *storage.MemoryCourierRepo
-	devices     *storage.MemoryDeviceStore
+	courierRepo *couriersstore.MemoryCourierRepo
+	devices     *identitystore.MemoryDeviceStore
 	revoked     *revoke.Store
 
 	tickets     *ws.TicketStore
@@ -52,11 +55,11 @@ func adminServer(t *testing.T) *adminFixture {
 	t.Helper()
 	ctx := context.Background()
 
-	userRepo := storage.NewMemoryUserRepo()
-	courierRepo := storage.NewMemoryCourierRepo(
+	userRepo := identitystore.NewMemoryUserRepo()
+	courierRepo := couriersstore.NewMemoryCourierRepo(
 		couriers.Courier{ID: "cour-ent-1", Name: "Kuryer", Approved: true})
-	orderRepo := storage.NewMemoryOrderRepo()
-	devices := storage.NewMemoryDeviceStore()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
+	devices := identitystore.NewMemoryDeviceStore()
 	revoked := revoke.New(nil, time.Hour)
 	tokens := newTestTokens(t)
 
@@ -86,7 +89,7 @@ func adminServer(t *testing.T) *adminFixture {
 		UserRepo:    userRepo,
 		OrderRepo:   orderRepo,
 		CourierRepo: courierRepo,
-		CatalogRepo: storage.NewMemoryCatalogRepo(nil, nil),
+		CatalogRepo: catalogstore.NewMemoryCatalogRepo(nil, nil),
 		Devices:     devices,
 		Identity:    tokens.Identity(),
 		Revoked:     revoked,

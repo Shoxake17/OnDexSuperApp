@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"chustapp/internal/modules/geo/geohttp"
 )
 
 // Tashqi geo klientining testlari (bug.md 21-band).
@@ -25,10 +27,10 @@ import (
 // Klientda timeout borligi: sekin server javob bermasa, chaqiruv
 // abadiy kutmasligi kerak.
 func TestGeoClientHasTimeout(t *testing.T) {
-	if geoClient.Timeout <= 0 {
+	if geohttp.GeoClient.Timeout <= 0 {
 		t.Fatal("geoClient timeout'siz — `http.DefaultClient` bilan bir xil xato")
 	}
-	if geoClient == http.DefaultClient {
+	if geohttp.GeoClient == http.DefaultClient {
 		t.Fatal("geoClient — `http.DefaultClient` ning o'zi")
 	}
 }
@@ -44,14 +46,14 @@ func TestFetchGeoJSONTimesOut(t *testing.T) {
 	defer srv.Close()
 
 	slow := &http.Client{Timeout: 150 * time.Millisecond}
-	orig := geoClient
-	geoClient = slow
-	defer func() { geoClient = orig }()
+	orig := geohttp.GeoClient
+	geohttp.GeoClient = slow
+	defer func() { geohttp.GeoClient = orig }()
 
 	done := make(chan error, 1)
 	go func() {
 		var out map[string]any
-		done <- fetchGeoJSON(context.Background(), srv.URL, &out)
+		done <- geohttp.FetchGeoJSON(context.Background(), srv.URL, &out)
 	}()
 
 	select {
@@ -77,7 +79,7 @@ func TestFetchGeoJSONHonoursContext(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		var out map[string]any
-		done <- fetchGeoJSON(ctx, srv.URL, &out)
+		done <- geohttp.FetchGeoJSON(ctx, srv.URL, &out)
 	}()
 	cancel()
 
@@ -98,12 +100,12 @@ func TestFetchGeoJSONLimitsResponseSize(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		// Chegaradan ancha katta, ATAYLAB tugallanmagan JSON:
 		// `LimitReader` uni kessa, dekodlash xato beradi.
-		w.Write([]byte(`{"a":"` + strings.Repeat("x", geoMaxResponseBytes+1024)))
+		w.Write([]byte(`{"a":"` + strings.Repeat("x", geohttp.GeoMaxResponseBytes+1024)))
 	}))
 	defer srv.Close()
 
 	var out map[string]any
-	if err := fetchGeoJSON(context.Background(), srv.URL, &out); err == nil {
+	if err := geohttp.FetchGeoJSON(context.Background(), srv.URL, &out); err == nil {
 		t.Fatal("chegaradan katta javob xatosiz o'qildi")
 	}
 }
@@ -117,8 +119,8 @@ func TestFetchGeoJSONReadsNormalResponse(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	var data geocodeResponse
-	if err := fetchGeoJSON(context.Background(), srv.URL, &data); err != nil {
+	var data geohttp.GeocodeResponse
+	if err := geohttp.FetchGeoJSON(context.Background(), srv.URL, &data); err != nil {
 		t.Fatalf("halol javob o'qilmadi: %v", err)
 	}
 	if data.Status != "OK" || len(data.Results) != 1 {
@@ -132,7 +134,7 @@ func TestFetchGeoJSONReadsNormalResponse(t *testing.T) {
 func TestFetchGeoJSONRejectsBadURLWithoutPanic(t *testing.T) {
 	var out map[string]any
 	// Boshqaruv belgisi bo'lgan URL — `http.NewRequest` xato beradi.
-	if err := fetchGeoJSON(context.Background(), "http://ex\x7fample", &out); err == nil {
+	if err := geohttp.FetchGeoJSON(context.Background(), "http://ex\x7fample", &out); err == nil {
 		t.Fatal("noto'g'ri URL xato bermadi")
 	}
 }

@@ -14,15 +14,16 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"chustapp/internal/httpapi"
-	"chustapp/internal/identity"
-	"chustapp/internal/identity/authz"
-	"chustapp/internal/identity/mfa"
-	"chustapp/internal/identity/passkey"
-	"chustapp/internal/safego"
-	"chustapp/internal/secretstore"
-	"chustapp/internal/storage"
-	"chustapp/internal/telegram"
-	"chustapp/internal/users"
+	"chustapp/internal/kit/ratelimit/redisbackend"
+	"chustapp/internal/kit/safego"
+	"chustapp/internal/kit/secretstore"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/mfa"
+	"chustapp/internal/modules/identity/passkey"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify/telegram"
 )
 
 // identityAudience — access tokenlarning `aud` qiymati (barcha OnDex API servislari).
@@ -147,7 +148,7 @@ func buildIdentityWith(devMode bool, keys *identity.KeySet, pool *pgxpool.Pool, 
 	var store identity.Store
 	var audit identity.Auditor
 	if pool != nil {
-		store, audit = storage.NewPgAuthSessionStore(pool), storage.NewPgAuditLog(pool)
+		store, audit = identitystore.NewPgAuthSessionStore(pool), identitystore.NewPgAuditLog(pool)
 	} else {
 		store, audit = identity.NewMemoryStore(), identity.LogAuditor{}
 		slog.Warn("markaziy sessiyalar XOTIRADA (DATABASE_URL yo'q) — restartda yo'qoladi")
@@ -306,7 +307,7 @@ func loadPlatformKeys(devMode bool) *identity.KeySet {
 func buildAuthz(ctx context.Context, pool *pgxpool.Pool) *authz.Authorizer {
 	var store authz.Store
 	if pool != nil {
-		store = storage.NewPgAuthzStore(pool)
+		store = identitystore.NewPgAuthzStore(pool)
 	} else {
 		store = authz.NewMemStore()
 		slog.Warn("merchant katalogi XOTIRADA (DATABASE_URL yo'q) — restartda yo'qoladi")
@@ -351,7 +352,7 @@ func buildOIDC(svc *identity.Service, pool *pgxpool.Pool) *identity.Provider {
 	}
 	var codes identity.CodeStore
 	if pool != nil {
-		codes = storage.NewPgOAuthCodeStore(pool)
+		codes = identitystore.NewPgOAuthCodeStore(pool)
 	} else {
 		codes = identity.NewMemoryCodeStore()
 		slog.Warn("OIDC kodlari XOTIRADA (DATABASE_URL yo'q)")
@@ -413,8 +414,8 @@ func buildMerchantAuth(devMode bool, svc *identity.Service, az *authz.Authorizer
 	var store mfa.Store
 	var pks passkey.Store
 	if pool != nil {
-		store = storage.NewPgMFAStore(pool)
-		pks = storage.NewPgPasskeyStore(pool)
+		store = identitystore.NewPgMFAStore(pool)
+		pks = identitystore.NewPgPasskeyStore(pool)
 	} else {
 		store = mfa.NewMemStore()
 		pks = passkey.NewMemStore()
@@ -433,7 +434,7 @@ func buildMerchantAuth(devMode bool, svc *identity.Service, az *authz.Authorizer
 	}
 	// PK-1: bir martalik challenge/mfa nonce'lar 5 daqiqada bir tozalanadi
 	// (so'rov yo'lida emas). Bir nechta nusxada parallel DELETE zararsiz.
-	if pg, ok := pks.(*storage.PgPasskeyStore); ok {
+	if pg, ok := pks.(*identitystore.PgPasskeyStore); ok {
 		safego.Go("passkey.purgeLoop", func() {
 			t := time.NewTicker(5 * time.Minute)
 			defer t.Stop()
@@ -465,13 +466,13 @@ func buildMerchantAuth(devMode bool, svc *identity.Service, az *authz.Authorizer
 	deps := identity.MerchantDeps{Users: us, Repo: ur, Authz: az, MFA: store, Box: box, Passkeys: pks, Passkey: pkCfg}
 	// Plane 317: parol ixtiyoriy — sozlama bazada (xotirada: dev).
 	if pool != nil {
-		deps.Prefs = storage.NewPgLoginPrefs(pool)
+		deps.Prefs = identitystore.NewPgLoginPrefs(pool)
 	} else {
 		deps.Prefs = identity.NewMemoryLoginPrefs()
 	}
 	if rdb != nil {
 		// Xato urinishlar hisobi barcha nusxalar uchun umumiy (SSO-Redis).
-		deps.Guard = storage.NewRedisGuardStore(rdb)
+		deps.Guard = redisbackend.NewRedisGuardStore(rdb)
 	}
 	m, err := identity.NewMerchantAuth(svc, deps)
 	if err != nil {

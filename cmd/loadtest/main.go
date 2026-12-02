@@ -42,10 +42,12 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/wallet"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/wallet"
+	"chustapp/internal/modules/wallet/walletstore"
 )
 
 // Manifest — test yaratgan BARCHA asosiy yozuvlar. O'chirish faqat shu ro'yxatga tayanadi.
@@ -96,7 +98,7 @@ func main() {
 	if dbName == "" {
 		dbName = "chustapp"
 	}
-	cat := storage.NewMongoCatalogRepo(mclient.Database(dbName))
+	cat := catalogstore.NewMongoCatalogRepo(mclient.Database(dbName))
 	manifestPath := filepath.Join(*dir, "manifest-"+*run+".json")
 	manifestFile = manifestPath
 
@@ -151,7 +153,7 @@ func seed(ctx context.Context, pool *pgxpool.Pool, cat catalog.Repository, run s
 		}
 	}
 
-	repo := storage.NewPgUserRepo(pool)
+	repo := identitystore.NewPgUserRepo(pool)
 	// ONDEXECOSY-483: eski HS256 yo'q — markaziy sessiya (AUTH_SIGNING_KEY_FILE,
 	// AUTH_ISSUER). Access qisqa muddatli: uzoq sinov refresh bilan yangilasin.
 	sessions, err := toolauth.New(pool, repo)
@@ -213,7 +215,7 @@ func seed(ctx context.Context, pool *pgxpool.Pool, cat catalog.Repository, run s
 		}
 		staffTok[s.key] = ts.AccessToken
 	}
-	wal := storage.NewPostgresWalletRepo(pool)
+	wal := walletstore.NewPostgresWalletRepo(pool)
 	for i := 0; i < 2 && i < n; i++ {
 		uid := fmt.Sprintf("%su%05d", prefix, i)
 		if _, _, err := wal.Credit(ctx, &wallet.Transaction{ID: fmt.Sprintf("%swal%d", prefix, i), UserID: uid,

@@ -5,23 +5,24 @@ import (
 	"crypto/sha1" //nolint:gosec // imzo algoritmini shlyuz belgilaydi
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/payments"
-	"chustapp/internal/payments/mcconnect"
-	"chustapp/internal/payments/multicard"
-	"chustapp/internal/payments/multicardpay"
-	"chustapp/internal/secretstore"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
+	"chustapp/internal/kit/secretstore"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/payments"
+	"chustapp/internal/modules/payments/mcconnect"
+	"chustapp/internal/modules/payments/multicard"
+	"chustapp/internal/modules/payments/multicardpay"
+	"chustapp/internal/modules/payments/paymentsstore"
 )
 
 // MULTICARD (RAHMAT) ORQALI KARTA TO'LOVI — HTTP qatlami.
@@ -107,7 +108,7 @@ func mcPaymentsServer(t *testing.T, statusFails bool) *mcFixture {
 	t.Helper()
 	ctx := context.Background()
 
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	customer := &users.User{
 		ID: "cust-mc", Phone: "+998901234567",
@@ -130,7 +131,7 @@ func mcPaymentsServer(t *testing.T, statusFails bool) *mcFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{{
 			ID: mcTestRestID, Name: "To'lov kafe", Open: true,
 			MulticardAppID: mcTestAppID, MulticardSecretEnc: enc,
@@ -142,8 +143,8 @@ func mcPaymentsServer(t *testing.T, statusFails bool) *mcFixture {
 			PriceTiyin: 1000, Available: true,
 		}},
 	)
-	orderRepo := storage.NewMemoryOrderRepo()
-	orderSvc := orders.NewService(orderRepo, nil, NewID, storage.NewMemoryPromotionsRepo())
+	orderRepo := ordersstore.NewMemoryOrderRepo()
+	orderSvc := orders.NewService(orderRepo, nil, NewID, catalogstore.NewMemoryPromotionsRepo())
 
 	stand := newMCStand(t)
 	stand.statusFails = statusFails
@@ -160,7 +161,7 @@ func mcPaymentsServer(t *testing.T, statusFails bool) *mcFixture {
 			}, nil
 		}, box, stand.srv.URL, nil)
 
-	payRepo := storage.NewMemoryPaymentRepo()
+	payRepo := paymentsstore.NewMemoryPaymentRepo()
 	paySvc, err := payments.NewService(payRepo, multicardpay.New(reg), orderSvc, NewID,
 		payments.Options{NotifyURL: "https://api.example/payments/multicard/callback"})
 	if err != nil {
@@ -358,48 +359,6 @@ func TestMulticardCallbackUnknownPaymentIsHarmless(t *testing.T) {
 	}
 	if code := f.postCallback(t, cb); code != http.StatusOK {
 		t.Errorf("holat: %d", code)
-	}
-}
-
-// ┌─ "KEYINROQ URINIB KO'RING" FAQAT HAQIQATAN SHUNDAY BO'LSA ───────┐
-// Jonli sinovda restoran kassasida IKPU yo'q edi; mijoz esa
-// "to'lov tizimiga ulanib bo'lmadi, birozdan keyin urinib ko'ring"
-// degan javobni oldi va besh marta qayta bosdi. Qayta urinish
-// bunday xatoni hech qachon tuzatmaydi.
-//
-// Sozlama xatolari 5xx EMAS: shunda matn `httpError` tomonidan
-// yashirilmaydi va mijoz NIMA QILISHNI biladi (naqdni tanlash).
-// └───────────────────────────────────────────────────────────────────┘
-func TestStartPaymentErrorsAreActionable(t *testing.T) {
-	cases := []struct {
-		name    string
-		err     error
-		want    int
-		contain string
-	}{
-		{"ulanmagan", multicardpay.ErrNotConnected, http.StatusConflict, "naqd"},
-		{"IKPU yo'q", multicardpay.ErrNoFiscalDefaults, http.StatusConflict, "naqd"},
-		{"sozlanmagan", payments.ErrNotConfigured, http.StatusConflict, "naqd"},
-		{"shlyuz rad etdi", &payments.ProviderError{Code: 400, Message: "xato"},
-			http.StatusUnprocessableEntity, "rad etdi"},
-		{"shlyuz yiqildi", &payments.ProviderError{Code: 502, Message: "xato"},
-			http.StatusBadGateway, "keyinroq"},
-		{"tarmoq", errors.New("dial tcp: i/o timeout"),
-			http.StatusBadGateway, "keyinroq"},
-	}
-	for _, c := range cases {
-		w := httptest.NewRecorder()
-		writeStartPaymentError(w, c.err)
-		if w.Code != c.want {
-			t.Errorf("%s: %d kutildi, %d keldi", c.name, c.want, w.Code)
-			continue
-		}
-		body := w.Body.String()
-		// 5xx da matn yashiriladi — shuning uchun tekshiruv faqat
-		// 4xx javoblar uchun.
-		if c.want < 500 && !strings.Contains(body, c.contain) {
-			t.Errorf("%s: javobda %q yo'q — %s", c.name, c.contain, body)
-		}
 	}
 }
 

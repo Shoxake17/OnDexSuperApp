@@ -3,6 +3,8 @@ package httpapi
 import (
 	"net/http"
 	"testing"
+
+	"chustapp/internal/kit/httpx"
 )
 
 // `clientIP` — BARCHA IP-asosidagi tezlik cheklovlarining tayanchi:
@@ -25,7 +27,7 @@ func TestClientIPIgnoresForwardedHeaderByDefault(t *testing.T) {
 	SetTrustedProxies(nil)
 	t.Cleanup(func() { SetTrustedProxies(nil) })
 
-	got := clientIP(reqWith("203.0.113.9:51234", "1.2.3.4"))
+	got := httpx.ClientIP(reqWith("203.0.113.9:51234", "1.2.3.4"))
 	if got != "203.0.113.9" {
 		t.Fatalf("soxtalashtirilgan XFF qabul qilindi: %q (kutilgan 203.0.113.9)", got)
 	}
@@ -38,11 +40,11 @@ func TestClientIPHonoursForwardedFromTrustedProxy(t *testing.T) {
 	// Ishonchli proksi zanjirning OXIRIGA o'zi ko'rgan manzilni
 	// qo'shadi. Bizga kerakli qiymat — ishonchli proksilar ro'yxatiga
 	// kirmaydigan ENG O'NGDAGI manzil.
-	if got := clientIP(reqWith("10.1.2.3:9999", "203.0.113.7, 10.1.2.3")); got != "203.0.113.7" {
+	if got := httpx.ClientIP(reqWith("10.1.2.3:9999", "203.0.113.7, 10.1.2.3")); got != "203.0.113.7" {
 		t.Fatalf("ishonchli proksi XFF'si o'qilmadi: %q", got)
 	}
 	// Ishonchsiz manbadan kelgan XFF esa baribir e'tiborga olinmaydi.
-	if got := clientIP(reqWith("203.0.113.9:51234", "1.2.3.4")); got != "203.0.113.9" {
+	if got := httpx.ClientIP(reqWith("203.0.113.9:51234", "1.2.3.4")); got != "203.0.113.9" {
 		t.Fatalf("ishonchsiz manbadan XFF qabul qilindi: %q", got)
 	}
 }
@@ -72,7 +74,7 @@ func TestClientIPIgnoresSpoofedPrefix(t *testing.T) {
 		"10.9.9.9, 203.0.113.7, 10.1.2.3": "203.0.113.7",
 	}
 	for xff, want := range cases {
-		if got := clientIP(reqWith("10.1.2.3:9999", xff)); got != want {
+		if got := httpx.ClientIP(reqWith("10.1.2.3:9999", xff)); got != want {
 			t.Errorf("XFF %q -> %q, kutilgan %q — SOXTA qiymat qabul qilindi",
 				xff, got, want)
 		}
@@ -85,7 +87,7 @@ func TestClientIPFallsBackWhenChainAllTrusted(t *testing.T) {
 	SetTrustedProxies([]string{"10.0.0.0/8"})
 	t.Cleanup(func() { SetTrustedProxies(nil) })
 
-	if got := clientIP(reqWith("10.1.2.3:9999", "10.0.0.5, 10.1.2.3")); got != "10.1.2.3" {
+	if got := httpx.ClientIP(reqWith("10.1.2.3:9999", "10.0.0.5, 10.1.2.3")); got != "10.1.2.3" {
 		t.Fatalf("hammasi ishonchli bo'lganda zaxira manzil ishlatilmadi: %q", got)
 	}
 }
@@ -97,7 +99,7 @@ func TestClientIPStopsAtGarbage(t *testing.T) {
 	t.Cleanup(func() { SetTrustedProxies(nil) })
 
 	// "axlat" o'qib bo'lmaydi -> to'xtaymiz -> zaxira manzil.
-	if got := clientIP(reqWith("10.1.2.3:9999", "1.2.3.4, axlat, 10.1.2.3")); got != "10.1.2.3" {
+	if got := httpx.ClientIP(reqWith("10.1.2.3:9999", "1.2.3.4, axlat, 10.1.2.3")); got != "10.1.2.3" {
 		t.Fatalf("buzilgan zanjirdan keyin soxta qiymat olindi: %q", got)
 	}
 }
@@ -106,7 +108,7 @@ func TestClientIPTrustsSingleAddressEntry(t *testing.T) {
 	SetTrustedProxies([]string{"127.0.0.1", "buzuq-qiymat"})
 	t.Cleanup(func() { SetTrustedProxies(nil) })
 
-	if got := clientIP(reqWith("127.0.0.1:8080", "8.8.8.8")); got != "8.8.8.8" {
+	if got := httpx.ClientIP(reqWith("127.0.0.1:8080", "8.8.8.8")); got != "8.8.8.8" {
 		t.Fatalf("yakka IP ishonchli deb qabul qilinmadi: %q", got)
 	}
 }
@@ -117,7 +119,7 @@ func TestClientIPFallsBackWhenHeaderEmpty(t *testing.T) {
 	SetTrustedProxies([]string{"10.0.0.0/8"})
 	t.Cleanup(func() { SetTrustedProxies(nil) })
 
-	if got := clientIP(reqWith("10.1.2.3:9999", "   ")); got != "10.1.2.3" {
+	if got := httpx.ClientIP(reqWith("10.1.2.3:9999", "   ")); got != "10.1.2.3" {
 		t.Fatalf("bo'sh XFF da zaxira manzil ishlatilmadi: %q", got)
 	}
 }

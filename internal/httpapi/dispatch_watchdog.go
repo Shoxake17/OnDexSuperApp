@@ -6,11 +6,12 @@ import (
 	"log/slog"
 	"time"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/kit/safego"
+	"chustapp/internal/modules/orders"
 )
 
 // AwaitingCourierLister — kuryer kutayotgan buyurtmalar manbai
-// (`storage.PgOrderRepo`, `storage.MemoryOrderRepo`).
+// (`ordersstore.PgOrderRepo`, `ordersstore.MemoryOrderRepo`).
 type AwaitingCourierLister interface {
 	ListAwaitingCourier(ctx context.Context, limit int) ([]*orders.Order, error)
 }
@@ -52,7 +53,7 @@ const (
 // └───────────────────────────────────────────────────────────────────┘
 func (s *Server) RunDispatchWatchdog(ctx context.Context, source AwaitingCourierLister) {
 	w := newDispatchWatchdog(s, source)
-	safeGo("dispatch-watchdog", func() {
+	safego.Go("dispatch-watchdog", func() {
 		w.runOnce(ctx)
 		t := time.NewTicker(dispatchWatchdogEvery)
 		defer t.Stop()

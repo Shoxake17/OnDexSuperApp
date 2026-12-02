@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/orderaccess"
 )
 
 func TestCourierPublicName(t *testing.T) {
@@ -18,7 +19,7 @@ func TestCourierPublicName(t *testing.T) {
 		"":                "",
 		"   ":             "",
 	} {
-		if got := courierPublicName(in); got != want {
+		if got := orderaccess.CourierPublicName(in); got != want {
 			t.Errorf("%q: kutilgan %q, keldi %q", in, want, got)
 		}
 	}
@@ -113,7 +114,7 @@ func TestCourierLocationSharedOnlyDuringDelivery(t *testing.T) {
 		{&orders.Order{CourierID: "k", Status: orders.StatusCancelled}, false},
 		{&orders.Order{CourierID: "k", Status: orders.StatusReady, Type: orders.TypeDineIn}, false},
 	} {
-		if got := courierLocationShared(tc.o); got != tc.want {
+		if got := orderaccess.CourierLocationShared(tc.o); got != tc.want {
 			t.Errorf("%+v: kutilgan %v, keldi %v", tc.o, tc.want, got)
 		}
 	}

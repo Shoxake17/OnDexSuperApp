@@ -7,8 +7,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strings"
-
-	"chustapp/internal/ratelimit"
 )
 
 // ┌─ OLIB KETISH KODI (Plane 473/474) ─────────────────────────────────────┐
@@ -25,8 +23,6 @@ import (
 // Noto'g'ri kod urinishlari buyurtma bo'yicha cheklangan (taxmin qilish
 // 10 000 variant — 5 urinish/5 daq).
 // └───────────────────────────────────────────────────────────────────────┘
-
-var pickupCodeLimiter = ratelimit.New(1.0/60, 5).Shared("pickupCodeLimiter")
 
 // DerivePickupCodeKey — main.go: JWT sirdan alohida kalit.
 func DerivePickupCodeKey(secret string) []byte {

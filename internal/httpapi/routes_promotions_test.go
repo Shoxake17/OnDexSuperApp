@@ -7,12 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/promotions"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/catalog/promotions"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/realtime/ws"
 )
 
 // Aksiya endpointlarining HTTP darajasidagi testlari.
@@ -32,7 +34,7 @@ func promoServer(t *testing.T, promos ...*promotions.Promotion) (http.Handler, s
 	t.Helper()
 	ctx := context.Background()
 
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 
 	mk := func(id string, role users.Role, entityID, phone string) string {
@@ -50,7 +52,7 @@ func promoServer(t *testing.T, promos ...*promotions.Promotion) (http.Handler, s
 	customerJWT := mk("u-cust", users.RoleCustomer, "", "+998900000011")
 	restaurantJWT := mk("u-rest", users.RoleRestaurant, promoTestRest, "+998900000012")
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{{ID: promoTestRest, Name: "Feel Food", Open: true}},
 		[]catalog.Product{
 			// Ichimliklar: biri o'z chegirma narxi bilan.
@@ -61,7 +63,7 @@ func promoServer(t *testing.T, promos ...*promotions.Promotion) (http.Handler, s
 				Category: "Ichimliklar", PriceTiyin: 1900000, Available: true},
 		},
 	)
-	promoRepo := storage.NewMemoryPromotionsRepo()
+	promoRepo := catalogstore.NewMemoryPromotionsRepo()
 	for _, p := range promos {
 		p.RestaurantID = promoTestRest
 		if err := promoRepo.Save(ctx, p); err != nil {
@@ -73,10 +75,10 @@ func promoServer(t *testing.T, promos ...*promotions.Promotion) (http.Handler, s
 		UserRepo:       userRepo,
 		CatalogRepo:    catalogRepo,
 		PromotionsRepo: promoRepo,
-		OrderRepo:      storage.NewMemoryOrderRepo(),
+		OrderRepo:      ordersstore.NewMemoryOrderRepo(),
 		Identity:       tokens.Identity(),
 		CatalogSvc:     catalog.NewService(catalogRepo),
-		OrderSvc: orders.NewService(storage.NewMemoryOrderRepo(), nil, NewID,
+		OrderSvc: orders.NewService(ordersstore.NewMemoryOrderRepo(), nil, NewID,
 			promoRepo),
 		Hub:     ws.NewHub(nil),
 		DevMode: true,

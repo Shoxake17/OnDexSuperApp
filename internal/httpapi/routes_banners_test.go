@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/banners"
-	"chustapp/internal/catalog"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/banners"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Chust va Toshkent kordinatalari — `routes_orders_city_test.go` dagi
@@ -26,7 +27,7 @@ func bannerServer(t *testing.T, addrLat, addrLng float64) (http.Handler, string)
 	t.Helper()
 	ctx := context.Background()
 
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	customer := &users.User{
 		ID: "cust-1", Phone: "+998901234567",
@@ -41,7 +42,7 @@ func bannerServer(t *testing.T, addrLat, addrLng float64) (http.Handler, string)
 		t.Fatal(err)
 	}
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{
 			{ID: "rest-chust", Name: "Chust restorani",
 				Lat: bannerTestChustLat, Lng: bannerTestChustLng},
@@ -49,7 +50,7 @@ func bannerServer(t *testing.T, addrLat, addrLng float64) (http.Handler, string)
 		nil,
 	)
 
-	bannerRepo := storage.NewMemoryBannerRepo()
+	bannerRepo := catalogstore.NewMemoryBannerRepo()
 	now := time.Now()
 	if err := bannerRepo.Create(ctx, &banners.Banner{
 		ID: "b-linked", ImageURL: "https://x/1.webp",

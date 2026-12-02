@@ -6,11 +6,11 @@ import (
 	"log/slog"
 	"time"
 
-	"chustapp/internal/alerts"
-	"chustapp/internal/catalog"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/notify"
+	"chustapp/internal/modules/notify/alerts"
+	"chustapp/internal/modules/payments"
 	"chustapp/internal/modules/reservation"
-	"chustapp/internal/notify"
-	"chustapp/internal/payments"
 )
 
 // ┌─ BRON MODULI PORTLARI (RS-3) ─────────────────────────────────────────┐
@@ -115,7 +115,7 @@ func (a rsvNotifier) Notify(ctx context.Context, e reservation.Event) {
 	r := e.Reservation
 	at := r.StartsAt.In(reservation.Tashkent).Format("02.01 15:04")
 	if a.s.Hub != nil {
-		a.s.Hub.Send(restaurantTopic(r.RestaurantID), map[string]any{
+		a.s.Hub.Send(notify.Entity(notify.ModuleFood, r.RestaurantID), map[string]any{
 			"type": e.Type, "reservation_id": r.ID, "starts_at": r.StartsAt, "status": r.Status,
 		})
 	}

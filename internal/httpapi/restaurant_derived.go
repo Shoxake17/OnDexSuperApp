@@ -5,10 +5,10 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/safego"
-	"chustapp/internal/ttlcache"
+	"chustapp/internal/kit/safego"
+	"chustapp/internal/kit/ttlcache"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/orders"
 )
 
 // ┌─ RESTORANNING HISOBLANADIGAN KO'RSATKICHLARI KESHI (2026-11-12) ────────┐
@@ -132,4 +132,21 @@ func (s *Server) invalidateRestaurantDerived(restaurantID string) {
 	if s.restDerived != nil {
 		s.restDerived.Invalidate(restaurantID)
 	}
+}
+
+func (s *Server) bookableTablesCtx(ctx context.Context, restaurantID string) int {
+	if s.TableSvc == nil {
+		return 0
+	}
+	list, err := s.TableSvc.List(ctx, restaurantID)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, t := range list {
+		if t.Active && t.Capacity != nil && *t.Capacity > 0 {
+			n++
+		}
+	}
+	return n
 }

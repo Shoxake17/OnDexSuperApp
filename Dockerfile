@@ -31,7 +31,7 @@ COPY . .
 # -s -w — debug belgilari olib tashlanadi (kichikroq binar, teskari
 # muhandislik biroz qiyinlashadi).
 #
-# Migratsiyalar `go:embed` bilan binar ICHIDA (internal/storage/
+# Migratsiyalar `go:embed` bilan binar ICHIDA (internal/kit/storage/
 # migrate.go), shuning uchun .sql fayllarni nusxalash SHART EMAS.
 RUN CGO_ENABLED=0 GOOS=linux go build \
         -trimpath \

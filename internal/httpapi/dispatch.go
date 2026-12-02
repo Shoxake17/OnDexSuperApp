@@ -7,10 +7,11 @@ import (
 	"log/slog"
 	"time"
 
-	"chustapp/internal/couriers"
-	"chustapp/internal/geo"
-	"chustapp/internal/orders"
-	"chustapp/internal/safego"
+	"chustapp/internal/kit/safego"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/geo"
+	"chustapp/internal/modules/notify"
+	"chustapp/internal/modules/orders"
 )
 
 // launchDispatch — kuryer kutayotgan buyurtma uchun qidiruvni fon
@@ -30,7 +31,7 @@ func (s *Server) launchDispatch(o *orders.Order) {
 		}
 	}
 	oID, rID := o.ID, o.RestaurantID
-	safeGo("dispatch:"+oID, func() { s.dispatchOrder(oID, rID, prep) })
+	safego.Go("dispatch:"+oID, func() { s.dispatchOrder(oID, rID, prep) })
 }
 
 // stopDispatch — ishlayotgan qidiruvni DARHOL to'xtatadi: kuryerlardagi
@@ -62,8 +63,8 @@ func (s *Server) publishDispatchState(eventType string, o *orders.Order) {
 		return
 	}
 	event := dispatchStateEvent(eventType, o)
-	s.Hub.Send(restaurantTopic(o.RestaurantID), event)
-	s.Hub.Send(adminTopic(), event)
+	s.Hub.Send(notify.Entity(notify.ModuleFood, o.RestaurantID), event)
+	s.Hub.Send(notify.Admin(), event)
 }
 
 // dispatchOrder — ETA-asoslangan matching engine'ni ishga tushiradi:
@@ -81,7 +82,7 @@ func (s *Server) dispatchOrder(orderID, restaurantID string, prepMinutes int) {
 	rest, err := s.CatalogRepo.GetRestaurant(ctx, restaurantID)
 	if err != nil {
 		slog.Error("dispatch: restoran topilmadi", "order", orderID, "err", err)
-		s.Hub.Send(restaurantTopic(restaurantID), map[string]any{"type": "dispatch_failed", "order_id": orderID})
+		s.Hub.Send(notify.Entity(notify.ModuleFood, restaurantID), map[string]any{"type": "dispatch_failed", "order_id": orderID})
 		if s.AlertsSvc != nil {
 			s.AlertsSvc.DispatchFailed(restaurantID, orderID)
 		}
@@ -126,7 +127,7 @@ func (s *Server) dispatchOrder(orderID, restaurantID string, prepMinutes int) {
 		slog.Error("dispatch muvaffaqiyatsiz (haqiqiy infratuzilma xatosi)", "order", orderID, "err", err)
 		// Restoranga jonli xabar — faqat haqiqiy xato (masalan DB xatosi)
 		// holatida. Qidiruvni nazoratchi keyinroq qayta boshlaydi.
-		s.Hub.Send(restaurantTopic(restaurantID), map[string]any{
+		s.Hub.Send(notify.Entity(notify.ModuleFood, restaurantID), map[string]any{
 			"type":     "dispatch_failed",
 			"order_id": orderID,
 		})
@@ -158,20 +159,9 @@ func (s *Server) dispatchOrder(orderID, restaurantID string, prepMinutes int) {
 		"order_id":   orderID,
 		"courier_id": courierID,
 	}
-	s.Hub.Send(restaurantTopic(assigned.RestaurantID), event)
-	s.Hub.Send(userTopic(assigned.CustomerID), event)
+	s.Hub.Send(notify.Entity(notify.ModuleFood, assigned.RestaurantID), event)
+	s.Hub.Send(notify.User(assigned.CustomerID), event)
 	// Superadmin paneli — buyurtmalar jadvalidagi "Kuryer" ustuni va
 	// boshqaruv ko'rsatkichlari shu eventdan yangilanadi.
-	s.Hub.Send(adminTopic(), event)
+	s.Hub.Send(notify.Admin(), event)
 }
-
-// safeGo — fon goroutine'ini panikadan himoyalab ishga tushiradi.
-//
-// MUHIM: `net/http` FAQAT so'rov goroutine'idagi panikani ushlaydi.
-// Qo'lda ochilgan `go ...` ichidagi panic (masalan nil-pointer) BUTUN
-// jarayonni tugatadi — bitta buyurtma butun API'ni yiqitishi mumkin edi.
-//
-// Amalga oshirilishi `internal/safego` da (bug.md 44-band): avval bu
-// naqsh loyihada FAQAT shu faylda bor edi va qolgan beshta yalang'och
-// `go ...` himoyasiz qolgandi. Endi hamma joy bitta nusxadan oladi.
-func safeGo(name string, fn func()) { safego.Go(name, fn) }

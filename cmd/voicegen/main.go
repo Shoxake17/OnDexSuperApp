@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/voice"
+	"chustapp/internal/modules/assistant/voice"
 )
 
 func main() {

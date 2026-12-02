@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"chustapp/internal/e2e/report"
+	"chustapp/internal/kit/repo"
 )
 
 // TestMain — barcha ssenariylar tugagach QAMROV RATCHETI va hisobot.
@@ -31,7 +32,7 @@ import (
 // aytib istisno qilishga) MAJBUR.
 // └───────────────────────────────────────────────────────────────────┘
 func TestMain(m *testing.M) {
-	rs, err := DiscoverRoutes(filepath.Join("..", "httpapi"))
+	rs, err := DiscoverRoutes(repo.Path("internal", "httpapi"), repo.Path("internal", "modules"), repo.Path("internal", "kit"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "E2E:", err)
 		os.Exit(2)

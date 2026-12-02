@@ -3,7 +3,7 @@ package e2e
 import (
 	"testing"
 
-	"chustapp/internal/payments/multicard"
+	"chustapp/internal/modules/payments/multicard"
 )
 
 // ssenariy: ONLAYN TO'LOV — restoran yoqqan usullar, kanal tanlash,

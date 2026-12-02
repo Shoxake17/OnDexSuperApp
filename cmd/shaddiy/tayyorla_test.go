@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/identity/mfa"
-	"chustapp/internal/shaddiy"
+	"chustapp/internal/modules/identity/mfa"
+	"chustapp/internal/tools/shaddiy"
 )
 
 // Admin oqimi: password_set -> totp_enroll -> sessiya; parol va kalit

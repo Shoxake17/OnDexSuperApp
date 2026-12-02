@@ -3,6 +3,7 @@ package e2e
 import (
 	"bufio"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -32,10 +33,20 @@ var routeDecl = regexp.MustCompile(`HandleFunc\("([A-Z]+) ([^"]+)"`)
 // ssenariysiz qolsa test yiqiladi — kelajakdagi funksiyalar ham doim
 // avtomatik testga ega bo'ladi.
 // └───────────────────────────────────────────────────────────────────┘
-func DiscoverRoutes(dir string) ([]Route, error) {
-	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
-	if err != nil {
-		return nil, err
+func DiscoverRoutes(dirs ...string) ([]Route, error) {
+	// MM-1.3: endpointlar httpapi va modullarning http_*.go larida -
+	// papkalar REKURSIV o'qiladi.
+	var files []string
+	for _, dir := range dirs {
+		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && strings.HasSuffix(p, ".go") {
+				files = append(files, p)
+			}
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
 	}
 	seen := map[string]bool{}
 	var out []Route
@@ -57,7 +68,7 @@ func DiscoverRoutes(dir string) ([]Route, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("birorta endpoint topilmadi (%s) — regex buzilganmi?", dir)
+		return nil, fmt.Errorf("birorta endpoint topilmadi (%v) — regex buzilganmi?", dirs)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key() < out[j].Key() })
 	return out, nil

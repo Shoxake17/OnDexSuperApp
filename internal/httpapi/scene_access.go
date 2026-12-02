@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"strings"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/scenes"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/cataloghttp"
+	"chustapp/internal/modules/media/mediaurl"
+	"chustapp/internal/modules/media/scenes"
 )
 
 // ┌─ MAKET HAVOLASI: KIM KO'RADI VA QANDAY ────────────────────────────┐
@@ -52,9 +54,9 @@ func (s *Server) sceneViewOne(r *http.Request, rest *catalog.Restaurant) catalog
 		return catalog.Restaurant{}
 	}
 	if !s.hasValidSession(r) {
-		return s.withETA(r.Context(), s.withRating(r.Context(), s.withDeliveryFee(r.Context(), withOpenState(rest.PublicView()))))
+		return s.withETA(r.Context(), s.withRating(r.Context(), s.withDeliveryFee(r.Context(), cataloghttp.WithOpenState(rest.PublicView()))))
 	}
-	return s.withETA(r.Context(), s.withRating(r.Context(), s.withDeliveryFee(r.Context(), withOpenState(s.signScene(r, *rest)))))
+	return s.withETA(r.Context(), s.withRating(r.Context(), s.withDeliveryFee(r.Context(), cataloghttp.WithOpenState(s.signScene(r, *rest)))))
 }
 
 // withDeliveryFee — ochiq javobga yetkazish narxini qo'shadi
@@ -137,10 +139,10 @@ func (s *Server) sceneViewMany(r *http.Request, list []*catalog.Restaurant) []ca
 			continue
 		}
 		if !signed {
-			out = append(out, s.withETA(r.Context(), s.withRating(r.Context(), s.withDeliveryFee(r.Context(), withOpenState(rest.PublicView())))))
+			out = append(out, s.withETA(r.Context(), s.withRating(r.Context(), s.withDeliveryFee(r.Context(), cataloghttp.WithOpenState(rest.PublicView())))))
 			continue
 		}
-		out = append(out, s.withETA(r.Context(), s.withRating(r.Context(), s.withDeliveryFee(r.Context(), withOpenState(s.signScene(r, *rest))))))
+		out = append(out, s.withETA(r.Context(), s.withRating(r.Context(), s.withDeliveryFee(r.Context(), cataloghttp.WithOpenState(s.signScene(r, *rest))))))
 	}
 	return out
 }
@@ -164,7 +166,7 @@ func (s *Server) signScene(r *http.Request, rest catalog.Restaurant) catalog.Res
 	if s.Scenes == nil {
 		return rest
 	}
-	key := scenes.ObjectKey(rest.Scene3DURL, append([]string{s.MediaPublicBaseURL}, legacyMediaBaseURLs()...)...)
+	key := scenes.ObjectKey(rest.Scene3DURL, append([]string{s.MediaPublicBaseURL}, mediaurl.LegacyMediaBaseURLs()...)...)
 	if key == "" {
 		return rest.PublicView()
 	}

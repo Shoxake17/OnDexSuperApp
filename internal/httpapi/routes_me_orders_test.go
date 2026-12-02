@@ -7,16 +7,18 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
 )
 
 // "Buyurtmalarim" ro'yxatida buyurtma raqami bo'lishi SHART — avval
 // maydon yo'q edi va mijoz ilovasi kartochka tepasida "—" ko'rsatardi.
 func TestMeOrdersIncludesOrderNumber(t *testing.T) {
 	ctx := context.Background()
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	u := &users.User{ID: "u-mo", Phone: "+998900000391", Role: users.RoleCustomer,
 		PhoneVerified: true, CreatedAt: time.Now()}
@@ -28,7 +30,7 @@ func TestMeOrdersIncludesOrderNumber(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	orderRepo := storage.NewMemoryOrderRepo()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
 	svc := orders.NewService(orderRepo, nil, NewID, nil)
 	created, err := svc.Create(ctx, &orders.Order{
 		CustomerID: "u-mo", RestaurantID: testRestA, Type: orders.TypeDelivery,
@@ -45,7 +47,7 @@ func TestMeOrdersIncludesOrderNumber(t *testing.T) {
 		UserRepo:    userRepo,
 		OrderRepo:   orderRepo,
 		OrderSvc:    svc,
-		CatalogRepo: storage.NewMemoryCatalogRepo(nil, nil),
+		CatalogRepo: catalogstore.NewMemoryCatalogRepo(nil, nil),
 		Identity:    tokens.Identity(),
 		DevMode:     true,
 	}).Routes(nil)

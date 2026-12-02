@@ -7,18 +7,20 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/realtime/ws"
 )
 
 // l1Server — catalogServer bilan bir xil, lekin *Server ham qaytadi
 // (L1 ichini tekshirish uchun).
 func l1Server(t *testing.T) (*Server, http.Handler, string) {
 	t.Helper()
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	u := &users.User{ID: "u-a", Phone: "+998900000031", Role: users.RoleRestaurant,
 		EntityID: catTestRestA, PhoneVerified: true, CreatedAt: time.Now()}
@@ -29,7 +31,7 @@ func l1Server(t *testing.T) (*Server, http.Handler, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{
 			{ID: catTestRestA, Name: "A restoran", Open: true},
 			{ID: catTestRestB, Name: "B restoran", Open: true},
@@ -42,12 +44,12 @@ func l1Server(t *testing.T) (*Server, http.Handler, string) {
 	s := New(Deps{
 		UserRepo:       userRepo,
 		CatalogRepo:    catalogRepo,
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
-		OrderRepo:      storage.NewMemoryOrderRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
+		OrderRepo:      ordersstore.NewMemoryOrderRepo(),
 		Identity:       tokens.Identity(),
 		CatalogSvc:     catalog.NewService(catalogRepo),
-		OrderSvc: orders.NewService(storage.NewMemoryOrderRepo(), nil, NewID,
-			storage.NewMemoryPromotionsRepo()),
+		OrderSvc: orders.NewService(ordersstore.NewMemoryOrderRepo(), nil, NewID,
+			catalogstore.NewMemoryPromotionsRepo()),
 		Hub:     ws.NewHub(nil),
 		DevMode: true,
 	})

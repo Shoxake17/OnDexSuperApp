@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"chustapp/internal/ratings"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/catalog/ratings"
+	"chustapp/internal/modules/orders/ordersstore"
 )
 
 // countingRatings — Summary necha marta bazaga borganini sanaydi.
@@ -29,7 +29,7 @@ func (c *countingRatings) Summary(context.Context, string) (float64, int, error)
 func TestRestaurantDerivedCacheHitAndInvalidate(t *testing.T) {
 	cr := &countingRatings{}
 	cr.avg.Store(4.0)
-	s := New(Deps{RatingsRepo: cr, OrderRepo: storage.NewMemoryOrderRepo()})
+	s := New(Deps{RatingsRepo: cr, OrderRepo: ordersstore.NewMemoryOrderRepo()})
 	ctx := context.Background()
 
 	var wg sync.WaitGroup

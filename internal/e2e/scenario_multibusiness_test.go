@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 // ONDEXECOSY-507 (MP-1a): bitta egasi — bir nechta biznes.

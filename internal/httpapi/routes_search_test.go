@@ -6,10 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/storage"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/cataloghttp"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/realtime/ws"
 )
 
 // `GET /products/search` testlari (bug.md 12-band).
@@ -22,19 +25,19 @@ import (
 
 func searchServer(t *testing.T, products ...catalog.Product) http.Handler {
 	t.Helper()
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{{ID: "r1", Name: "Test kafe", Open: true}},
 		products,
 	)
 	return New(Deps{
-		UserRepo:       storage.NewMemoryUserRepo(),
+		UserRepo:       identitystore.NewMemoryUserRepo(),
 		CatalogRepo:    catalogRepo,
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
-		OrderRepo:      storage.NewMemoryOrderRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
+		OrderRepo:      ordersstore.NewMemoryOrderRepo(),
 		Identity:       newTestTokens(t).Identity(),
 		CatalogSvc:     catalog.NewService(catalogRepo),
-		OrderSvc: orders.NewService(storage.NewMemoryOrderRepo(), nil, NewID,
-			storage.NewMemoryPromotionsRepo()),
+		OrderSvc: orders.NewService(ordersstore.NewMemoryOrderRepo(), nil, NewID,
+			catalogstore.NewMemoryPromotionsRepo()),
 		Hub:     ws.NewHub(nil),
 		DevMode: true,
 	}).Routes(nil)
@@ -45,12 +48,12 @@ func searchServer(t *testing.T, products ...catalog.Product) http.Handler {
 func TestSearchRejectsOverlongQuery(t *testing.T) {
 	h := searchServer(t)
 
-	long := strings.Repeat("a", maxSearchQueryLength+1)
+	long := strings.Repeat("a", cataloghttp.MaxSearchQueryLength+1)
 	if w := do(t, h, "GET", "/products/search?q="+long, "", ""); w.Code != http.StatusBadRequest {
 		t.Fatalf("uzun so'rov qabul qilindi: %d", w.Code)
 	}
 	// Chegaradagi so'rov esa o'tishi kerak.
-	ok := strings.Repeat("a", maxSearchQueryLength)
+	ok := strings.Repeat("a", cataloghttp.MaxSearchQueryLength)
 	if w := do(t, h, "GET", "/products/search?q="+ok, "", ""); w.Code != http.StatusOK {
 		t.Fatalf("chegaradagi so'rov rad etildi: %d", w.Code)
 	}
@@ -109,8 +112,8 @@ func TestSearchIgnoresPunctuation(t *testing.T) {
 // Kesh kaliti normallashtirilgan so'rov bo'yicha: turli yozilishlar
 // bitta yozuvni baham ko'radi.
 func TestSearchCacheKeyIsNormalized(t *testing.T) {
-	a := searchCacheKey(catalog.NormalizeForSearch("Coca-Cola"))
-	b := searchCacheKey(catalog.NormalizeForSearch("  coca cola  "))
+	a := cataloghttp.SearchCacheKey(catalog.NormalizeForSearch("Coca-Cola"))
+	b := cataloghttp.SearchCacheKey(catalog.NormalizeForSearch("  coca cola  "))
 	if a != b {
 		t.Fatalf("bir xil qidiruv ikki xil kalit berdi: %q va %q", a, b)
 	}

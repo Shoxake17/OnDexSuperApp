@@ -9,19 +9,22 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/couriers"
-	"chustapp/internal/orders"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/couriers/couriersstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/realtime/ws"
 )
 
 // Ikkala haqiqiy ombor ham nazoratchi manbaini qondirishi SHART — aks
 // holda `main` startda to'xtaydi. Tekshiruv kompilyatsiya vaqtida.
 var (
-	_ AwaitingCourierLister = (*storage.PgOrderRepo)(nil)
-	_ AwaitingCourierLister = (*storage.MemoryOrderRepo)(nil)
+	_ AwaitingCourierLister = (*ordersstore.PgOrderRepo)(nil)
+	_ AwaitingCourierLister = (*ordersstore.MemoryOrderRepo)(nil)
 )
 
 type watchClock struct {
@@ -46,7 +49,7 @@ type watchFixture struct {
 	s     *Server
 	w     *dispatchWatchdog
 	svc   *orders.Service
-	repo  *storage.MemoryOrderRepo
+	repo  *ordersstore.MemoryOrderRepo
 	clock *watchClock
 	jwt   map[string]string
 }
@@ -55,7 +58,7 @@ func newWatchFixture(t *testing.T, withDispatcher bool) *watchFixture {
 	t.Helper()
 	ctx := context.Background()
 	clock := &watchClock{t: time.Date(2026, 9, 14, 12, 0, 0, 0, time.UTC)}
-	repo := storage.NewMemoryOrderRepo()
+	repo := ordersstore.NewMemoryOrderRepo()
 	var seqMu sync.Mutex
 	seq := 0
 	svc := orders.NewService(repo, nil, func() string {
@@ -65,7 +68,7 @@ func newWatchFixture(t *testing.T, withDispatcher bool) *watchFixture {
 		return fmt.Sprintf("ord-w%d", seq)
 	}, nil).WithClock(clock.Now)
 
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	jwt := map[string]string{}
 	mk := func(key, id string, role users.Role, entityID, phone string) {
@@ -85,15 +88,15 @@ func newWatchFixture(t *testing.T, withDispatcher bool) *watchFixture {
 	mk("customer", "u-wc", users.RoleCustomer, "", "+998900000193")
 	mk("admin", "u-wd", users.RoleAdmin, "", "+998900000194")
 
-	courierRepo := storage.NewMemoryCourierRepo()
+	courierRepo := couriersstore.NewMemoryCourierRepo()
 	deps := Deps{
 		UserRepo:    userRepo,
 		OrderRepo:   repo,
 		OrderSvc:    svc,
 		CourierRepo: courierRepo,
-		CatalogRepo: storage.NewMemoryCatalogRepo([]catalog.Restaurant{
+		CatalogRepo: catalogstore.NewMemoryCatalogRepo([]catalog.Restaurant{
 			{ID: testRestA, Name: "Book Cafe", Open: true, Lat: 41.0, Lng: 71.23}}, nil),
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
 		Identity:       tokens.Identity(),
 		Hub:            ws.NewHub(nil),
 		DevMode:        true,

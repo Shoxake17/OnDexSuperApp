@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/payments/multicard"
+	"chustapp/internal/modules/payments/multicard"
 )
 
 // MULTICARD SANDBOX: butun to'lov yo'li haqiqiy shlyuzga qarshi.

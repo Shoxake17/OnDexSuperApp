@@ -10,7 +10,7 @@ import (
 	"os"
 	"time"
 
-	"chustapp/internal/safego"
+	"chustapp/internal/kit/safego"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )

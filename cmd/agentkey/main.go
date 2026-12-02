@@ -32,8 +32,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chustapp/internal/agentapi"
-	"chustapp/internal/storage"
+	"chustapp/internal/kit/storage"
+	"chustapp/internal/modules/partner/agentapi"
+	"chustapp/internal/modules/partner/partnerstore"
 )
 
 func main() {
@@ -68,7 +69,7 @@ func main() {
 	// Pricer/Quoter kerak emas — bu vosita faqat sheriklar bilan
 	// ishlaydi. `nil` berilishi xavfsiz: ular faqat qoralama
 	// yo'lida chaqiriladi.
-	svc := agentapi.NewService(storage.NewPgAgentRepo(pool), nil, nil)
+	svc := agentapi.NewService(partnerstore.NewPgAgentRepo(pool), nil, nil)
 
 	switch os.Args[1] {
 	case "create":

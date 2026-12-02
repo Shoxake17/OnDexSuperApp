@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"chustapp/internal/e2e/report"
-	"chustapp/internal/identity"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Senariy: OnDex OIDC (A4c) — Merchant web (ShoxPos BFF) OnDex orqali kiradi.

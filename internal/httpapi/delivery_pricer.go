@@ -3,7 +3,7 @@ package httpapi
 import (
 	"context"
 
-	"chustapp/internal/staff"
+	"chustapp/internal/modules/merchant/staff"
 )
 
 // staffDeliveryPricer — `orders.DeliveryPricer` ni xodimlar ustiga

@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"chustapp/internal/identity"
+	"chustapp/internal/modules/identity"
 )
 
 // PK-4: standart Android ilovalari ro'yxati to'g'ri o'qiladi (xato bo'lsa prod'da

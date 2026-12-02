@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"net/http"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/ttlcache"
+	"chustapp/internal/kit/ttlcache"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/cataloghttp"
 )
 
 // ┌─ OCHIQ KATALOG UCHUN JARAYON ICHIDAGI L1 KESH (2026-11-13) ─────────────┐
@@ -79,7 +79,7 @@ func (s *Server) restaurantsList(ctx context.Context) ([]*catalog.Restaurant, er
 		if err != nil {
 			return nil, err
 		}
-		annotatePaymentOptions(list)
+		cataloghttp.AnnotatePaymentOptions(list)
 		s.Cache.SetJSON(ctx, restaurantsCacheKey, list, 30*time.Second)
 		return list, nil
 	}
@@ -131,11 +131,4 @@ func publicProducts(list []*catalog.Product) []*catalog.Product {
 		out = append(out, &pub)
 	}
 	return out
-}
-
-// writeRawJSON — oldindan kodlangan JSON (writeJSON bilan bir xil sarlavhalar).
-func writeRawJSON(w http.ResponseWriter, status int, body []byte) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_, _ = w.Write(body)
 }

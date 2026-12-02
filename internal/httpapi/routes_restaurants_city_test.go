@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"testing"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
 )
 
 // RESTORAN RO'YXATI MIJOZNING SHAHRI BILAN CHEKLANADI.
@@ -32,7 +34,7 @@ func cityListServerAs(t *testing.T, role users.Role, addrLat, addrLng float64) (
 	t.Helper()
 	ctx := context.Background()
 
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	customer := &users.User{
 		ID: "cust-1", Phone: "+998901234567",
@@ -47,7 +49,7 @@ func cityListServerAs(t *testing.T, role users.Role, addrLat, addrLng float64) (
 		t.Fatal(err)
 	}
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{
 			{ID: "rest-chust", Name: "Chust oshxonasi", Open: true, Lat: 41.0004, Lng: 71.2394},
 			{ID: "rest-tash", Name: "Toshkent kafesi", Open: true, Lat: 41.2995, Lng: 69.2401},
@@ -59,11 +61,11 @@ func cityListServerAs(t *testing.T, role users.Role, addrLat, addrLng float64) (
 	)
 	deps := Deps{
 		UserRepo:    userRepo,
-		OrderRepo:   storage.NewMemoryOrderRepo(),
+		OrderRepo:   ordersstore.NewMemoryOrderRepo(),
 		CatalogRepo: catalogRepo,
 		Identity:    tokens.Identity(),
 		CatalogSvc:  catalog.NewService(catalogRepo),
-		OrderSvc:    orders.NewService(storage.NewMemoryOrderRepo(), nil, NewID, storage.NewMemoryPromotionsRepo()),
+		OrderSvc:    orders.NewService(ordersstore.NewMemoryOrderRepo(), nil, NewID, catalogstore.NewMemoryPromotionsRepo()),
 		DevMode:     true,
 	}
 	return New(deps).Routes(nil), jwt

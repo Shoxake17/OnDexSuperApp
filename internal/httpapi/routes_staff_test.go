@@ -8,13 +8,18 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/revoke"
-	"chustapp/internal/staff"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/couriers/couriersstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/revoke"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/merchant/staff"
+	"chustapp/internal/modules/merchant/staff/staffhttp"
+	"chustapp/internal/modules/merchant/staffstore"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/realtime/ws"
 )
 
 // staffTestGoodsTiyin — `prod-a` narxi: 35 000 so'm.
@@ -23,10 +28,10 @@ const staffTestGoodsTiyin = 3_500_000
 type staffFixture struct {
 	h        http.Handler
 	jwt      map[string]string
-	users    *storage.MemoryUserRepo
+	users    *identitystore.MemoryUserRepo
 	revoked  *revoke.Store
-	couriers *storage.MemoryCourierRepo
-	orders   *storage.MemoryOrderRepo
+	couriers *couriersstore.MemoryCourierRepo
+	orders   *ordersstore.MemoryOrderRepo
 	tokens   *testTokens
 }
 
@@ -35,7 +40,7 @@ type staffFixture struct {
 func staffServer(t *testing.T) staffFixture {
 	t.Helper()
 	ctx := context.Background()
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	revoked := revoke.New(nil, time.Hour)
 	jwt := map[string]string{}
@@ -57,21 +62,21 @@ func staffServer(t *testing.T) staffFixture {
 	mk("waiter", "u-w", users.RoleWaiter, testRestA, "+998900000074")
 	mk("customer", "u-c", users.RoleCustomer, "", "+998900000075")
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{{ID: testRestA, Name: "Book Cafe", Open: true}, {ID: testRestB, Name: "B", Open: true}},
 		// Narxlash testlari uchun bitta taom (yetkazish haqi xodimlar
 		// ustiga qurilgan — `routes_delivery_pay_test.go`).
 		[]catalog.Product{{ID: "prod-a", RestaurantID: testRestA, Name: "Osh",
 			PriceTiyin: staffTestGoodsTiyin, Available: true}})
-	courierRepo := storage.NewMemoryCourierRepo()
-	orderRepo := storage.NewMemoryOrderRepo()
-	staffRepo := storage.NewMemoryStaffRepo()
+	courierRepo := couriersstore.NewMemoryCourierRepo()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
+	staffRepo := staffstore.NewMemoryStaffRepo()
 	svc := staff.NewService(staffRepo,
 		&staff.UserAccounts{Users: userRepo, Couriers: courierRepo, Revoked: revoked, NewID: NewID,
 			CourierBusy: func(ctx context.Context, courierID string) (bool, error) {
 				return courierHasActiveOrder(ctx, orderRepo, courierID)
 			}})
-	orderSvc := orders.NewService(orderRepo, nil, NewID, storage.NewMemoryPromotionsRepo())
+	orderSvc := orders.NewService(orderRepo, nil, NewID, catalogstore.NewMemoryPromotionsRepo())
 	// Yetkazish haqi — yetkazib beruvchining maosh usulidan (`cmd/api/main.go`
 	// dagi bilan bir xil ulanish).
 	orderSvc.WithDelivery(NewDeliveryPricer(staffRepo))
@@ -79,7 +84,7 @@ func staffServer(t *testing.T) staffFixture {
 		UserRepo:       userRepo,
 		CatalogRepo:    catalogRepo,
 		CatalogSvc:     catalog.NewService(catalogRepo),
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
 		OrderRepo:      orderRepo,
 		OrderSvc:       orderSvc,
 		CourierRepo:    courierRepo,
@@ -95,16 +100,16 @@ func staffServer(t *testing.T) staffFixture {
 
 const staffPathA = "/restaurants/" + testRestA + "/staff"
 
-func decodeMember(t *testing.T, body string) staffMemberView {
+func decodeMember(t *testing.T, body string) staffhttp.StaffMemberView {
 	t.Helper()
-	var v staffMemberView
+	var v staffhttp.StaffMemberView
 	if err := json.Unmarshal([]byte(body), &v); err != nil {
 		t.Fatalf("javob: %v — %s", err, body)
 	}
 	return v
 }
 
-func createStaff(t *testing.T, f staffFixture, body string) staffMemberView {
+func createStaff(t *testing.T, f staffFixture, body string) staffhttp.StaffMemberView {
 	t.Helper()
 	w := do(t, f.h, "POST", staffPathA, f.jwt["a"], body)
 	if w.Code != http.StatusCreated {
@@ -135,7 +140,7 @@ func TestStaffTenancyAndRoles(t *testing.T) {
 	// B restorani A ning xodimini o'zgartira olmaydi — hatto ID'ni bilsa ham.
 	list := do(t, f.h, "GET", staffPathA, f.jwt["a"], "")
 	var ov struct {
-		Items []staffMemberView `json:"items"`
+		Items []staffhttp.StaffMemberView `json:"items"`
 	}
 	_ = json.Unmarshal(list.Body.Bytes(), &ov)
 	id := ov.Items[0].ID
@@ -205,7 +210,7 @@ func TestStaffWaiterAccessFollowsRecord(t *testing.T) {
 	}
 	itemPath := staffPathA + "/" + m.ID
 
-	status := func(st string) staffMemberView {
+	status := func(st string) staffhttp.StaffMemberView {
 		w := do(t, f.h, "POST", itemPath+"/status", f.jwt["a"], `{"status":"`+st+`"}`)
 		if w.Code != http.StatusOK {
 			t.Fatalf("holat %s: %d — %s", st, w.Code, w.Body.String())
@@ -363,9 +368,9 @@ func TestStaffSummaryActivityAndPatch(t *testing.T) {
 
 	w := do(t, f.h, "GET", staffPathA, f.jwt["a"], "")
 	var ov struct {
-		Items   []staffMemberView `json:"items"`
-		Summary staff.Summary     `json:"summary"`
-		Recent  []staffEventView  `json:"recent_activity"`
+		Items   []staffhttp.StaffMemberView `json:"items"`
+		Summary staff.Summary               `json:"summary"`
+		Recent  []staffhttp.StaffEventView  `json:"recent_activity"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &ov); err != nil {
 		t.Fatal(err)

@@ -8,12 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/storage"
-	"chustapp/internal/tables"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/couriers/couriersstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/realtime/ws"
+	"chustapp/internal/modules/tables"
+	"chustapp/internal/modules/tables/tablesstore"
 )
 
 // Affitsiant ilovasining stollar ro'yxati va buyurtma kiritish oqimi.
@@ -23,14 +27,14 @@ import (
 type waiterFixture struct {
 	h        http.Handler
 	tableSvc *tables.Service
-	orders   *storage.MemoryOrderRepo
+	orders   *ordersstore.MemoryOrderRepo
 	jwt      map[string]string
 }
 
 func newWaiterFixture(t *testing.T) *waiterFixture {
 	t.Helper()
 	ctx := context.Background()
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	jwt := map[string]string{}
 	mk := func(key, id string, role users.Role, entityID, phone string) {
@@ -50,7 +54,7 @@ func newWaiterFixture(t *testing.T) *waiterFixture {
 	mk("customer", "u-c1", users.RoleCustomer, "", "+998900000293")
 	mk("restaurant-a", "u-ra1", users.RoleRestaurant, testRestA, "+998900000294")
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{
 			{ID: testRestA, Name: "Restoran A", Open: true},
 			{ID: testRestB, Name: "Restoran B", Open: true},
@@ -61,14 +65,14 @@ func newWaiterFixture(t *testing.T) *waiterFixture {
 			{ID: "prod-b", RestaurantID: testRestB, Name: "Lag'mon", PriceTiyin: 3_000_000, Available: true},
 		},
 	)
-	orderRepo := storage.NewMemoryOrderRepo()
-	promos := storage.NewMemoryPromotionsRepo()
-	tableSvc := tables.NewService(storage.NewMemoryTableRepo())
+	orderRepo := ordersstore.NewMemoryOrderRepo()
+	promos := catalogstore.NewMemoryPromotionsRepo()
+	tableSvc := tables.NewService(tablesstore.NewMemoryTableRepo())
 	deps := Deps{
 		UserRepo:       userRepo,
 		OrderRepo:      orderRepo,
 		CatalogRepo:    catalogRepo,
-		CourierRepo:    storage.NewMemoryCourierRepo(),
+		CourierRepo:    couriersstore.NewMemoryCourierRepo(),
 		PromotionsRepo: promos,
 		Identity:       tokens.Identity(),
 		Hub:            ws.NewHub(nil),

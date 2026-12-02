@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/payments/multicard"
+	"chustapp/internal/modules/payments/multicard"
 )
 
 // Qayta ishlatiladigan oqim bo'laklari: ssenariylar shularni tuzib ishlatadi.

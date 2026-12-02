@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/orders"
 )
 
 // RESTORAN O'CHIRGAN TO'LOV USULI SERVERDA RAD ETILADI.

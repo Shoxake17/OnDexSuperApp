@@ -7,7 +7,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"chustapp/internal/identity"
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/identityhttp"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Amal siyosati (CC-0.4): xavfli admin amali = ruxsat (role=admin, `s.auth`
@@ -32,17 +35,17 @@ const (
 // ICHIDA ishlatiladi (claims tayyor bo'ladi).
 func (s *Server) adminAction(action string, needReason bool, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		c := claimsFrom(r)
+		c := users.ClaimsFrom(r)
 		reason := strings.TrimSpace(decodeHeaderValue(r.Header.Get(reasonHeader)))
 		if utf8.RuneCountInString(reason) > 500 {
-			httpError(w, http.StatusBadRequest, errors.New("sabab juda uzun"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("sabab juda uzun"))
 			return
 		}
 		if needReason && utf8.RuneCountInString(reason) < 3 {
-			writeJSON(w, http.StatusPreconditionRequired, map[string]any{"error": "bu amal uchun sabab yozing", "reason_required": true})
+			httpx.WriteJSON(w, http.StatusPreconditionRequired, map[string]any{"error": "bu amal uchun sabab yozing", "reason_required": true})
 			return
 		}
-		meta := identity.Meta{IP: clientIP(r), UserAgent: r.UserAgent()}
+		meta := identity.Meta{IP: httpx.ClientIP(r), UserAgent: r.UserAgent()}
 		if s.MerchantAuth != nil {
 			code := strings.TrimSpace(r.Header.Get(stepUpHeader))
 			if len(code) > 32 {
@@ -52,13 +55,13 @@ func (s *Server) adminAction(action string, needReason bool, next http.HandlerFu
 				s.MerchantAuth.RecordAdminAction(r.Context(), c.Subject, action, r.URL.Path, reason, false, meta)
 				switch {
 				case errors.Is(err, identity.ErrStepUpRequired):
-					writeJSON(w, http.StatusPreconditionRequired, map[string]any{"error": err.Error(), "step_up_required": true})
+					httpx.WriteJSON(w, http.StatusPreconditionRequired, map[string]any{"error": err.Error(), "step_up_required": true})
 				case errors.Is(err, identity.ErrMFAInvalid):
-					writeJSON(w, http.StatusForbidden, map[string]any{"error": "Authenticator kodi noto'g'ri", "step_up_invalid": true})
+					httpx.WriteJSON(w, http.StatusForbidden, map[string]any{"error": "Authenticator kodi noto'g'ri", "step_up_invalid": true})
 				case errors.Is(err, identity.ErrMFATooMany):
-					tooManyRequests(w, mfaRetryAfter)
+					httpx.TooManyRequests(w, identityhttp.MfaRetryAfter)
 				default:
-					httpError(w, http.StatusInternalServerError, err)
+					httpx.Error(w, http.StatusInternalServerError, err)
 				}
 				return
 			}

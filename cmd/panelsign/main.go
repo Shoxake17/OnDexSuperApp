@@ -29,7 +29,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"chustapp/internal/panelupdate"
+	"chustapp/internal/kit/panelupdate"
 )
 
 func main() {

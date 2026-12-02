@@ -8,8 +8,9 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/identityhttp"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Markaziy token -> handler claims ko'prigi (A4a; ONDEXECOSY-483 dan YAGONA yo'l).
@@ -30,7 +31,6 @@ import (
 // └───────────────────────────────────────────────────────────────────────┘
 
 var (
-	errSessionGone  = errors.New("sessiya tugagan — qaytadan kiring")
 	errTokenInvalid = errors.New("token yaroqsiz — qaytadan kiring")
 )
 
@@ -43,17 +43,17 @@ func (s *Server) parseBearer(ctx context.Context, raw string) (*users.Claims, er
 	}
 	c, aerr := s.Identity.Authenticate(ctx, raw, users.RealmMerchant, users.RealmPlatform, users.RealmCustomer)
 	if aerr != nil {
-		return nil, errSessionGone
+		return nil, identityhttp.ErrSessionGone
 	}
 	// A6: admin tokeni faqat TOTP (yoki tiklash kodi) bilan ochilgan
 	// sessiyadan — ikkinchi omilsiz admin sessiyasi hech qachon o'tmaydi.
 	// PK-2: TOTP, tiklash kodi YOKI UV bilan passkey (identity.StrongAMR).
 	if c.Realm == users.RealmPlatform && !identity.StrongAMR(c.AMR) {
-		return nil, errSessionGone
+		return nil, identityhttp.ErrSessionGone
 	}
 	u, uerr := s.UserRepo.GetByID(ctx, c.Subject)
 	if uerr != nil || u.IsDeleted() || users.RealmForRole(u.Role) != c.Realm {
-		return nil, errSessionGone
+		return nil, identityhttp.ErrSessionGone
 	}
 	// IssuedAt = KIRISH vaqti (auth_time), token yangilangan vaqt emas:
 	//   - foydalanuvchi darajasidagi bekor qilish (`Revoked`: parol

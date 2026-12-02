@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/identity/mfa"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/mfa"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Senariy: MERCHANT KIRISHI (A3b) — egasi va xodim, haqiqiy HTTP orqali.

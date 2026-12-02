@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"chustapp/internal/e2e/report"
-	"chustapp/internal/identity"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/users"
 )
 
 // OnDex ID akkaunt sahifasi (passport.ondex.uz, Plane 270):

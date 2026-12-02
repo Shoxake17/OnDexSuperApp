@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 func stringsContains(s, sub string) bool { return strings.Contains(s, sub) }

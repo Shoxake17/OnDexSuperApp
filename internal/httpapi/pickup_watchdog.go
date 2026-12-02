@@ -5,12 +5,13 @@ import (
 	"log/slog"
 	"time"
 
-	"chustapp/internal/notify"
-	"chustapp/internal/orders"
+	"chustapp/internal/kit/safego"
+	"chustapp/internal/modules/notify"
+	"chustapp/internal/modules/orders"
 )
 
 // ReadyPickupLister — tayyor, olinmagan olib ketish buyurtmalari manbai
-// (`storage.PgOrderRepo`, `storage.MemoryOrderRepo`).
+// (`ordersstore.PgOrderRepo`, `ordersstore.MemoryOrderRepo`).
 type ReadyPickupLister interface {
 	ListReadyPickups(ctx context.Context, limit int) ([]*orders.Order, error)
 }
@@ -27,7 +28,7 @@ const (
 //   - tayyor + 30 daq, eslatma yo'q -> mijozga "Buyurtmangiz kutmoqda" (bir marta)
 //   - tayyor + 2 soat               -> "olib ketilmadi" (pul qaytmaydi)
 func (s *Server) RunPickupWatchdog(ctx context.Context, source ReadyPickupLister) {
-	safeGo("pickup-watchdog", func() {
+	safego.Go("pickup-watchdog", func() {
 		s.pickupTick(ctx, source)
 		t := time.NewTicker(pickupWatchdogEvery)
 		defer t.Stop()

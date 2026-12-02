@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/images"
-	"chustapp/internal/panelupdate"
+	"chustapp/internal/kit/panelupdate"
+	"chustapp/internal/modules/media/images"
 )
 
 // ┌─ WINDOWS PANEL YANGILANISHI (FF-5, ONDEXECOSY-547) ───────────────┐

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 // TestLogoutRevokesEarlierTokens — `POST /auth/logout` shu foydalanuvchining

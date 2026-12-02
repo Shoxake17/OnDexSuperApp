@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"chustapp/internal/support"
+	"chustapp/internal/modules/support"
 )
 
 // Chatga rasm: multipart, serverda qayta kodlash, egalik bo'yicha berish,

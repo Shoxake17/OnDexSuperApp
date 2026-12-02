@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/identity"
-	"chustapp/internal/kms"
-	"chustapp/internal/secretstore"
+	"chustapp/internal/kit/secretstore"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/kms"
 )
 
 // ┌─ KMS (OpenBao / Vault Transit) ─────────────────────────────────────────┐

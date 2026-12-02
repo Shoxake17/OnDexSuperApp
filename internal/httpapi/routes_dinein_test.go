@@ -6,11 +6,14 @@ import (
 	"net/http"
 	"testing"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/storage"
-	"chustapp/internal/tables"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/tables"
+	"chustapp/internal/modules/tables/tablesstore"
 )
 
 // Stolda ovqatlanish (QR kod) oqimining HTTP darajasidagi testlari.
@@ -33,7 +36,7 @@ func dineInServer(t *testing.T) (http.Handler, *tables.Service, string) {
 	t.Helper()
 	ctx := context.Background()
 
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 
 	customer := &users.User{ID: "cust-1", Phone: "+998901234567",
@@ -46,7 +49,7 @@ func dineInServer(t *testing.T) (http.Handler, *tables.Service, string) {
 		t.Fatal(err)
 	}
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{
 			{ID: testRestA, Name: "Restoran A", Open: true},
 			{ID: testRestB, Name: "Restoran B", Open: true},
@@ -56,8 +59,8 @@ func dineInServer(t *testing.T) (http.Handler, *tables.Service, string) {
 			{ID: "prod-b", RestaurantID: testRestB, Name: "Lag'mon", PriceTiyin: 3000000, Available: true},
 		},
 	)
-	orderRepo := storage.NewMemoryOrderRepo()
-	tableSvc := tables.NewService(storage.NewMemoryTableRepo())
+	orderRepo := ordersstore.NewMemoryOrderRepo()
+	tableSvc := tables.NewService(tablesstore.NewMemoryTableRepo())
 
 	deps := Deps{
 		UserRepo:    userRepo,
@@ -65,7 +68,7 @@ func dineInServer(t *testing.T) (http.Handler, *tables.Service, string) {
 		CatalogRepo: catalogRepo,
 		Identity:    tokens.Identity(),
 		CatalogSvc:  catalog.NewService(catalogRepo),
-		OrderSvc:    orders.NewService(orderRepo, nil, NewID, storage.NewMemoryPromotionsRepo()),
+		OrderSvc:    orders.NewService(orderRepo, nil, NewID, catalogstore.NewMemoryPromotionsRepo()),
 		TableSvc:    tableSvc,
 		DevMode:     true,
 	}

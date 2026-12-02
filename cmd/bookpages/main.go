@@ -37,9 +37,9 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/images"
-	"chustapp/internal/storage"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/media/images"
 
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -101,7 +101,7 @@ func main() {
 
 	// Bazasiz rejimda kitob yozuvi o'qilmaydi, shuning uchun PDF
 	// manbasi ALOHIDA ko'rsatilishi shart.
-	var repo *storage.MongoCatalogRepo
+	var repo *catalogstore.MongoCatalogRepo
 	var book *catalog.Book
 	if *noDB {
 		if *pdfPath == "" && *pdfURL == "" {
@@ -365,7 +365,7 @@ func download(url, dst string) error {
 }
 
 // openCatalog — `cmd/r2upload` dagi bilan bir xil.
-func openCatalog() (*storage.MongoCatalogRepo, func(), error) {
+func openCatalog() (*catalogstore.MongoCatalogRepo, func(), error) {
 	uri := os.Getenv("MONGODB_URI")
 	dbName := os.Getenv("MONGODB_DB")
 	if uri == "" || dbName == "" {
@@ -378,7 +378,7 @@ func openCatalog() (*storage.MongoCatalogRepo, func(), error) {
 		return nil, nil, err
 	}
 	stop := func() { _ = client.Disconnect(context.Background()) }
-	return storage.NewMongoCatalogRepo(client.Database(dbName)), stop, nil
+	return catalogstore.NewMongoCatalogRepo(client.Database(dbName)), stop, nil
 }
 
 func newStore() (*images.R2Store, error) {

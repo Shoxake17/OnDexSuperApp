@@ -11,7 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"chustapp/internal/identity"
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/identityhttp"
 )
 
 // ┌─ WEB PANEL BFF (RS-7 merchant, 479 admin) ───────────────────────────────┐
@@ -193,7 +195,7 @@ func (s *Server) serveWebBFF(b *webBFF, prefix string, w http.ResponseWriter, r 
 	// Admin web — faqat ruxsat etilgan tarmoqdan (ADMIN_ALLOWED_CIDRS), HAR
 	// so'rovda (kirishdan keyin ham): tarmoqdan tashqarida cookie ishlamaydi.
 	if b.clientID == identity.AdminPanelWebClientID && !s.adminIPAllowed(r) {
-		panelWebErr(w, http.StatusForbidden, errAdminIPDenied.Error())
+		panelWebErr(w, http.StatusForbidden, identityhttp.ErrAdminIPDenied.Error())
 		return
 	}
 	path := strings.TrimPrefix(r.URL.Path, prefix)
@@ -234,7 +236,7 @@ func (s *Server) serveWebBFF(b *webBFF, prefix string, w http.ResponseWriter, r 
 			cache.drop(sha256.Sum256([]byte(cookie)))
 		}
 		clearWebBFFCookie(w, b)
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		httpx.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 		return
 	}
 
@@ -316,7 +318,7 @@ func (s *Server) webBFFRefresh(b *webBFF, w http.ResponseWriter, r *http.Request
 	if cookie != "" {
 		s.cacheFor(b).drop(sha256.Sum256([]byte(cookie)))
 		if _, ok := s.webBFFToken(b, r, cookie); ok {
-			writeJSON(w, http.StatusOK, map[string]string{
+			httpx.WriteJSON(w, http.StatusOK, map[string]string{
 				"access_token": panelWebMarker, "refresh_token": panelWebMarker, "token_type": "Bearer"})
 			return
 		}
@@ -347,7 +349,7 @@ func forceWebBFFClient(w http.ResponseWriter, r *http.Request, clientID string) 
 }
 
 func panelWebErr(w http.ResponseWriter, code int, msg string) {
-	writeJSON(w, code, map[string]string{"error": msg})
+	httpx.WriteJSON(w, code, map[string]string{"error": msg})
 }
 
 // webBFFLogin — kirish bosqichi javobini ushlaydi: token bo'lsa (sessiya

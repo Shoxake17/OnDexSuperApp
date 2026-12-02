@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/orders"
 )
 
 // ssenariylar: BUYURTMA HAYOT SIKLI — bekor qilish, rad etish, pul qaytishi,

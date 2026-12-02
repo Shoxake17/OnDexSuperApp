@@ -19,9 +19,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"chustapp/internal/httpapi"
-	"chustapp/internal/identity"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
 )
 
 // Audience — API kutadigan audience (`cmd/api` identityAudience bilan bir xil).
@@ -55,7 +55,7 @@ func New(pool *pgxpool.Pool, ur users.Repository) (*Sessions, error) {
 	if err != nil {
 		return nil, err
 	}
-	svc, err := identity.NewService(storage.NewPgAuthSessionStore(pool), issuer, ur, identity.NopAuditor{}, httpapi.NewID, nil)
+	svc, err := identity.NewService(identitystore.NewPgAuthSessionStore(pool), issuer, ur, identity.NopAuditor{}, httpapi.NewID, nil)
 	if err != nil {
 		return nil, err
 	}

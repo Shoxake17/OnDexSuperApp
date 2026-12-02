@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/notify"
-	"chustapp/internal/orders"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
 )
 
 // `GET /ws` obuna kalitlarining AVTORIZATSIYA testlari (bug.md 29-band).
@@ -26,7 +27,7 @@ import (
 
 func wsTestServer(t *testing.T) *Server {
 	t.Helper()
-	orderRepo := storage.NewMemoryOrderRepo()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
 	// Mijoz "u-cust" ning buyurtmasi — egalik tekshiruvini o'lchash uchun.
 	if err := orderRepo.Save(context.Background(), &orders.Order{
 		ID:           "ord-1",
@@ -38,7 +39,7 @@ func wsTestServer(t *testing.T) *Server {
 	}
 	return New(Deps{
 		OrderRepo: orderRepo,
-		UserRepo:  storage.NewMemoryUserRepo(),
+		UserRepo:  identitystore.NewMemoryUserRepo(),
 		Identity:  newTestTokens(t).Identity(),
 		DevMode:   true,
 	})

@@ -6,14 +6,14 @@ import (
 	"net/http"
 	"testing"
 
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
 )
 
 // `POST/DELETE /admin/stores` va hamkor paroli testlari.
 
 func TestAdminCreatesStoreAndOwnerLogsInWithPassword(t *testing.T) {
-	repo := storage.NewMemoryUserRepo()
+	repo := identitystore.NewMemoryUserRepo()
 	h, jwt, _ := adminRestaurantServer(t, repo)
 
 	w := do(t, h, "POST", "/admin/stores", jwt,
@@ -79,7 +79,7 @@ func TestAdminCreatesStoreAndOwnerLogsInWithPassword(t *testing.T) {
 }
 
 func TestAdminStoreValidation(t *testing.T) {
-	h, jwt, _ := adminRestaurantServer(t, storage.NewMemoryUserRepo())
+	h, jwt, _ := adminRestaurantServer(t, identitystore.NewMemoryUserRepo())
 	for name, body := range map[string]string{
 		"nomsiz":        `{"phone":"+998901112233"}`,
 		"telefonsiz":    `{"name":"A","category":"qurt"}`,
@@ -97,7 +97,7 @@ func TestAdminStoreValidation(t *testing.T) {
 
 // Parolsiz yaratilgan hamkor faqat kod bilan kiradi (avvalgi xatti-harakat).
 func TestStoreWithoutPasswordIsNotVerified(t *testing.T) {
-	repo := storage.NewMemoryUserRepo()
+	repo := identitystore.NewMemoryUserRepo()
 	h, jwt, _ := adminRestaurantServer(t, repo)
 	w := do(t, h, "POST", "/admin/stores", jwt, `{"name":"A","phone":"+998901112244","category":"qurt"}`)
 	if w.Code != http.StatusCreated {
@@ -114,7 +114,7 @@ func TestStoreWithoutPasswordIsNotVerified(t *testing.T) {
 
 // Restoran uchun ham boshlang'ich parol berish mumkin.
 func TestAdminRestaurantWithPassword(t *testing.T) {
-	repo := storage.NewMemoryUserRepo()
+	repo := identitystore.NewMemoryUserRepo()
 	h, jwt, _ := adminRestaurantServer(t, repo)
 	w := do(t, h, "POST", "/admin/restaurants", jwt,
 		`{"name":"Navo","phone":"+998901112255","category":"qurt","lat":41.0,"lng":71.2,"password":"Restoran-parol-1"}`)
@@ -149,7 +149,7 @@ func bytesContains(s, sub string) bool {
 
 // Kategoriyani o'zgartirish: faqat do'kon akkauntida, yopiq ro'yxatdan.
 func TestAdminUpdatesStoreCategory(t *testing.T) {
-	repo := storage.NewMemoryUserRepo()
+	repo := identitystore.NewMemoryUserRepo()
 	h, jwt, _ := adminRestaurantServer(t, repo)
 
 	w := do(t, h, "POST", "/admin/stores", jwt, `{"name":"Baraka","phone":"+998901119900","category":"store"}`)

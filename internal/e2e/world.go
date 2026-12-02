@@ -16,37 +16,47 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/alerts"
-	"chustapp/internal/catalog"
-	"chustapp/internal/couriers"
 	"chustapp/internal/e2e/report"
-	"chustapp/internal/geo"
 	"chustapp/internal/httpapi"
-	"chustapp/internal/identity"
-	"chustapp/internal/identity/authz"
-	"chustapp/internal/identity/mfa"
-	"chustapp/internal/identity/passkey"
-	"chustapp/internal/images"
+	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/kit/secretstore"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/couriers/couriersstore"
 	"chustapp/internal/modules/flow"
+	"chustapp/internal/modules/geo"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/mfa"
+	"chustapp/internal/modules/identity/passkey"
+	"chustapp/internal/modules/identity/revoke"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/media/images"
+	"chustapp/internal/modules/merchant/staff"
+	"chustapp/internal/modules/merchant/staffstore"
+	"chustapp/internal/modules/notify"
+	"chustapp/internal/modules/notify/alerts"
+	"chustapp/internal/modules/notify/notifystore"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/payments"
+	"chustapp/internal/modules/payments/mcconnect"
+	"chustapp/internal/modules/payments/multicardpay"
+	"chustapp/internal/modules/payments/paymentsstore"
+	"chustapp/internal/modules/qurt/qurtorders"
+	"chustapp/internal/modules/qurt/qurtstore"
+	"chustapp/internal/modules/realtime/ws"
 	"chustapp/internal/modules/reservation"
 	"chustapp/internal/modules/shop"
+	"chustapp/internal/modules/support"
+	"chustapp/internal/modules/support/supportstore"
 	"chustapp/internal/modules/tablebill"
-	"chustapp/internal/notify"
-	"chustapp/internal/orders"
-	"chustapp/internal/payments"
-	"chustapp/internal/payments/mcconnect"
-	"chustapp/internal/payments/multicardpay"
-	"chustapp/internal/qurtorders"
-	"chustapp/internal/ratelimit"
-	"chustapp/internal/revoke"
-	"chustapp/internal/secretstore"
-	"chustapp/internal/staff"
-	"chustapp/internal/storage"
-	"chustapp/internal/support"
-	"chustapp/internal/tables"
-	"chustapp/internal/users"
-	"chustapp/internal/wallet"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/tables"
+	"chustapp/internal/modules/tables/tablesstore"
+	"chustapp/internal/modules/wallet"
+	"chustapp/internal/modules/wallet/walletstore"
 )
 
 // Chust markazi — mijoz manzili va restoran joylashuvi (xizmat hududi ichida).
@@ -142,11 +152,11 @@ type World struct {
 	Gateway *Gateway
 	client  *http.Client
 
-	Users    *storage.MemoryUserRepo
-	Orders   *storage.MemoryOrderRepo
-	Couriers *storage.MemoryCourierRepo
-	Catalog  *storage.MemoryCatalogRepo
-	Payments *storage.MemoryPaymentRepo
+	Users    *identitystore.MemoryUserRepo
+	Orders   *ordersstore.MemoryOrderRepo
+	Couriers *couriersstore.MemoryCourierRepo
+	Catalog  *catalogstore.MemoryCatalogRepo
+	Payments *paymentsstore.MemoryPaymentRepo
 	// Identity — markaziy sessiya xizmati (A2). Kirish oqimlari (A3) hali
 	// yo'q, shuning uchun ssenariylar sessiyani shu orqali to'g'ridan-to'g'ri
 	// ochadi (kimlik tekshirilgan deb), qolgan hammasi HTTP orqali.
@@ -263,7 +273,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 			_ = c.Close()
 		}
 	})
-	w.Users = storage.NewMemoryUserRepo()
+	w.Users = identitystore.NewMemoryUserRepo()
 	revoked := revoke.New(nil, time.Hour)
 
 	w.Gateway = NewGateway()
@@ -285,7 +295,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 		t.Fatal(err)
 	}
 
-	w.Catalog = storage.NewMemoryCatalogRepo(
+	w.Catalog = catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{
 			{
 				ID: RestA, Name: "E2E Cafe", Kind: catalog.KindCafe, Address: "M. Fayozov ko'chasi",
@@ -299,16 +309,16 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 			{ID: ProdOsh, RestaurantID: RestA, Name: "Osh", Category: "Asosiy", PriceTiyin: ProdOshPrice, Available: true},
 			{ID: ProdB, RestaurantID: RestB, Name: "Somsa", Category: "Asosiy", PriceTiyin: 1_000_000, Available: true},
 		})
-	w.Couriers = storage.NewMemoryCourierRepo()
-	w.Orders = storage.NewMemoryOrderRepo()
-	w.Payments = storage.NewMemoryPaymentRepo()
+	w.Couriers = couriersstore.NewMemoryCourierRepo()
+	w.Orders = ordersstore.NewMemoryOrderRepo()
+	w.Payments = paymentsstore.NewMemoryPaymentRepo()
 	// Production bilan bir xil: narxlash yo'lidagi qisqa keshlar (storage/cached_*.go).
 	// E2E ssenariylari butun oqimni AYNAN shu keshlar orqali o'tkazadi: yozishda
 	// bekor qilish buzilsa (restoran yopildi, narx/haq o'zgardi) ssenariy yiqiladi.
 	const cacheTTL = 2 * time.Second
-	promo := storage.NewCachedPromotions(storage.NewMemoryPromotionsRepo(), cacheTTL)
-	staffRepo := storage.NewCachedStaff(storage.NewMemoryStaffRepo(), cacheTTL)
-	cachedCatalog := storage.NewCachedCatalog(w.Catalog, cacheTTL)
+	promo := catalogstore.NewCachedPromotions(catalogstore.NewMemoryPromotionsRepo(), cacheTTL)
+	staffRepo := staffstore.NewCachedStaff(staffstore.NewMemoryStaffRepo(), cacheTTL)
+	cachedCatalog := catalogstore.NewCachedCatalog(w.Catalog, cacheTTL)
 
 	staffSvc := staff.NewService(staffRepo, &staff.UserAccounts{
 		Users: w.Users, Couriers: w.Couriers, Revoked: revoked, NewID: httpapi.NewID,
@@ -324,13 +334,13 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 
 	hub := ws.NewHub(nil)
 	w.Hub = hub
-	alertsSvc := alerts.NewService(storage.NewMemoryAlertStore(), hub, httpapi.NewID).WithOrders(w.Orders.GetByID)
+	alertsSvc := alerts.NewService(notifystore.NewMemoryAlertStore(), hub, httpapi.NewID).WithOrders(w.Orders.GetByID)
 	staffSvc.WithObserver(alertsSvc.StaffEvents)
-	walletSvc := wallet.NewService(storage.NewMemoryWalletRepo(), httpapi.NewID)
+	walletSvc := wallet.NewService(walletstore.NewMemoryWalletRepo(), httpapi.NewID)
 	w.Wallet = walletSvc
 
-	notifStore := storage.NewMemoryNotificationStore()
-	tokenStore := storage.NewMemoryTokenStore()
+	notifStore := notifystore.NewMemoryNotificationStore()
+	tokenStore := notifystore.NewMemoryTokenStore()
 	notifSvc := notify.NewService(notifStore, hub, httpapi.NewID)
 	notifier := notify.NewLive(notifSvc).
 		WithCourierUserLookup(func(ctx context.Context, courierID string) (string, error) {
@@ -436,7 +446,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 		t.Fatal(err)
 	}
 	w.Authz = authz.New(authzStore)
-	w.AuthSvc = users.NewService(w.Users, storage.NewMemoryCodeStore(), smsLog{}, "e2e-secret", httpapi.NewID)
+	w.AuthSvc = users.NewService(w.Users, identitystore.NewMemoryCodeStore(), smsLog{}, "e2e-secret", httpapi.NewID)
 	qaKeyHash := w.enableQA(t, opts)
 	w.LoginPrefs = identity.NewMemoryLoginPrefs()
 	mfaBox, err := secretstore.New(strings.Repeat("ab", 32))
@@ -458,29 +468,29 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 		t.Fatal(err)
 	}
 
-	qurtProducts := storage.NewMemoryQurtRepo()
+	qurtProducts := qurtstore.NewMemoryQurtRepo()
 	api := httpapi.New(httpapi.Deps{
 		Identity:     w.Identity,
 		Authz:        w.Authz,
 		MerchantAuth: w.MerchantAuth,
 		OIDC:         w.OIDC,
-		Avatars:      storage.NewMemoryAvatarStore(),
+		Avatars:      identitystore.NewMemoryAvatarStore(),
 		QurtRepo:     qurtProducts,
-		QurtOrderSvc: &qurtorders.Service{Repo: storage.NewMemoryQurtOrderRepo(), Products: qurtProducts, NewID: httpapi.NewID},
+		QurtOrderSvc: &qurtorders.Service{Repo: qurtstore.NewMemoryQurtOrderRepo(), Products: qurtProducts, NewID: httpapi.NewID},
 		UserRepo:     w.Users, OrderRepo: w.Orders, CourierRepo: w.Couriers,
 		CatalogRepo: cachedCatalog, CatalogSvc: catalog.NewService(cachedCatalog),
-		PromotionsRepo: promo, FavoritesRepo: storage.NewMemoryFavoritesRepo(),
-		BannerRepo: storage.NewMemoryBannerRepo(), RatingsRepo: storage.NewMemoryRatingRepo(),
-		Devices: storage.NewMemoryDeviceStore(),
+		PromotionsRepo: promo, FavoritesRepo: catalogstore.NewMemoryFavoritesRepo(),
+		BannerRepo: catalogstore.NewMemoryBannerRepo(), RatingsRepo: catalogstore.NewMemoryRatingRepo(),
+		Devices: identitystore.NewMemoryDeviceStore(),
 		Revoked: revoked, Hub: hub, WsTickets: ws.NewTicketStore(),
 		StatsSource: w.Orders, HistorySource: w.Orders, TableOrders: w.Orders,
 		AlertsSvc:     alertsSvc,
 		Notifications: notifStore, PushTokens: tokenStore, Notifier: notifSvc,
-		SupportSvc: support.NewService(storage.NewMemorySupportStore(), hub, httpapi.NewID),
+		SupportSvc: support.NewService(supportstore.NewMemorySupportStore(), hub, httpapi.NewID),
 		WalletSvc:  walletSvc,
 		AuthSvc:    w.AuthSvc,
 		OrderSvc:   orderSvc, Dispatcher: dispatcher,
-		StaffSvc: staffSvc, TableSvc: tables.NewService(storage.NewMemoryTableRepo()),
+		StaffSvc: staffSvc, TableSvc: tables.NewService(tablesstore.NewMemoryTableRepo()),
 		Payments: paySvc, MC: reg,
 		ImageStore:       images.NewLocalStore(t.TempDir()),
 		DevMode:          true,

@@ -6,11 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/delivery"
-	"chustapp/internal/orders"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/delivery"
+	"chustapp/internal/modules/orders/ordersstore"
 )
 
 // Toshkent qo'shilgandan keyin: restoran va yetkazish manzili BITTA
@@ -22,7 +24,7 @@ func cityOrderServer(t *testing.T, restLat, restLng, addrLat, addrLng float64) (
 	t.Helper()
 	ctx := context.Background()
 
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	customer := &users.User{
 		ID: "cust-1", Phone: "+998901234567",
@@ -37,21 +39,21 @@ func cityOrderServer(t *testing.T, restLat, restLng, addrLat, addrLng float64) (
 		t.Fatal(err)
 	}
 
-	catalogRepo := storage.NewMemoryCatalogRepo(
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(
 		[]catalog.Restaurant{{ID: "rest-1", Name: "Avigo", Open: true, Lat: restLat, Lng: restLng}},
 		[]catalog.Product{{
 			ID: "prod-1", RestaurantID: "rest-1", Name: "Osh",
 			PriceTiyin: 3000000, Available: true,
 		}},
 	)
-	orderRepo := storage.NewMemoryOrderRepo()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
 	deps := Deps{
 		UserRepo:    userRepo,
 		OrderRepo:   orderRepo,
 		CatalogRepo: catalogRepo,
 		Identity:    tokens.Identity(),
 		CatalogSvc:  catalog.NewService(catalogRepo),
-		OrderSvc:    orders.NewService(orderRepo, nil, NewID, storage.NewMemoryPromotionsRepo()),
+		OrderSvc:    orders.NewService(orderRepo, nil, NewID, catalogstore.NewMemoryPromotionsRepo()),
 		DevMode:     true,
 	}
 	return New(deps).Routes(nil), jwt

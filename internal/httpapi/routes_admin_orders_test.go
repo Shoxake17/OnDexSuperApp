@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/orders"
+	"chustapp/internal/modules/orders"
 )
 
 // GET /admin/orders?restaurant_id= — admin panelidagi restoran moduli

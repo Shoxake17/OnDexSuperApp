@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/users"
 )
 
 // TestDeleteAccountOnlyCustomer — "Akkauntni o'chirish" faqat mijoz

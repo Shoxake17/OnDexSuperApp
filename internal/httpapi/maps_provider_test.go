@@ -10,13 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/mapprovider"
-	"chustapp/internal/ondexmap"
-	"chustapp/internal/revoke"
-	"chustapp/internal/storage"
-	"chustapp/internal/tracking"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/geo/geohttp"
+	"chustapp/internal/modules/geo/mapprovider"
+	"chustapp/internal/modules/geo/ondexmap"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/revoke"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders/tracking"
+	"chustapp/internal/modules/realtime/ws"
 )
 
 // fakeOndex — OnDexMap o'rniga: javoblari sozlanadi, chaqiruvlar sanaladi.
@@ -49,7 +50,7 @@ func fptr(v float64) *float64 { return &v }
 func mapsServer(t *testing.T, mode mapprovider.Mode, od ondexmap.API) (http.Handler, string) {
 	t.Helper()
 	ctx := context.Background()
-	repo := storage.NewMemoryUserRepo()
+	repo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	u := &users.User{ID: "u-maps", Phone: "+998900000401", Role: users.RoleCustomer, PhoneVerified: true, CreatedAt: time.Now()}
 	if err := repo.Create(ctx, u); err != nil {
@@ -211,7 +212,7 @@ func TestAutocompleteOndexAndPlaceRoundTrip(t *testing.T) {
 		t.Fatalf("matnlar: %+v", list)
 	}
 	for _, it := range list {
-		if !strings.HasPrefix(it["place_id"], ondexPlacePrefix) {
+		if !strings.HasPrefix(it["place_id"], geohttp.OndexPlacePrefix) {
 			t.Fatalf("place_id prefiksi: %q", it["place_id"])
 		}
 	}
@@ -270,7 +271,7 @@ func TestPlaceRejectsForgedOndexIDs(t *testing.T) {
 		t.Fatalf("%d", w.Code)
 	}
 	addr, _ := decodeMap(t, w.Body.String())["address"].(string)
-	if !strings.HasPrefix(addr, "A: B ") || len([]rune(addr)) != maxPlaceTextRunes {
+	if !strings.HasPrefix(addr, "A: B ") || len([]rune(addr)) != geohttp.MaxPlaceTextRunes {
 		t.Fatalf("matn: %d belgi, %q", len([]rune(addr)), addr[:10])
 	}
 }
@@ -292,7 +293,7 @@ func TestRouteOndexSynthesizesStepsAndModes(t *testing.T) {
 		Points []map[string]float64 `json:"points"`
 		Dist   int                  `json:"distance_meters"`
 		Dur    int                  `json:"duration_seconds"`
-		Steps  []RouteStep          `json:"steps"`
+		Steps  []geohttp.RouteStep  `json:"steps"`
 	}
 	get := func(mode string) resp {
 		w := do(t, h, "GET", "/geocode/route?origin_lat=41&origin_lng=71.2&dest_lat=41.01&dest_lng=71.21&mode="+mode, tok, "")
@@ -353,10 +354,10 @@ func TestMapsFallbackReport(t *testing.T) {
 }
 
 func TestCleanLogTextStripsControlChars(t *testing.T) {
-	if got := cleanLogText("a\nb\r\tc\x00d", 50); got != "abcd" {
+	if got := geohttp.CleanLogText("a\nb\r\tc\x00d", 50); got != "abcd" {
 		t.Fatalf("%q", got)
 	}
-	if got := cleanLogText(strings.Repeat("ё", 10), 4); got != "ёёёё" {
+	if got := geohttp.CleanLogText(strings.Repeat("ё", 10), 4); got != "ёёёё" {
 		t.Fatalf("%q", got)
 	}
 }

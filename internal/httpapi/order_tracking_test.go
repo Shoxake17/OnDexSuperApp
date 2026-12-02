@@ -9,15 +9,21 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/couriers"
-	"chustapp/internal/orders"
-	"chustapp/internal/revoke"
-	"chustapp/internal/storage"
-	"chustapp/internal/tracking"
-	"chustapp/internal/users"
-	"chustapp/internal/voice"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/assistant/voice"
+	"chustapp/internal/modules/assistant/voicestore"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/couriers"
+	"chustapp/internal/modules/couriers/couriersstore"
+	"chustapp/internal/modules/geo/geohttp"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/revoke"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/orders/tracking"
+	"chustapp/internal/modules/orders/trackinghttp"
+	"chustapp/internal/modules/realtime/ws"
 )
 
 // fakeDirections — Google o'rniga: har chaqiruvni sanaydi.
@@ -28,15 +34,15 @@ type fakeDirections struct {
 	duration int
 }
 
-func (f *fakeDirections) fn(_ context.Context, from, to tracking.Point, _ string) (DirectionsResult, error) {
+func (f *fakeDirections) fn(_ context.Context, from, to tracking.Point, _ string) (geohttp.DirectionsResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
 	if f.fail {
-		return DirectionsResult{}, errNoRoute
+		return geohttp.DirectionsResult{}, geohttp.ErrNoRoute
 	}
 	mid := tracking.Point{Lat: (from.Lat + to.Lat) / 2, Lng: (from.Lng + to.Lng) / 2}
-	return DirectionsResult{
+	return geohttp.DirectionsResult{
 		Points:         []tracking.Point{from, mid, to},
 		DistanceMeters: 2400, DurationSeconds: f.duration,
 	}, nil
@@ -57,9 +63,9 @@ func (f *fakeDirections) setFail(v bool) {
 type trackingFixture struct {
 	h        http.Handler
 	jwt      map[string]string
-	orders   *storage.MemoryOrderRepo
-	couriers *storage.MemoryCourierRepo
-	routes   *storage.MemoryRouteRepo
+	orders   *ordersstore.MemoryOrderRepo
+	couriers *couriersstore.MemoryCourierRepo
+	routes   *ordersstore.MemoryRouteRepo
 	dir      *fakeDirections
 	tts      *fakeTTS
 }
@@ -73,7 +79,7 @@ var (
 func trackingServer(t *testing.T) trackingFixture {
 	t.Helper()
 	ctx := context.Background()
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t)
 	jwt := map[string]string{}
 	mk := func(key, id string, role users.Role, entityID, phone string) {
@@ -94,28 +100,28 @@ func trackingServer(t *testing.T) trackingFixture {
 	mk("admin", "u-track-admin", users.RoleAdmin, "", "+998900000185")
 	mk("courier", "u-track-k", users.RoleCourier, "k-track", "+998900000186")
 
-	catalogRepo := storage.NewMemoryCatalogRepo([]catalog.Restaurant{
+	catalogRepo := catalogstore.NewMemoryCatalogRepo([]catalog.Restaurant{
 		{ID: testRestA, Name: "Book Cafe", Open: true, Lat: trackRestaurant.Lat, Lng: trackRestaurant.Lng, LogoURL: "/uploads/book-cafe.png"},
 		{ID: testRestB, Name: "B", Open: true},
 	}, nil)
-	courierRepo := storage.NewMemoryCourierRepo(couriers.Courier{
+	courierRepo := couriersstore.NewMemoryCourierRepo(couriers.Courier{
 		ID: "k-track", Name: "Jasur Karimov", RestaurantID: testRestA, Approved: true,
 		Lat: trackCourier.Lat, Lng: trackCourier.Lng, VehicleType: couriers.VehicleMoped, Rating: 5,
 	})
-	orderRepo := storage.NewMemoryOrderRepo()
-	routes := storage.NewMemoryRouteRepo()
+	orderRepo := ordersstore.NewMemoryOrderRepo()
+	routes := ordersstore.NewMemoryRouteRepo()
 	dir := &fakeDirections{duration: 540}
 	tts := &fakeTTS{}
 	h := New(Deps{
 		UserRepo:       userRepo,
 		CatalogRepo:    catalogRepo,
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
 		OrderRepo:      orderRepo,
-		OrderSvc:       orders.NewService(orderRepo, nil, NewID, storage.NewMemoryPromotionsRepo()),
+		OrderSvc:       orders.NewService(orderRepo, nil, NewID, catalogstore.NewMemoryPromotionsRepo()),
 		CourierRepo:    courierRepo,
 		RouteRepo:      routes,
 		Directions:     dir.fn,
-		Voice:          voice.NewService(tts, storage.NewMemoryClipStore()),
+		Voice:          voice.NewService(tts, voicestore.NewMemoryClipStore()),
 		Identity:       tokens.Identity(),
 		Revoked:        revoke.New(nil, time.Hour),
 		Hub:            ws.NewHub(nil),
@@ -145,10 +151,10 @@ func (f trackingFixture) saveOrder(t *testing.T, id string, status orders.Status
 	}
 }
 
-func (f trackingFixture) get(t *testing.T, tok, id string) (int, deliveryTrackingView) {
+func (f trackingFixture) get(t *testing.T, tok, id string) (int, trackinghttp.DeliveryTrackingView) {
 	t.Helper()
 	w := do(t, f.h, "GET", "/orders/"+id+"/tracking", tok, "")
-	var v deliveryTrackingView
+	var v trackinghttp.DeliveryTrackingView
 	if w.Code == http.StatusOK {
 		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
 			t.Fatalf("javob: %v — %s", err, w.Body.String())
@@ -162,7 +168,7 @@ func TestTrackingWaitingPhase(t *testing.T) {
 	f := trackingServer(t)
 	f.saveOrder(t, "o-wait", orders.StatusPreparing, false)
 	code, v := f.get(t, f.jwt["customer"], "o-wait")
-	if code != http.StatusOK || v.Phase != trackingWaiting || v.PlannedRoute != nil || v.Courier != nil {
+	if code != http.StatusOK || v.Phase != trackinghttp.TrackingWaiting || v.PlannedRoute != nil || v.Courier != nil {
 		t.Fatalf("kutish bosqichi: %d %+v", code, v)
 	}
 	if f.dir.count() != 0 {
@@ -176,7 +182,7 @@ func TestTrackingLiveThenDelivered(t *testing.T) {
 	f.saveOrder(t, "o-live", orders.StatusPickedUp, false)
 
 	code, v := f.get(t, f.jwt["customer"], "o-live")
-	if code != http.StatusOK || v.Phase != trackingLive {
+	if code != http.StatusOK || v.Phase != trackinghttp.TrackingLive {
 		t.Fatalf("jonli bosqich: %d %+v", code, v)
 	}
 	if v.Origin == nil || *v.Origin != trackRestaurant || v.Destination == nil || *v.Destination != trackCustomer {
@@ -210,7 +216,7 @@ func TestTrackingLiveThenDelivered(t *testing.T) {
 	}
 	// `?planned=0` — A→B nuqtalari qayta yuborilmaydi, qolgani bor.
 	w := do(t, f.h, "GET", "/orders/o-live/tracking?planned=0", f.jwt["customer"], "")
-	var lite deliveryTrackingView
+	var lite trackinghttp.DeliveryTrackingView
 	if err := json.Unmarshal(w.Body.Bytes(), &lite); err != nil || w.Code != http.StatusOK ||
 		lite.PlannedRoute != nil || lite.RestaurantLogoURL != "" ||
 		lite.Origin == nil || lite.RemainingRoute == nil || lite.ETASeconds == nil {
@@ -246,7 +252,7 @@ func TestTrackingLiveThenDelivered(t *testing.T) {
 	// Yetkazildi: yo'l buyurtmada qoladi, kuryer joylashuvi YOPILADI.
 	f.saveOrder(t, "o-live", orders.StatusDelivered, false)
 	code, v = f.get(t, f.jwt["customer"], "o-live")
-	if code != http.StatusOK || v.Phase != trackingDelivered {
+	if code != http.StatusOK || v.Phase != trackinghttp.TrackingDelivered {
 		t.Fatalf("yetkazilgan: %d %+v", code, v)
 	}
 	if v.Courier != nil || v.RemainingRoute != nil || v.ETASeconds != nil {
@@ -267,7 +273,7 @@ func TestTrackingDineInAndCancelled(t *testing.T) {
 		t.Fatalf("stol buyurtmasi: 404 kutilgan, keldi %d", code)
 	}
 	f.saveOrder(t, "o-cancel", orders.StatusCancelled, false)
-	if code, v := f.get(t, f.jwt["customer"], "o-cancel"); code != http.StatusOK || v.Phase != trackingNone || v.Destination != nil {
+	if code, v := f.get(t, f.jwt["customer"], "o-cancel"); code != http.StatusOK || v.Phase != trackinghttp.TrackingNone || v.Destination != nil {
 		t.Fatalf("bekor qilingan: %d %+v", code, v)
 	}
 }
@@ -279,7 +285,7 @@ func TestTrackingDirectionsFailure(t *testing.T) {
 	f.saveOrder(t, "o-fail", orders.StatusPickedUp, false)
 
 	code, v := f.get(t, f.jwt["customer"], "o-fail")
-	if code != http.StatusOK || v.Phase != trackingLive || v.Courier == nil || v.Origin == nil || v.Destination == nil {
+	if code != http.StatusOK || v.Phase != trackinghttp.TrackingLive || v.Courier == nil || v.Origin == nil || v.Destination == nil {
 		t.Fatalf("xatoda ham nuqtalar qaytishi kerak: %d %+v", code, v)
 	}
 	if v.PlannedRoute != nil || v.RemainingRoute != nil || v.ETASeconds != nil {
@@ -292,54 +298,6 @@ func TestTrackingDirectionsFailure(t *testing.T) {
 	}
 	if _, err := f.routes.GetRoute(context.Background(), "o-fail"); !errors.Is(err, tracking.ErrNotFound) {
 		t.Fatalf("muvaffaqiyatsiz yo'l saqlanmasligi kerak: %v", err)
-	}
-}
-
-func TestLiveRouteCacheThrottle(t *testing.T) {
-	c := newLiveRouteCache()
-	now := time.Date(2026, 9, 15, 12, 0, 0, 0, time.UTC)
-	c.now = func() time.Time { return now }
-	calls, fail := 0, false
-	fetch := func(context.Context) (DirectionsResult, error) {
-		calls++
-		if fail {
-			return DirectionsResult{}, errors.New("google")
-		}
-		return DirectionsResult{DurationSeconds: 600 - calls}, nil
-	}
-	p1 := tracking.Point{Lat: 41.0, Lng: 71.23}
-	far := tracking.Point{Lat: 41.01, Lng: 71.23} // ~1.1 km
-	near := tracking.Point{Lat: 41.0103, Lng: 71.23}
-	ctx := context.Background()
-
-	step := func(d time.Duration, from tracking.Point, wantCalls int) (DirectionsResult, bool) {
-		t.Helper()
-		now = now.Add(d)
-		res, _, ok := c.get(ctx, "o1", from, fetch)
-		if calls != wantCalls {
-			t.Fatalf("+%v: kutilgan %d ta so'rov, keldi %d", d, wantCalls, calls)
-		}
-		return res, ok
-	}
-	step(0, p1, 1)
-	step(10*time.Second, far, 1)  // 30 s ichida — joy o'zgarsa ham kesh
-	step(40*time.Second, far, 2)  // eskirdi va kuryer uzoqlashdi
-	step(40*time.Second, near, 2) // deyarli joyida — 3 daqiqagacha kesh
-	step(3*time.Minute, near, 3)  // 3 daqiqadan eski — qayta hisob
-	fail = true
-	res, ok := step(3*time.Minute, near, 4) // Google xatosi
-	if !ok || res.DurationSeconds != 597 {
-		t.Fatalf("xatoda oldingi natija qolishi kerak: %+v %v", res, ok)
-	}
-	step(time.Second, near, 4) // xatodan keyin 15 s qayta urinilmaydi
-
-	if !c.allowPlanned("o1") || c.allowPlanned("o1") {
-		t.Fatal("A→B urinishi daqiqasiga bir bo'lishi kerak")
-	}
-	now = now.Add(2 * time.Hour)
-	c.get(ctx, "o2", p1, fetch)
-	if _, has := c.entries["o1"]; has {
-		t.Fatal("eski yozuv xotiradan o'chmadi")
 	}
 }
 

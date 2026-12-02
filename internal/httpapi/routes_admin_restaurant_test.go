@@ -8,12 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/catalog"
-	"chustapp/internal/orders"
-	"chustapp/internal/revoke"
-	"chustapp/internal/storage"
-	"chustapp/internal/users"
-	"chustapp/internal/ws"
+	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/catalogstore"
+	"chustapp/internal/modules/couriers/couriersstore"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/revoke"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/realtime/ws"
 )
 
 // `POST /admin/restaurants` testlari (bug.md 24 va 25-bandlar).
@@ -51,18 +54,18 @@ func adminRestaurantServer(t *testing.T, userRepo users.Repository) (http.Handle
 		t.Fatal(err)
 	}
 
-	catalogRepo := storage.NewMemoryCatalogRepo(nil, nil)
+	catalogRepo := catalogstore.NewMemoryCatalogRepo(nil, nil)
 	h := New(Deps{
 		UserRepo:       userRepo,
 		CatalogRepo:    catalogRepo,
-		PromotionsRepo: storage.NewMemoryPromotionsRepo(),
-		OrderRepo:      storage.NewMemoryOrderRepo(),
-		CourierRepo:    storage.NewMemoryCourierRepo(),
+		PromotionsRepo: catalogstore.NewMemoryPromotionsRepo(),
+		OrderRepo:      ordersstore.NewMemoryOrderRepo(),
+		CourierRepo:    couriersstore.NewMemoryCourierRepo(),
 		Identity:       tokens.Identity(),
 		Revoked:        revoke.New(nil, time.Hour),
 		CatalogSvc:     catalog.NewService(catalogRepo),
-		OrderSvc: orders.NewService(storage.NewMemoryOrderRepo(), nil, NewID,
-			storage.NewMemoryPromotionsRepo()),
+		OrderSvc: orders.NewService(ordersstore.NewMemoryOrderRepo(), nil, NewID,
+			catalogstore.NewMemoryPromotionsRepo()),
 		Hub:     ws.NewHub(nil),
 		DevMode: true,
 	}).Routes(nil)
@@ -75,7 +78,7 @@ func adminRestaurantServer(t *testing.T, userRepo users.Repository) (http.Handle
 // `distanceKM` ma'nosiz qiymat beradi va hech bir kuryer mos
 // kelmaydi — dispatch JIMGINA ishlamay qoladi.
 func TestCreateRestaurantRejectsBadCoords(t *testing.T) {
-	h, jwt, _ := adminRestaurantServer(t, storage.NewMemoryUserRepo())
+	h, jwt, _ := adminRestaurantServer(t, identitystore.NewMemoryUserRepo())
 
 	bad := []string{
 		`{"name":"A","phone":"+998900000011","lat":999,"lng":999}`,
@@ -93,7 +96,7 @@ func TestCreateRestaurantRejectsBadCoords(t *testing.T) {
 
 // To'g'ri koordinata bilan yaratish ishlashda davom etishi kerak.
 func TestCreateRestaurantAcceptsValidCoords(t *testing.T) {
-	h, jwt, _ := adminRestaurantServer(t, storage.NewMemoryUserRepo())
+	h, jwt, _ := adminRestaurantServer(t, identitystore.NewMemoryUserRepo())
 
 	body := `{"name":"Chust Osh","phone":"+998900000021","lat":41.003,"lng":71.236}`
 	w := do(t, h, "POST", "/admin/restaurants", jwt, body)
@@ -118,7 +121,7 @@ func TestCreateRestaurantAcceptsValidCoords(t *testing.T) {
 // bersa restoran XODIMSIZ qolib ketardi va uni faqat bazadan qo'lda
 // tozalash mumkin edi.
 func TestCreateRestaurantRollsBackWhenAccountFails(t *testing.T) {
-	repo := failingUserRepo{Repository: storage.NewMemoryUserRepo()}
+	repo := failingUserRepo{Repository: identitystore.NewMemoryUserRepo()}
 	h, jwt, catalogRepo := adminRestaurantServer(t, repo)
 
 	body := `{"name":"Yetim restoran","phone":"+998900000031","lat":41.003,"lng":71.236}`
@@ -139,7 +142,7 @@ func TestCreateRestaurantRollsBackWhenAccountFails(t *testing.T) {
 
 // 24-BAND: media manzillarida sxema tekshiriladi.
 func TestUpdateRestaurantRejectsUnsafeMediaURL(t *testing.T) {
-	h, jwt, _ := adminRestaurantServer(t, storage.NewMemoryUserRepo())
+	h, jwt, _ := adminRestaurantServer(t, identitystore.NewMemoryUserRepo())
 
 	// Avval restoran yaratamiz.
 	w := do(t, h, "POST", "/admin/restaurants", jwt,

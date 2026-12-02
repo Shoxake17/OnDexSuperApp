@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"chustapp/internal/couriers"
+	"chustapp/internal/modules/couriers"
 )
 
 // ssenariy: SUPERADMIN — restoran yaratish/tahrirlash/o'chirish, kuryer

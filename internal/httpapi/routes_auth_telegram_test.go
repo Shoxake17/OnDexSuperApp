@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"chustapp/internal/storage"
-	"chustapp/internal/telegram"
-	"chustapp/internal/users"
+	"chustapp/internal/modules/identity/identitystore"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify/telegram"
 )
 
 // Bu fayl `GET /auth/telegram/login/status` ni HTTP DARAJASIDA sinaydi.
@@ -66,12 +66,12 @@ func telegramTestServer(t *testing.T, secretRequired bool) (http.Handler, *teleg
 	t.Cleanup(cancel)
 	go v.Run(ctx)
 
-	userRepo := storage.NewMemoryUserRepo()
+	userRepo := identitystore.NewMemoryUserRepo()
 	tokens := newTestTokens(t).WithUsers(userRepo)
 	s := New(Deps{
 		UserRepo: userRepo,
 		Identity: tokens.Identity(),
-		AuthSvc: users.NewService(userRepo, storage.NewMemoryCodeStore(),
+		AuthSvc: users.NewService(userRepo, identitystore.NewMemoryCodeStore(),
 			noopSms{}, "test-secret", NewID),
 		Telegram: v,
 		DevMode:  true,
