@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/identity"
 	"chustapp/internal/modules/identity/users"
 )
@@ -23,16 +24,16 @@ func (s *Server) adminV2(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !s.adminIPAllowed(r) {
-			httpError(w, http.StatusForbidden, errAdminIPDenied)
+			httpx.Error(w, http.StatusForbidden, errAdminIPDenied)
 			return
 		}
 		s.authV2([]users.Realm{users.RealmPlatform}, func(w http.ResponseWriter, r *http.Request) {
 			c := claimsV2From(r)
 			if !identity.StrongAMR(c.AMR) {
-				httpError(w, http.StatusUnauthorized, errors.New("admin sessiyasi ikki bosqichli tasdiqsiz — qaytadan kiring"))
+				httpx.Error(w, http.StatusUnauthorized, errors.New("admin sessiyasi ikki bosqichli tasdiqsiz — qaytadan kiring"))
 				return
 			}
-			noStore(w)
+			httpx.NoStore(w)
 			next(w, r)
 		})(w, r)
 	}
@@ -47,10 +48,10 @@ func (s *Server) registerAdminV2Routes(mux *http.ServeMux) {
 		c := claimsV2From(r)
 		u, err := s.UserRepo.GetByID(r.Context(), c.Subject)
 		if err != nil || u.Role != users.RoleAdmin || u.IsDeleted() {
-			httpError(w, http.StatusUnauthorized, errors.New("admin emas"))
+			httpx.Error(w, http.StatusUnauthorized, errors.New("admin emas"))
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"user_id": u.ID, "name": u.Name, "phone": u.Phone,
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"user_id": u.ID, "name": u.Name, "phone": u.Phone,
 			"session_id": c.SessionID, "amr": c.AMR, "expires_at": c.ExpiresAt})
 	}))
 
@@ -66,7 +67,7 @@ func (s *Server) registerAdminV2Routes(mux *http.ServeMux) {
 				"status": o.Status, "status_reason": o.StatusReason, "owner_user_id": o.OwnerUserID,
 				"created_at": o.CreatedAt, "verified_at": o.VerifiedAt})
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"organizations": out})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"organizations": out})
 	}))
 
 	mux.HandleFunc("POST /v2/admin/organizations/{id}/verify", s.adminV2(func(w http.ResponseWriter, r *http.Request) {
@@ -75,11 +76,11 @@ func (s *Server) registerAdminV2Routes(mux *http.ServeMux) {
 			Reason   string `json:"reason"`
 			StepUp   string `json:"stepup_code"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		if len(req.StepUp) > 32 || len(req.Reason) > 2000 {
-			httpError(w, http.StatusBadRequest, errors.New("maydon juda uzun"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("maydon juda uzun"))
 			return
 		}
 		o, err := s.MerchantAuth.DecideOrganization(r.Context(), claimsV2From(r).Subject, r.PathValue("id"),
@@ -88,7 +89,7 @@ func (s *Server) registerAdminV2Routes(mux *http.ServeMux) {
 			respondDirectoryError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"id": o.ID, "status": o.Status, "status_reason": o.StatusReason,
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"id": o.ID, "status": o.Status, "status_reason": o.StatusReason,
 			"verified_at": o.VerifiedAt})
 	}))
 }

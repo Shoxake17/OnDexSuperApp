@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"strings"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/orders/orderaccess"
 )
 
 // ┌─ RS-1: RESTORAN PANELIDA YETKAZISH XARITASI ──────────────────────────┐
@@ -30,9 +32,9 @@ func (s *Server) registerDeliveryMapRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /restaurants/{id}/delivery-map", s.auth(staff,
 		func(w http.ResponseWriter, r *http.Request) {
-			rid, ok := users.EntityIDFor(claimsFrom(r), r.PathValue("id"))
+			rid, ok := users.EntityIDFor(users.ClaimsFrom(r), r.PathValue("id"))
 			if !ok {
-				httpError(w, http.StatusNotFound, errors.New("topilmadi"))
+				httpx.Error(w, http.StatusNotFound, errors.New("topilmadi"))
 				return
 			}
 			out := map[string]any{"couriers": []map[string]any{}}
@@ -43,12 +45,12 @@ func (s *Server) registerDeliveryMapRoutes(mux *http.ServeMux) {
 			}
 			list, err := s.OrderRepo.ListByRestaurant(r.Context(), rid, 200)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			couriers := []map[string]any{}
 			for _, o := range list {
-				if !courierLocationShared(o) || s.CourierRepo == nil {
+				if !orderaccess.CourierLocationShared(o) || s.CourierRepo == nil {
 					continue
 				}
 				cr, err := s.CourierRepo.GetByID(r.Context(), o.CourierID)
@@ -66,7 +68,7 @@ func (s *Server) registerDeliveryMapRoutes(mux *http.ServeMux) {
 				couriers = append(couriers, c)
 			}
 			out["couriers"] = couriers
-			writeJSON(w, http.StatusOK, out)
+			httpx.WriteJSON(w, http.StatusOK, out)
 		}))
 
 	page, err := courierMapFS.ReadFile("assets/courier_map.html")
@@ -86,7 +88,7 @@ func (s *Server) registerDeliveryMapRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /courier-map", func(w http.ResponseWriter, r *http.Request) {
 		nonce, err := randomNonce()
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		// map-picker bilan bir xil tor siyosat; farqi — freym qilinadi:

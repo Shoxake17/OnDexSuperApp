@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/identity/authz"
 	"chustapp/internal/modules/identity/users"
 )
@@ -66,31 +67,31 @@ type storeCreateReq struct {
 func (s *Server) adminCreateStore(w http.ResponseWriter, r *http.Request) {
 	var req storeCreateReq
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
-		httpError(w, http.StatusBadRequest, err)
+		httpx.Error(w, http.StatusBadRequest, err)
 		return
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" || strings.TrimSpace(req.Phone) == "" {
-		httpError(w, http.StatusBadRequest, errors.New("name va phone majburiy"))
+		httpx.Error(w, http.StatusBadRequest, errors.New("name va phone majburiy"))
 		return
 	}
 	if len([]rune(name)) > 120 {
-		httpError(w, http.StatusBadRequest, errors.New("do'kon nomi juda uzun"))
+		httpx.Error(w, http.StatusBadRequest, errors.New("do'kon nomi juda uzun"))
 		return
 	}
 	// Kategoriya MAJBURIY va yopiq ro'yxatdan: u POS panelida qaysi
 	// sahifalar ochiq ekanligini belgilaydi.
 	category, err := users.ParseStoreCategory(req.Category)
 	if err != nil {
-		httpError(w, http.StatusBadRequest, err)
+		httpx.Error(w, http.StatusBadRequest, err)
 		return
 	}
 	phone, err := users.NormalizePhone(req.Phone)
 	if err != nil {
-		httpError(w, http.StatusBadRequest, err)
+		httpx.Error(w, http.StatusBadRequest, err)
 		return
 	}
-	by := claimsFrom(r).Subject
+	by := users.ClaimsFrom(r).Subject
 	owner, err := s.UserRepo.GetByPhoneRealm(r.Context(), users.RealmMerchant, phone)
 	switch {
 	case err == nil:
@@ -98,34 +99,34 @@ func (s *Server) adminCreateStore(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, users.ErrUserNotFound):
 		s.createStoreAccount(w, r, req.Password, phone, name, category, by)
 	default:
-		httpError(w, http.StatusInternalServerError, err)
+		httpx.Error(w, http.StatusInternalServerError, err)
 	}
 }
 
 // attachStoreToOwner — mavjud merchant egasiga yangi do'kon biznesi.
 func (s *Server) attachStoreToOwner(w http.ResponseWriter, r *http.Request, owner *users.User, name string, category users.StoreCategory, by string, passwordGiven bool) {
 	if owner.IsDeleted() {
-		httpError(w, http.StatusConflict, errors.New("bu raqamdagi akkaunt o'chirilgan — boshqa raqam kiriting"))
+		httpx.Error(w, http.StatusConflict, errors.New("bu raqamdagi akkaunt o'chirilgan — boshqa raqam kiriting"))
 		return
 	}
 	if !slices.Contains(merchantOwnerRoles, owner.Role) {
-		httpError(w, http.StatusConflict, errors.New("bu raqam xodim (kuryer/ofitsiant) akkaunti — biznes egasi bo'la olmaydi"))
+		httpx.Error(w, http.StatusConflict, errors.New("bu raqam xodim (kuryer/ofitsiant) akkaunti — biznes egasi bo'la olmaydi"))
 		return
 	}
 	if s.Authz == nil {
-		httpError(w, http.StatusConflict, errors.New("bu telefon raqam allaqachon ro'yxatda"))
+		httpx.Error(w, http.StatusConflict, errors.New("bu telefon raqam allaqachon ro'yxatda"))
 		return
 	}
 	if passwordGiven {
 		slog.Info("do'kon mavjud egaga qo'shildi — kiritilgan parol e'tiborsiz (egasi o'z paroli bilan kiradi)", "owner", owner.ID)
 	}
-	biz, err := s.addStoreBusiness(r.Context(), owner, NewID(), name, category, by)
+	biz, err := s.addStoreBusiness(r.Context(), owner, httpx.NewID(), name, category, by)
 	if err != nil {
-		httpError(w, http.StatusInternalServerError, err)
+		httpx.Error(w, http.StatusInternalServerError, err)
 		return
 	}
 	slog.Info("do'kon mavjud egaga biriktirildi", "store", biz.LegacyEntityID, "business", biz.ID, "owner", owner.ID, "by", by)
-	writeJSON(w, http.StatusCreated, map[string]any{
+	httpx.WriteJSON(w, http.StatusCreated, map[string]any{
 		"store": map[string]string{"id": biz.LegacyEntityID, "business_id": biz.ID, "name": name,
 			"phone": owner.Phone, "category": string(category)},
 		"attached": true, "password_ignored": passwordGiven,
@@ -137,17 +138,17 @@ func (s *Server) attachStoreToOwner(w http.ResponseWriter, r *http.Request, owne
 func (s *Server) createStoreAccount(w http.ResponseWriter, r *http.Request, password, phone, name string, category users.StoreCategory, by string) {
 	hash, err := partnerPasswordHash(r.Context(), password)
 	if err != nil {
-		httpError(w, http.StatusBadRequest, err)
+		httpx.Error(w, http.StatusBadRequest, err)
 		return
 	}
 	account := users.User{
-		ID: NewID(), Phone: phone, Name: name,
-		Role: users.RoleStore, EntityID: NewID(), StoreCategory: category,
+		ID: httpx.NewID(), Phone: phone, Name: name,
+		Role: users.RoleStore, EntityID: httpx.NewID(), StoreCategory: category,
 		PasswordHash: hash, PhoneVerified: hash != "",
 		CreatedAt: time.Now(),
 	}
 	if err := s.UserRepo.Create(r.Context(), &account); err != nil {
-		httpError(w, http.StatusInternalServerError, err)
+		httpx.Error(w, http.StatusInternalServerError, err)
 		return
 	}
 	bizID := ""
@@ -160,7 +161,7 @@ func (s *Server) createStoreAccount(w http.ResponseWriter, r *http.Request, pass
 		}
 	}
 	slog.Info("do'kon akkaunti yaratildi", "store", account.EntityID, "by", by)
-	writeJSON(w, http.StatusCreated, map[string]any{
+	httpx.WriteJSON(w, http.StatusCreated, map[string]any{
 		"store": map[string]string{"id": account.EntityID, "business_id": bizID, "name": name, "phone": phone,
 			"category": string(category)},
 		"attached": false,
@@ -177,7 +178,7 @@ func (s *Server) addStoreBusiness(ctx context.Context, owner *users.User, legacy
 		if orgName == "" {
 			orgName = name
 		}
-		org = &authz.Organization{ID: NewID(), Name: orgName, OwnerUserID: owner.ID}
+		org = &authz.Organization{ID: httpx.NewID(), Name: orgName, OwnerUserID: owner.ID}
 		if err := st.CreateOrganization(ctx, org); err != nil {
 			return nil, err
 		}
@@ -185,14 +186,14 @@ func (s *Server) addStoreBusiness(ctx context.Context, owner *users.User, legacy
 		if err := st.UpdateOrganizationStatus(ctx, org.ID, authz.OrgActive, "", by); err != nil {
 			return nil, err
 		}
-		if err := st.CreateMembership(ctx, &authz.Membership{ID: NewID(), UserID: owner.ID, OrgID: org.ID,
+		if err := st.CreateMembership(ctx, &authz.Membership{ID: httpx.NewID(), UserID: owner.ID, OrgID: org.ID,
 			IsOwner: true, Status: authz.MemberActive, CreatedBy: by}); err != nil {
 			return nil, err
 		}
 	} else if err != nil {
 		return nil, err
 	}
-	b := &authz.Business{ID: NewID(), OrgID: org.ID, Type: authz.TypeStore, LegacyEntityID: legacyID,
+	b := &authz.Business{ID: httpx.NewID(), OrgID: org.ID, Type: authz.TypeStore, LegacyEntityID: legacyID,
 		Name: name, Status: authz.BusinessActive, Category: string(category)}
 	if err := st.CreateBusiness(ctx, b); err != nil {
 		return nil, err
@@ -229,12 +230,12 @@ func (s *Server) adminUpdateStore(w http.ResponseWriter, r *http.Request) {
 		Category *string `json:"category"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
-		httpError(w, http.StatusBadRequest, err)
+		httpx.Error(w, http.StatusBadRequest, err)
 		return
 	}
 	ref, ok := s.findStore(r.Context(), id)
 	if !ok {
-		httpError(w, http.StatusNotFound, errors.New("do'kon topilmadi"))
+		httpx.Error(w, http.StatusNotFound, errors.New("do'kon topilmadi"))
 		return
 	}
 	var name string
@@ -247,33 +248,33 @@ func (s *Server) adminUpdateStore(w http.ResponseWriter, r *http.Request) {
 	if req.Name != nil {
 		name = strings.TrimSpace(*req.Name)
 		if name == "" || len([]rune(name)) > 120 {
-			httpError(w, http.StatusBadRequest, errors.New("do'kon nomi bo'sh yoki juda uzun"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("do'kon nomi bo'sh yoki juda uzun"))
 			return
 		}
 	}
 	if req.Category != nil {
 		c, err := users.ParseStoreCategory(*req.Category)
 		if err != nil {
-			httpError(w, http.StatusBadRequest, err)
+			httpx.Error(w, http.StatusBadRequest, err)
 			return
 		}
 		category = c
 	}
 	if ref.biz != nil {
 		if err := s.Authz.Store().UpdateBusiness(r.Context(), ref.biz.ID, name, string(category), ""); err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		s.Authz.Invalidate()
 	}
 	if ref.account != nil {
 		if err := s.UserRepo.SetStoreProfile(r.Context(), ref.account.ID, name, category); err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 	}
-	slog.Info("do'kon yangilandi", "store", id, "category", category, "by", claimsFrom(r).Subject)
-	writeJSON(w, http.StatusOK, map[string]string{"id": id, "name": name, "category": string(category)})
+	slog.Info("do'kon yangilandi", "store", id, "category", category, "by", users.ClaimsFrom(r).Subject)
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"id": id, "name": name, "category": string(category)})
 }
 
 // DELETE /admin/stores/{id} — do'konni yopadi. Egasining BOSHQA bizneslari
@@ -282,12 +283,12 @@ func (s *Server) adminDeleteStore(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	ref, ok := s.findStore(r.Context(), id)
 	if !ok {
-		httpError(w, http.StatusNotFound, errors.New("do'kon topilmadi"))
+		httpx.Error(w, http.StatusNotFound, errors.New("do'kon topilmadi"))
 		return
 	}
 	if ref.biz != nil {
 		if err := s.Authz.Store().UpdateBusiness(r.Context(), ref.biz.ID, "", "", authz.BusinessClosed); err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		s.Authz.Invalidate()
@@ -295,7 +296,7 @@ func (s *Server) adminDeleteStore(w http.ResponseWriter, r *http.Request) {
 	if ref.account != nil && !s.ownsOtherBusinesses(r.Context(), ref.account.ID, ref.biz) {
 		deleted, err := s.UserRepo.DeleteByRoleEntity(r.Context(), users.RoleStore, id)
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		for _, uid := range deleted {
@@ -308,8 +309,8 @@ func (s *Server) adminDeleteStore(w http.ResponseWriter, r *http.Request) {
 			slog.Error("do'kon mahsulotlarini o'chirishda xato", "store", id, "err", err)
 		}
 	}
-	slog.Info("do'kon o'chirildi", "store", id, "by", claimsFrom(r).Subject)
-	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+	slog.Info("do'kon o'chirildi", "store", id, "by", users.ClaimsFrom(r).Subject)
+	httpx.WriteJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 }
 
 // ownsOtherBusinesses — egasida shu do'kondan boshqa FAOL biznes bormi.
@@ -350,7 +351,7 @@ func (s *Server) adminListStores(w http.ResponseWriter, r *http.Request) {
 	if s.Authz != nil {
 		list, err := s.Authz.Store().ListBusinesses(ctx, authz.TypeStore)
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		for _, b := range list {
@@ -370,7 +371,7 @@ func (s *Server) adminListStores(w http.ResponseWriter, r *http.Request) {
 	}
 	legacy, err := s.UserRepo.ListByRole(ctx, users.RoleStore)
 	if err != nil {
-		httpError(w, http.StatusInternalServerError, err)
+		httpx.Error(w, http.StatusInternalServerError, err)
 		return
 	}
 	for _, u := range legacy {
@@ -385,6 +386,6 @@ func (s *Server) adminListStores(w http.ResponseWriter, r *http.Request) {
 			"phone": u.Phone, "category": string(cat), "status": authz.BusinessActive, "owner_name": u.Name,
 			"owner_role": string(u.Role)})
 	}
-	noStore(w)
-	writeJSON(w, http.StatusOK, out)
+	httpx.NoStore(w)
+	httpx.WriteJSON(w, http.StatusOK, out)
 }

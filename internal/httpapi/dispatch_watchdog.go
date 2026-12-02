@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"chustapp/internal/kit/safego"
 	"chustapp/internal/modules/orders"
 )
 
@@ -52,7 +53,7 @@ const (
 // └───────────────────────────────────────────────────────────────────┘
 func (s *Server) RunDispatchWatchdog(ctx context.Context, source AwaitingCourierLister) {
 	w := newDispatchWatchdog(s, source)
-	safeGo("dispatch-watchdog", func() {
+	safego.Go("dispatch-watchdog", func() {
 		w.runOnce(ctx)
 		t := time.NewTicker(dispatchWatchdogEvery)
 		defer t.Stop()

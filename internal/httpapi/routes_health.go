@@ -1,6 +1,10 @@
 package httpapi
 
-import "net/http"
+import (
+	"net/http"
+
+	"chustapp/internal/kit/httpx"
+)
 
 // GET /healthz — jarayon tirik va HTTP so'rovlarni qabul qilyapti (FF-20).
 //
@@ -15,6 +19,6 @@ import "net/http"
 func (s *Server) registerHealthRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		httpx.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 }

@@ -12,8 +12,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/geo/mapprovider"
 	"chustapp/internal/modules/geo/ondexmap"
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders/tracking"
 )
 
@@ -120,7 +122,7 @@ func (s *Server) ondexMapBase() string {
 // "OnDex Map" bo'limidagi almashtirgich (toggle) joriy holatni shu
 // yerdan oladi.
 func (s *Server) handleGetMapModeConfig(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"mode":                string(s.effectiveMapMode()),
 		"ondexmap_configured": s.OndexMap != nil,
 	})
@@ -142,12 +144,12 @@ func (s *Server) handleSetMapModeConfig(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		Mode string `json:"mode"`
 	}
-	if !decodeJSON(w, r, &req) {
+	if !httpx.DecodeJSON(w, r, &req) {
 		return
 	}
 	mode := mapprovider.Mode(req.Mode)
 	if !mode.Valid() {
-		httpError(w, http.StatusBadRequest,
+		httpx.Error(w, http.StatusBadRequest,
 			errors.New(`mode "google" yoki "ondexmap" bo'lishi kerak`))
 		return
 	}
@@ -162,8 +164,8 @@ func (s *Server) handleSetMapModeConfig(w http.ResponseWriter, r *http.Request) 
 	} else {
 		s.Cache.SetJSON(r.Context(), mapModeRedisKey, mode, 0)
 	}
-	slog.Info("xarita manbasi o'zgartirildi", "rejim", mode, "by", claimsFrom(r).Subject)
-	writeJSON(w, http.StatusOK, resp)
+	slog.Info("xarita manbasi o'zgartirildi", "rejim", mode, "by", users.ClaimsFrom(r).Subject)
+	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
 // logOndexFallback — OnDexMap YIQILGANDA (ma'lumot yo'qligida emas) Google'ga
@@ -184,7 +186,7 @@ func (s *Server) handleMapsConfig(w http.ResponseWriter, _ *http.Request) {
 	key := os.Getenv("GOOGLE_MAPS_API_KEY")
 	provider := s.mapProvider()
 	if key == "" && provider == mapprovider.Google {
-		unavailable(w, "xarita kaliti sozlanmagan (.env: GOOGLE_MAPS_API_KEY)")
+		httpx.Unavailable(w, "xarita kaliti sozlanmagan (.env: GOOGLE_MAPS_API_KEY)")
 		return
 	}
 	body := map[string]any{
@@ -201,7 +203,7 @@ func (s *Server) handleMapsConfig(w http.ResponseWriter, _ *http.Request) {
 			"style_url": base + "/tiles/style.json",
 		}
 	}
-	writeJSON(w, http.StatusOK, body)
+	httpx.WriteJSON(w, http.StatusOK, body)
 }
 
 // handleMapsFallback — POST /config/maps/fallback: ilova OnDexMap'dan xato
@@ -213,7 +215,7 @@ func (s *Server) handleMapsFallback(w http.ResponseWriter, r *http.Request) {
 		Surface string `json:"surface"`
 		Reason  string `json:"reason"`
 	}
-	if !decodeJSON(w, r, &in) {
+	if !httpx.DecodeJSON(w, r, &in) {
 		return
 	}
 	surface := in.Surface
@@ -224,7 +226,7 @@ func (s *Server) handleMapsFallback(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Warn("ondexmap_client_fallback",
 		"manba", surface, "sabab", cleanLogText(in.Reason, 160),
-		"ref", claimsFrom(r).Subject)
+		"ref", users.ClaimsFrom(r).Subject)
 	w.WriteHeader(http.StatusNoContent)
 }
 

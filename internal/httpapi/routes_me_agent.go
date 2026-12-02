@@ -23,6 +23,8 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/partner/agentapi"
 )
 
@@ -36,7 +38,7 @@ func (s *Server) registerMeAgentRoutes(mux *http.ServeMux) {
 		s.agentLinkLimited(func(w http.ResponseWriter, r *http.Request) {
 			link, partner, err := s.AgentSvc.ResolveUserCode(r.Context(), r.PathValue("code"))
 			if err != nil {
-				httpError(w, agentStatus(err), err)
+				httpx.Error(w, agentStatus(err), err)
 				return
 			}
 			// Ruxsatlar MATN bilan birga qaytariladi. Faqat
@@ -49,7 +51,7 @@ func (s *Server) registerMeAgentRoutes(mux *http.ServeMux) {
 					"scope": sc, "label": agentapi.ScopeLabel(sc),
 				})
 			}
-			writeJSON(w, http.StatusOK, map[string]any{
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{
 				"partner":     partner.Name,
 				"environment": partner.Environment,
 				"permissions": perms,
@@ -80,43 +82,43 @@ func (s *Server) registerMeAgentRoutes(mux *http.ServeMux) {
 			if len(req.Scopes) == 0 {
 				link, _, err := s.AgentSvc.ResolveUserCode(r.Context(), code)
 				if err != nil {
-					httpError(w, agentStatus(err), err)
+					httpx.Error(w, agentStatus(err), err)
 					return
 				}
 				req.Scopes = link.Scopes
 			}
-			g, err := s.AgentSvc.ApproveLink(r.Context(), claimsFrom(r).Subject, code,
+			g, err := s.AgentSvc.ApproveLink(r.Context(), users.ClaimsFrom(r).Subject, code,
 				req.Scopes, req.PerOrderLimitTiyin, req.DailyLimitTiyin)
 			if err != nil {
-				httpError(w, agentStatus(err), err)
+				httpx.Error(w, agentStatus(err), err)
 				return
 			}
-			writeJSON(w, http.StatusOK, g)
+			httpx.WriteJSON(w, http.StatusOK, g)
 		})))
 
 	// POST /me/agent/link/{code}/deny — "Rad etaman".
 	mux.HandleFunc("POST /me/agent/link/{code}/deny", s.auth(nil,
 		s.agentLinkLimited(func(w http.ResponseWriter, r *http.Request) {
-			if err := s.AgentSvc.DenyLink(r.Context(), claimsFrom(r).Subject,
+			if err := s.AgentSvc.DenyLink(r.Context(), users.ClaimsFrom(r).Subject,
 				r.PathValue("code")); err != nil {
-				httpError(w, agentStatus(err), err)
+				httpx.Error(w, agentStatus(err), err)
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
 		})))
 
 	// GET /me/agent/grants — "Ulangan ilovalar" ro'yxati.
 	mux.HandleFunc("GET /me/agent/grants", s.auth(nil,
 		s.agentEnabled(func(w http.ResponseWriter, r *http.Request) {
-			list, err := s.AgentSvc.ListGrants(r.Context(), claimsFrom(r).Subject)
+			list, err := s.AgentSvc.ListGrants(r.Context(), users.ClaimsFrom(r).Subject)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			if list == nil {
 				list = []*agentapi.Grant{}
 			}
-			writeJSON(w, http.StatusOK, list)
+			httpx.WriteJSON(w, http.StatusOK, list)
 		})))
 
 	// DELETE /me/agent/grants/{id} — ulanishni uzish.
@@ -126,64 +128,64 @@ func (s *Server) registerMeAgentRoutes(mux *http.ServeMux) {
 	// qiladigan" oyna umuman yo'q.
 	mux.HandleFunc("DELETE /me/agent/grants/{id}", s.auth(nil,
 		s.agentEnabled(func(w http.ResponseWriter, r *http.Request) {
-			if err := s.AgentSvc.RevokeGrant(r.Context(), claimsFrom(r).Subject,
+			if err := s.AgentSvc.RevokeGrant(r.Context(), users.ClaimsFrom(r).Subject,
 				r.PathValue("id")); err != nil {
-				httpError(w, agentStatus(err), err)
+				httpx.Error(w, agentStatus(err), err)
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
 		})))
 
 	// GET /me/agent/activity — agent nima qilgani.
 	mux.HandleFunc("GET /me/agent/activity", s.auth(nil,
 		s.agentEnabled(func(w http.ResponseWriter, r *http.Request) {
-			list, err := s.AgentSvc.ListAudit(r.Context(), claimsFrom(r).Subject, 50)
+			list, err := s.AgentSvc.ListAudit(r.Context(), users.ClaimsFrom(r).Subject, 50)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			if list == nil {
 				list = []*agentapi.AuditEntry{}
 			}
-			writeJSON(w, http.StatusOK, list)
+			httpx.WriteJSON(w, http.StatusOK, list)
 		})))
 
 	// GET /me/agent/drafts — tasdiq kutayotgan buyurtmalar.
 	mux.HandleFunc("GET /me/agent/drafts", s.auth(nil,
 		s.agentEnabled(func(w http.ResponseWriter, r *http.Request) {
-			list, err := s.AgentSvc.ListOpenDrafts(r.Context(), claimsFrom(r).Subject)
+			list, err := s.AgentSvc.ListOpenDrafts(r.Context(), users.ClaimsFrom(r).Subject)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			if list == nil {
 				list = []*agentapi.Draft{}
 			}
-			writeJSON(w, http.StatusOK, list)
+			httpx.WriteJSON(w, http.StatusOK, list)
 		})))
 
 	// POST /me/agent/drafts/{id}/approve — chegaradan oshgan
 	// buyurtmani tasdiqlash. Buyurtma AYNAN shu yerda yaratiladi.
 	mux.HandleFunc("POST /me/agent/drafts/{id}/approve", s.auth(nil,
 		s.agentEnabled(func(w http.ResponseWriter, r *http.Request) {
-			d, err := s.AgentSvc.UserApproveDraft(r.Context(), claimsFrom(r).Subject,
+			d, err := s.AgentSvc.UserApproveDraft(r.Context(), users.ClaimsFrom(r).Subject,
 				r.PathValue("id"), s.placeAgentOrder)
 			if err != nil {
-				httpError(w, agentStatus(err), err)
+				httpx.Error(w, agentStatus(err), err)
 				return
 			}
-			writeJSON(w, http.StatusCreated, d)
+			httpx.WriteJSON(w, http.StatusCreated, d)
 		})))
 
 	// POST /me/agent/drafts/{id}/reject — rad etish.
 	mux.HandleFunc("POST /me/agent/drafts/{id}/reject", s.auth(nil,
 		s.agentEnabled(func(w http.ResponseWriter, r *http.Request) {
-			if err := s.AgentSvc.UserRejectDraft(r.Context(), claimsFrom(r).Subject,
+			if err := s.AgentSvc.UserRejectDraft(r.Context(), users.ClaimsFrom(r).Subject,
 				r.PathValue("id")); err != nil {
-				httpError(w, agentStatus(err), err)
+				httpx.Error(w, agentStatus(err), err)
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
 		})))
 }
 
@@ -197,7 +199,7 @@ func (s *Server) registerMeAgentRoutes(mux *http.ServeMux) {
 func (s *Server) agentEnabled(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.AgentSvc == nil {
-			unavailable(w, "agent integratsiyasi sozlanmagan")
+			httpx.Unavailable(w, "agent integratsiyasi sozlanmagan")
 			return
 		}
 		next(w, r)
@@ -212,8 +214,8 @@ func (s *Server) agentEnabled(next http.HandlerFunc) http.HandlerFunc {
 // o'g'irlab olish nazariy jihatdan mumkin bo'lardi.
 func (s *Server) agentLinkLimited(next http.HandlerFunc) http.HandlerFunc {
 	return s.agentEnabled(func(w http.ResponseWriter, r *http.Request) {
-		if ok, wait := agentLinkLimiter.AllowWithWait(clientIP(r)); !ok {
-			tooManyRequests(w, wait)
+		if ok, wait := agentLinkLimiter.AllowWithWait(httpx.ClientIP(r)); !ok {
+			httpx.TooManyRequests(w, wait)
 			return
 		}
 		next(w, r)

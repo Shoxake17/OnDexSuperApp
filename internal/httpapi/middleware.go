@@ -18,11 +18,12 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	"chustapp/internal/kit/httpx"
+	"chustapp/internal/kit/qasandbox"
 	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/support/supporthttp"
 )
 
 // ---- Tezlik cheklovchilari (suiiste'molga qarshi) ----
@@ -31,37 +32,11 @@ import (
 // SMS) cheksiz chaqirilishi mumkin edi — bitta oddiy akkaunt bilan
 // hisobni ko'tarish (moliyaviy DoS).
 var (
-	// Geokodlash: har akkauntga daqiqasiga ~30 (portlash 30) —
-	// manzil tanlashda xarita surilganda bir necha so'rov normal,
-	// lekin sikl bilan minglab chaqirish to'xtatiladi.
-	geoUserLimiter = ratelimit.New(0.5, 30).Shared("geoUserLimiter")
-	// Qo'shimcha IP cheklovi — bitta hujumchi ko'p akkaunt yaratsa ham.
-	geoIPLimiter = ratelimit.New(1, 60).Shared("geoIPLimiter")
-
-	// ┌─ OCHIQ QIDIRUV (bug.md 12-band) ──────────────────────────────┐
-	// `GET /products/search` — autentifikatsiyasiz endpoint va u
-	// hech qanday chelakka tushmasdi. Har so'rov butun katalogni
-	// skanerlagani uchun bir qatorlik `curl` sikli bazani band qila
-	// olardi.
-	//
-	// Chegara YUMSHOQ ataylab: qidiruv — halol foydalanuvchining
-	// odatiy amali (har harf yozilganda so'rov ketishi mumkin).
-	// Sekundiga ~3, portlash 60 — odam bunga hech qachon yetmaydi,
-	// sikl esa darhol to'xtaydi.
-	// └───────────────────────────────────────────────────────────────┘
-	searchIPLimiter = ratelimit.New(3, 60).Shared("searchIPLimiter")
 
 	// OTP/SMS: IP bo'yicha soatiga ~12 (portlash 5), global esa
 	// daqiqasiga ~30 — bitta skript butun SMS byudjetini yoqa olmaydi.
 	otpIPLimiter     = ratelimit.New(0.0033, 5).Shared("otpIPLimiter")
 	otpGlobalLimiter = ratelimit.New(0.5, 30).Shared("otpGlobalLimiter")
-
-	// Kuryer joylashuvi: sekundiga ~2 (portlash 10). Ilova odatda
-	// 5-10 sekundda bir marta yuboradi, shuning uchun bu chegara halol
-	// foydalanuvchiga umuman sezilmaydi, lekin sikl bilan yuborilgan
-	// minglab yangilanish (har biri WS broadcast keltirib chiqaradi)
-	// to'xtatiladi.
-	courierLocLimiter = ratelimit.New(2, 10).Shared("courierLocLimiter")
 
 	// Parol bilan kirish — brute-force va credential-stuffing ning
 	// asosiy nishoni. IKKI o'lchov bo'yicha cheklanadi:
@@ -121,53 +96,6 @@ var (
 // SetTrustedProxies / clientIP / remoteHost — amalga oshirish kit/httpx da
 // (MM-1.3): modullarning http.go lari ham AYNAN shu qoidani ishlatadi.
 func SetTrustedProxies(list []string) { httpx.SetTrustedProxies(list) }
-
-func clientIP(r *http.Request) string { return httpx.ClientIP(r) }
-
-// allowBoth — ikkita cheklovni ketma-ket tekshiradi va rad etilganda
-// tegishli kutish vaqtini qaytaradi.
-//
-// Birinchisi rad etsa ikkinchisi UMUMAN tekshirilmaydi (token bekorga
-// sarflanmasin) — bu `!a.Allow() || !b.Allow()` ning xatti-harakati
-// bilan bir xil.
-func allowBoth(a *ratelimit.Limiter, ka string, b *ratelimit.Limiter, kb string) (bool, time.Duration) {
-	if ok, wait := a.AllowWithWait(ka); !ok {
-		return false, wait
-	}
-	if ok, wait := b.AllowWithWait(kb); !ok {
-		return false, wait
-	}
-	return true, 0
-}
-
-// rateLimitedGeo — pullik geokodlash endpointlari uchun o'ram:
-// akkaunt VA IP bo'yicha cheklaydi.
-// rateLimitedSearch — ochiq qidiruv endpointi uchun IP chelagi
-// (bug.md 12-band). Kalit — FAQAT IP: endpoint autentifikatsiyasiz,
-// ya'ni foydalanuvchi identifikatori yo'q.
-func rateLimitedSearch(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if ok, wait := searchIPLimiter.AllowWithWait(clientIP(r)); !ok {
-			tooManyRequests(w, wait)
-			return
-		}
-		next(w, r)
-	}
-}
-
-func rateLimitedGeo(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		key := clientIP(r)
-		if c := claimsFrom(r); c != nil && c.Subject != "" {
-			key = c.Subject
-		}
-		if ok, wait := allowBoth(geoUserLimiter, key, geoIPLimiter, clientIP(r)); !ok {
-			tooManyRequests(w, wait)
-			return
-		}
-		next(w, r)
-	}
-}
 
 // Redis kesh kalitlari — GET /restaurants va GET /restaurants/{id}/menu
 // uchun (eng ko'p so'raladigan, kam o'zgaradigan endpointlar). Har bir
@@ -230,7 +158,7 @@ func isSupportImageUpload(r *http.Request) bool {
 	default:
 		return false
 	}
-	return supportRestaurantIDRe.MatchString(id)
+	return supporthttp.SupportRestaurantIDRe.MatchString(id)
 }
 
 func withBodyLimit(next http.Handler) http.Handler {
@@ -394,32 +322,32 @@ func (s *Server) auth(roles []users.Role, next http.HandlerFunc) http.HandlerFun
 	return func(w http.ResponseWriter, r *http.Request) {
 		h := r.Header.Get("Authorization")
 		if !strings.HasPrefix(h, "Bearer ") {
-			httpError(w, http.StatusUnauthorized, errors.New("Authorization: Bearer <token> talab qilinadi"))
+			httpx.Error(w, http.StatusUnauthorized, errors.New("Authorization: Bearer <token> talab qilinadi"))
 			return
 		}
 		claims, err := s.verifyBearer(r.Context(), strings.TrimPrefix(h, "Bearer "))
 		if err != nil {
-			httpError(w, http.StatusUnauthorized, err)
+			httpx.Error(w, http.StatusUnauthorized, err)
 			return
 		}
 		// ONDEXECOSY-507: tanlangan biznes (X-Business-ID) — rol tekshiruvidan OLDIN.
 		claims, code, err := s.withBusiness(r.Context(), r, claims)
 		if err != nil {
-			httpError(w, code, err)
+			httpx.Error(w, code, err)
 			return
 		}
 		if len(roles) > 0 && !slices.Contains(roles, claims.Role) {
-			httpError(w, http.StatusForbidden, errors.New("bu amal sizning rolingizga ochiq emas"))
+			httpx.Error(w, http.StatusForbidden, errors.New("bu amal sizning rolingizga ochiq emas"))
 			return
 		}
 		// CC-0.2: admin tokeni faqat ruxsat etilgan tarmoqdan (sozlangan bo'lsa).
 		if claims.Role == users.RoleAdmin && !s.adminIPAllowed(r) {
-			httpError(w, http.StatusForbidden, errAdminIPDenied)
+			httpx.Error(w, http.StatusForbidden, errAdminIPDenied)
 			return
 		}
 		// ONDEXECOSY-510: QA admin faqat o'qiydi.
 		if claims.Role == users.RoleAdmin && s.qaAdminReadOnly(r, claims.Subject) {
-			httpError(w, http.StatusForbidden, errQAAdminReadOnly)
+			httpx.Error(w, http.StatusForbidden, qasandbox.ErrQAAdminReadOnly)
 			return
 		}
 		s.recordDevice(r, claims.Subject)
@@ -462,17 +390,4 @@ func (s *Server) optionalAuth(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r.WithContext(users.WithClaims(r.Context(), claims)))
 	}
-}
-
-// claimsFrom — `auth` middleware kontekstga qo'ygan claims'ni qaytaradi.
-//
-// COMMA-OK bilan (panic'siz): `auth` bilan O'RALMAGAN handler — masalan
-// kelajakda qo'shiladigan ochiq (public) route — buni chaqirsa, xom
-// `.(*users.Claims)` assertioni nil interface'da PANIC berardi (500/DoS).
-// Endi bunday holatda nil qaytadi. `rateLimitedGeo` allaqachon
-// `if c := claimsFrom(r); c != nil` deb tekshiradi, ya'ni nil qaytishi
-// kutilgan xatti-harakat; `auth` ostidagi handlerlar uchun esa qiymat
-// har doim mavjud, shuning uchun ular o'zgarishsiz ishlaydi.
-func claimsFrom(r *http.Request) *users.Claims {
-	return users.ClaimsFrom(r)
 }

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/identity"
 	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
@@ -65,22 +66,22 @@ func newBFFFixture(t *testing.T) *bffFixture {
 		f.gotCID.Store(b.ClientID)
 		tok, err := svc.Create(r.Context(), identity.CreateInput{UserID: "u_bff00001", ClientID: b.ClientID, AMR: []string{"pwd", "totp"}})
 		if err != nil {
-			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			httpx.WriteJSON(w, 400, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, 200, tok)
+		httpx.WriteJSON(w, 200, tok)
 	})
 	mux.HandleFunc("GET /v2/me", func(w http.ResponseWriter, r *http.Request) {
 		raw := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		c, err := svc.Authenticate(r.Context(), raw)
 		if err != nil {
-			writeJSON(w, 401, map[string]string{"error": "unauthorized"})
+			httpx.WriteJSON(w, 401, map[string]string{"error": "unauthorized"})
 			return
 		}
-		writeJSON(w, 200, map[string]string{"sub": c.Subject, "azp": c.ClientID, "cookie": r.Header.Get("Cookie")})
+		httpx.WriteJSON(w, 200, map[string]string{"sub": c.Subject, "azp": c.ClientID, "cookie": r.Header.Get("Cookie")})
 	})
 	mux.HandleFunc("POST /v2/echo", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]string{"auth": r.Header.Get("Authorization")})
+		httpx.WriteJSON(w, 200, map[string]string{"auth": r.Header.Get("Authorization")})
 	})
 	f.h = f.s.withPanelWebBFF(mux)
 	return f
@@ -225,7 +226,7 @@ func TestPanelWebBFFRejectsForeignClientSession(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v2/auth/mfa/verify", func(w http.ResponseWriter, r *http.Request) {
 		tok, _ := f.svc.Create(r.Context(), identity.CreateInput{UserID: "u_bff00001", ClientID: "merchant-desktop", AMR: []string{"pwd", "totp"}})
-		writeJSON(w, 200, tok)
+		httpx.WriteJSON(w, 200, tok)
 	})
 	f.h = f.s.withPanelWebBFF(mux)
 	w := f.do("POST", "/r/api/v2/auth/mfa/verify", `{"mfa_token":"x","code":"1"}`, "", nil)

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/kit/ratelimit"
 )
 
@@ -50,21 +51,21 @@ func (s *Server) registerQARoutes(mux *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
-		if rateLimited(w, qaIPLimiter, clientIP(r)) {
+		if httpx.RateLimited(w, qaIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		if !s.qaKeyValid(r) {
-			slog.Warn("qa: noto'g'ri kalit", "ip", clientIP(r))
-			httpError(w, http.StatusUnauthorized, errors.New("QA kaliti noto'g'ri"))
+			slog.Warn("qa: noto'g'ri kalit", "ip", httpx.ClientIP(r))
+			httpx.Error(w, http.StatusUnauthorized, errors.New("QA kaliti noto'g'ri"))
 			return
 		}
 		code, ok := s.AuthSvc.TakeQACode(r.URL.Query().Get("phone"))
-		noStore(w)
+		httpx.NoStore(w)
 		if !ok {
-			httpError(w, http.StatusNotFound, fmt.Errorf("bu raqam uchun kod yo'q (avval ilovada kod so'rang)"))
+			httpx.Error(w, http.StatusNotFound, fmt.Errorf("bu raqam uchun kod yo'q (avval ilovada kod so'rang)"))
 			return
 		}
 		slog.Info("qa: kod olindi")
-		writeJSON(w, http.StatusOK, map[string]any{"code": code})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"code": code})
 	})
 }

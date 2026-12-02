@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/cataloghttp"
 	"chustapp/internal/modules/catalog/catalogstore"
 	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
@@ -309,7 +310,7 @@ func TestIsOwnUploadURL(t *testing.T) {
 		"//evil.com/uploads/logos/a.webp":        false,
 		"/uploads/logos/a.jpg":                   false,
 	} {
-		if got := isOwnUploadURL(raw, "logos"); got != want {
+		if got := cataloghttp.IsOwnUploadURL(raw, "logos"); got != want {
 			t.Errorf("%q: %v, kutilgan %v", raw, got, want)
 		}
 	}

@@ -20,6 +20,7 @@ import (
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders"
 	"chustapp/internal/modules/orders/ordersstore"
+	"chustapp/internal/modules/payments/financehttp"
 	"chustapp/internal/modules/payments/mcconnect"
 	"chustapp/internal/modules/payments/multicard"
 	"chustapp/internal/modules/realtime/ws"
@@ -260,13 +261,13 @@ func financeServerFull(t *testing.T, mc *multicard.Client, baseURL string,
 
 const financePathA = "/restaurants/" + testRestA + "/finance"
 
-func getFinance(t *testing.T, h http.Handler, token, query string) financeResponse {
+func getFinance(t *testing.T, h http.Handler, token, query string) financehttp.FinanceResponse {
 	t.Helper()
 	w := do(t, h, "GET", financePathA+query, token, "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET finance: %d — %s", w.Code, w.Body.String())
 	}
-	var out financeResponse
+	var out financehttp.FinanceResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +364,7 @@ func TestFinanceGatewayNotConfigured(t *testing.T) {
 // `refunded` ga `+=` qo'yilsa, shu test yiqiladi.
 // └───────────────────────────────────────────────────────────────────┘
 func TestFinanceAggregatesOnlySuccess(t *testing.T) {
-	today := time.Now().In(tashkent).Format("2006-01-02")
+	today := time.Now().In(financehttp.Tashkent).Format("2006-01-02")
 	body := historyJSON(4,
 		txnJSON("t1", multicard.StatusSuccess, "uzcard", today, 10_000_00, 15_000),
 		txnJSON("t2", multicard.StatusSuccess, "humo", today, 5_000_00, 7_500),
@@ -408,7 +409,7 @@ func TestFinanceAggregatesOnlySuccess(t *testing.T) {
 // Grafikdagi BO'SH kunlar ham qatorda turishi kerak: aks holda uch
 // kunlik ma'lumot yetti kunlik davrda uzluksiz bo'lib ko'rinadi.
 func TestFinanceDailyFillsEmptyDays(t *testing.T) {
-	to := time.Now().In(tashkent)
+	to := time.Now().In(financehttp.Tashkent)
 	from := to.AddDate(0, 0, -4)
 	day := from.AddDate(0, 0, 2).Format("2006-01-02")
 	body := historyJSON(1, txnJSON("t1", multicard.StatusSuccess, "uzcard", day, 1_000_00, 0))
@@ -470,7 +471,7 @@ func TestFinanceDefaultRangeIsSevenDays(t *testing.T) {
 	if len(out.Daily) != 7 {
 		t.Errorf("standart davr: 7 kun kutildi, %d keldi", len(out.Daily))
 	}
-	today := time.Now().In(tashkent)
+	today := time.Now().In(financehttp.Tashkent)
 	if out.To != today.Format("2006-01-02") {
 		t.Errorf("to: %q kutildi, %q keldi", today.Format("2006-01-02"), out.To)
 	}
@@ -488,7 +489,7 @@ func TestFinanceDefaultRangeIsSevenDays(t *testing.T) {
 // Mutatsiya: `break` shartsiz qo'yilsa — ikkinchi sahifadagi pul
 // yo'qoladi va aylanma kam ko'rinadi.
 func TestFinancePaginatesThroughAllPages(t *testing.T) {
-	today := time.Now().In(tashkent).Format("2006-01-02")
+	today := time.Now().In(financehttp.Tashkent).Format("2006-01-02")
 	page0 := []string{}
 	for i := range 200 {
 		page0 = append(page0, txnJSON(fmt.Sprintf("a%d", i), multicard.StatusSuccess, "uzcard", today, 1_00, 0))
@@ -507,8 +508,8 @@ func TestFinancePaginatesThroughAllPages(t *testing.T) {
 		t.Errorf("aylanma: %d kutildi, %d keldi", want, out.TurnoverTiyin)
 	}
 	// So'nggi operatsiyalar jadvali chegaralangan.
-	if len(out.Recent) != financeRecentLimit {
-		t.Errorf("recent: %d kutildi, %d keldi", financeRecentLimit, len(out.Recent))
+	if len(out.Recent) != financehttp.FinanceRecentLimit {
+		t.Errorf("recent: %d kutildi, %d keldi", financehttp.FinanceRecentLimit, len(out.Recent))
 	}
 }
 
@@ -552,7 +553,7 @@ func TestFinanceBadStoreIDIsUserError(t *testing.T) {
 // chiqib qolardi.
 // └───────────────────────────────────────────────────────────────────┘
 func TestFinanceManyPagesKeepOrderAndTotals(t *testing.T) {
-	today := time.Now().In(tashkent).Format("2006-01-02")
+	today := time.Now().In(financehttp.Tashkent).Format("2006-01-02")
 
 	// ⚠️ Sahifalar ATAYIN kichik (5 + 10 + 10 ...), chunki "so'nggi
 	// operatsiyalar" faqat birinchi 20 ta yozuvni oladi. Agar birinchi
@@ -595,7 +596,7 @@ func TestFinanceManyPagesKeepOrderAndTotals(t *testing.T) {
 			out.TurnoverTiyin, wantTurnover)
 	}
 	// So'nggi operatsiyalar — reestr TARTIBIDA, bir necha sahifadan.
-	if len(out.Recent) != financeRecentLimit {
+	if len(out.Recent) != financehttp.FinanceRecentLimit {
 		t.Fatalf("recent: %d", len(out.Recent))
 	}
 	for i, tx := range out.Recent {
@@ -609,7 +610,7 @@ func TestFinanceManyPagesKeepOrderAndTotals(t *testing.T) {
 // Sahifalardan biri yiqilsa — butun javob xato (yarim hisobot
 // "to'liq" bo'lib ko'rinmasligi kerak).
 func TestFinanceFailedPageFailsWholeResponse(t *testing.T) {
-	today := time.Now().In(tashkent).Format("2006-01-02")
+	today := time.Now().In(financehttp.Tashkent).Format("2006-01-02")
 	var rows []string
 	for i := range 200 {
 		rows = append(rows, txnJSON(fmt.Sprintf("a%d", i), multicard.StatusSuccess, "uzcard", today, 100, 0))
@@ -635,7 +636,7 @@ func TestFinanceFailedPageFailsWholeResponse(t *testing.T) {
 // bo'lsa ham javob to'g'ri va barqaror.
 // └───────────────────────────────────────────────────────────────────┘
 func TestFinanceResponseIsStableWithoutCache(t *testing.T) {
-	today := time.Now().In(tashkent).Format("2006-01-02")
+	today := time.Now().In(financehttp.Tashkent).Format("2006-01-02")
 	g := newFakeGateway(t, 1, map[int]string{
 		0: historyJSON(1, txnJSON("t1", multicard.StatusSuccess, "uzcard", today, 5_000_00, 0)),
 	})
@@ -672,7 +673,7 @@ func TestFinanceGatewayFailureIsBadGateway(t *testing.T) {
 
 // Javobda shlyuz kalitlari HECH QACHON bo'lmaydi (ulangan holatda ham).
 func TestFinanceResponseLeaksNoCredentials(t *testing.T) {
-	today := time.Now().In(tashkent).Format("2006-01-02")
+	today := time.Now().In(financehttp.Tashkent).Format("2006-01-02")
 	g := newFakeGateway(t, 1, map[int]string{
 		0: historyJSON(1, txnJSON("t1", multicard.StatusSuccess, "uzcard", today, 1_000_00, 0)),
 	})
@@ -779,7 +780,7 @@ func TestFinanceConnectWithOwnCredentials(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("200 kutildi, %d keldi — %s", w.Code, w.Body.String())
 	}
-	var out financeConnectResponse
+	var out financehttp.FinanceConnectResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
@@ -834,7 +835,7 @@ func TestFinanceUsesOwnCredentialsAfterConnect(t *testing.T) {
 		connectBody("bookcafe_app", "s3cr3t-of-restaurant", "6")); w.Code != http.StatusOK {
 		t.Fatalf("ulash: %d — %s", w.Code, w.Body.String())
 	}
-	today := time.Now().In(tashkent).Format("2006-01-02")
+	today := time.Now().In(financehttp.Tashkent).Format("2006-01-02")
 	g.pages = map[int]string{
 		0: historyJSON(1, txnJSON("t1", multicard.StatusSuccess, "uzcard", today, 7_000_00, 0)),
 	}
@@ -1032,7 +1033,7 @@ func TestFinanceConnectNeedsEncryptionKey(t *testing.T) {
 		t.Fatalf("503 kutildi, %d — %s", w.Code, w.Body.String())
 	}
 	// Sahifa ham "ulash mumkin emas" deb ko'rsatadi.
-	var out financeResponse
+	var out financehttp.FinanceResponse
 	wr := do(t, h, "GET", financePathA, tok, "")
 	if err := json.Unmarshal(wr.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
@@ -1046,7 +1047,7 @@ func TestFinanceConnectNeedsEncryptionKey(t *testing.T) {
 // foiz ko'rsatkichi uchun. Bu yerda joriy davr muvaffaqiyatli,
 // oldingisi uchun shlyuz bo'sh javob beradi.
 func TestFinancePreviousPeriodIsRequested(t *testing.T) {
-	today := time.Now().In(tashkent).Format("2006-01-02")
+	today := time.Now().In(financehttp.Tashkent).Format("2006-01-02")
 	g := newFakeGateway(t, 1, map[int]string{
 		0: historyJSON(1, txnJSON("t1", multicard.StatusSuccess, "uzcard", today, 1_000_00, 0)),
 	})

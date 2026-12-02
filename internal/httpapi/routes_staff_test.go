@@ -15,6 +15,7 @@ import (
 	"chustapp/internal/modules/identity/revoke"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/merchant/staff"
+	"chustapp/internal/modules/merchant/staff/staffhttp"
 	"chustapp/internal/modules/merchant/staffstore"
 	"chustapp/internal/modules/orders"
 	"chustapp/internal/modules/orders/ordersstore"
@@ -99,16 +100,16 @@ func staffServer(t *testing.T) staffFixture {
 
 const staffPathA = "/restaurants/" + testRestA + "/staff"
 
-func decodeMember(t *testing.T, body string) staffMemberView {
+func decodeMember(t *testing.T, body string) staffhttp.StaffMemberView {
 	t.Helper()
-	var v staffMemberView
+	var v staffhttp.StaffMemberView
 	if err := json.Unmarshal([]byte(body), &v); err != nil {
 		t.Fatalf("javob: %v — %s", err, body)
 	}
 	return v
 }
 
-func createStaff(t *testing.T, f staffFixture, body string) staffMemberView {
+func createStaff(t *testing.T, f staffFixture, body string) staffhttp.StaffMemberView {
 	t.Helper()
 	w := do(t, f.h, "POST", staffPathA, f.jwt["a"], body)
 	if w.Code != http.StatusCreated {
@@ -139,7 +140,7 @@ func TestStaffTenancyAndRoles(t *testing.T) {
 	// B restorani A ning xodimini o'zgartira olmaydi — hatto ID'ni bilsa ham.
 	list := do(t, f.h, "GET", staffPathA, f.jwt["a"], "")
 	var ov struct {
-		Items []staffMemberView `json:"items"`
+		Items []staffhttp.StaffMemberView `json:"items"`
 	}
 	_ = json.Unmarshal(list.Body.Bytes(), &ov)
 	id := ov.Items[0].ID
@@ -209,7 +210,7 @@ func TestStaffWaiterAccessFollowsRecord(t *testing.T) {
 	}
 	itemPath := staffPathA + "/" + m.ID
 
-	status := func(st string) staffMemberView {
+	status := func(st string) staffhttp.StaffMemberView {
 		w := do(t, f.h, "POST", itemPath+"/status", f.jwt["a"], `{"status":"`+st+`"}`)
 		if w.Code != http.StatusOK {
 			t.Fatalf("holat %s: %d — %s", st, w.Code, w.Body.String())
@@ -367,9 +368,9 @@ func TestStaffSummaryActivityAndPatch(t *testing.T) {
 
 	w := do(t, f.h, "GET", staffPathA, f.jwt["a"], "")
 	var ov struct {
-		Items   []staffMemberView `json:"items"`
-		Summary staff.Summary     `json:"summary"`
-		Recent  []staffEventView  `json:"recent_activity"`
+		Items   []staffhttp.StaffMemberView `json:"items"`
+		Summary staff.Summary               `json:"summary"`
+		Recent  []staffhttp.StaffEventView  `json:"recent_activity"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &ov); err != nil {
 		t.Fatal(err)

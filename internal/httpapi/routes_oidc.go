@@ -12,6 +12,7 @@ import (
 
 	"rsc.io/qr"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/modules/identity"
 	"chustapp/internal/modules/identity/authz"
@@ -44,7 +45,7 @@ var (
 
 func (s *Server) oidcReady(w http.ResponseWriter) bool {
 	if s.OIDC == nil || s.Identity == nil {
-		unavailable(w, "OnDex orqali kirish (OIDC) hali yoqilmagan")
+		httpx.Unavailable(w, "OnDex orqali kirish (OIDC) hali yoqilmagan")
 		return false
 	}
 	return true
@@ -67,14 +68,14 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 			return
 		}
 		w.Header().Set("Cache-Control", "public, max-age=3600")
-		writeJSON(w, http.StatusOK, s.OIDC.Discovery())
+		httpx.WriteJSON(w, http.StatusOK, s.OIDC.Discovery())
 	})
 
 	mux.HandleFunc("GET /v2/oauth/authorize", func(w http.ResponseWriter, r *http.Request) {
-		if !s.oidcReady(w) || rateLimited(w, oidcAuthorizeLimiter, clientIP(r)) {
+		if !s.oidcReady(w) || httpx.RateLimited(w, oidcAuthorizeLimiter, httpx.ClientIP(r)) {
 			return
 		}
-		noStore(w)
+		httpx.NoStore(w)
 		req, redirectable, err := s.OIDC.ParseAuthorize(r.URL.Query())
 		if err != nil {
 			var oe *identity.OAuthError
@@ -93,7 +94,7 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 		if !s.OIDC.NeedsLogin(req, sso) {
 			loc, err := s.OIDC.IssueCode(r.Context(), req, sso)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			http.Redirect(w, r, loc, http.StatusFound) //nolint:gosec // G710: redirect_uri oq ro'yxatdan (ParseAuthorize)
@@ -107,7 +108,7 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 		}
 		signed, err := s.OIDC.SignRequest(req)
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		http.Redirect(w, r, "/v2/oauth/login?req="+url.QueryEscape(signed), http.StatusFound)
@@ -118,7 +119,7 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 		if !s.oidcReady(w) {
 			return
 		}
-		noStore(w)
+		httpx.NoStore(w)
 		w.Header().Set("Content-Security-Policy", oidcPageCSP)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(page)
@@ -149,20 +150,20 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 		if !s.oidcReady(w) {
 			return
 		}
-		noStore(w)
+		httpx.NoStore(w)
 		raw := r.URL.Query().Get("req")
 		req, err := s.OIDC.OpenRequest(raw)
 		if err != nil {
 			// Eskirgan (imzosi to'g'ri) so'rov — sahifa ilovadan qayta boshlaydi.
 			if u := s.OIDC.RestartURL(raw); u != "" {
-				writeJSON(w, http.StatusConflict, map[string]string{"error": "request_expired", "restart_url": u})
+				httpx.WriteJSON(w, http.StatusConflict, map[string]string{"error": "request_expired", "restart_url": u})
 				return
 			}
 			writeOAuthJSONError(w, err)
 			return
 		}
 		c, _ := s.OIDC.Client(req.ClientID)
-		writeJSON(w, http.StatusOK, map[string]any{"client_name": c.Name, "sso_client_id": identity.SSOClientID})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"client_name": c.Name, "sso_client_id": identity.SSOClientID})
 	})
 
 	// complete — sahifa `ondex-sso` sessiyasini ochdi (merchant kirish
@@ -170,15 +171,15 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 	// sessiya SSO cookie'ga aylanadi va ilovaga kod beriladi. Bearer
 	// sarlavhasi — cookie emas, shuning uchun CSRF imkonsiz.
 	mux.HandleFunc("POST /v2/oauth/login/complete", func(w http.ResponseWriter, r *http.Request) {
-		if !s.oidcReady(w) || rateLimited(w, oidcAuthorizeLimiter, clientIP(r)) {
+		if !s.oidcReady(w) || httpx.RateLimited(w, oidcAuthorizeLimiter, httpx.ClientIP(r)) {
 			return
 		}
-		noStore(w)
+		httpx.NoStore(w)
 		var body struct {
 			Req     string `json:"req"`
 			Account bool   `json:"account"`
 		}
-		if !decodeJSON(w, r, &body) {
+		if !httpx.DecodeJSON(w, r, &body) {
 			return
 		}
 		// Akkaunt sahifasiga kirish (passport.ondex.uz): ilova yo'q, kod
@@ -186,12 +187,12 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 		if body.Account && body.Req == "" {
 			h := r.Header.Get("Authorization")
 			if !strings.HasPrefix(h, "Bearer ") {
-				httpError(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
+				httpx.Error(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
 				return
 			}
 			sso, err := s.OIDC.SSOSessionFromAccess(r.Context(), strings.TrimPrefix(h, "Bearer "))
 			if err != nil {
-				httpError(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
+				httpx.Error(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
 				return
 			}
 			if c, cerr := r.Cookie(ssoCookieName); cerr == nil {
@@ -200,7 +201,7 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 				}
 			}
 			setSSOCookie(w, s.OIDC.SSOCookie(sso.ID), sso.AbsExpiresAt)
-			writeJSON(w, http.StatusOK, map[string]string{"redirect_to": "/v2/oauth/account"})
+			httpx.WriteJSON(w, http.StatusOK, map[string]string{"redirect_to": "/v2/oauth/account"})
 			return
 		}
 		req, err := s.OIDC.OpenRequest(body.Req)
@@ -216,21 +217,21 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 			}
 			sso, aerr := s.OIDC.SSOSessionFromAccess(r.Context(), strings.TrimPrefix(h, "Bearer "))
 			if aerr != nil {
-				httpError(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
+				httpx.Error(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
 				return
 			}
 			setSSOCookie(w, s.OIDC.SSOCookie(sso.ID), sso.AbsExpiresAt)
-			writeJSON(w, http.StatusOK, map[string]string{"redirect_to": restart})
+			httpx.WriteJSON(w, http.StatusOK, map[string]string{"redirect_to": restart})
 			return
 		}
 		h := r.Header.Get("Authorization")
 		if !strings.HasPrefix(h, "Bearer ") {
-			httpError(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
+			httpx.Error(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
 			return
 		}
 		sso, err := s.OIDC.SSOSessionFromAccess(r.Context(), strings.TrimPrefix(h, "Bearer "))
 		if err != nil {
-			httpError(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
+			httpx.Error(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
 			return
 		}
 		// Shu brauzerdagi OLDINGI SSO sessiyasi (boshqa akkaunt yoki
@@ -243,17 +244,17 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 		setSSOCookie(w, s.OIDC.SSOCookie(sso.ID), sso.AbsExpiresAt)
 		loc, err := s.OIDC.IssueCode(r.Context(), req, sso)
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"redirect_to": loc})
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"redirect_to": loc})
 	})
 
 	mux.HandleFunc("POST /v2/oauth/token", func(w http.ResponseWriter, r *http.Request) {
-		if !s.oidcReady(w) || rateLimited(w, oidcTokenLimiter, clientIP(r)) {
+		if !s.oidcReady(w) || httpx.RateLimited(w, oidcTokenLimiter, httpx.ClientIP(r)) {
 			return
 		}
-		noStore(w)
+		httpx.NoStore(w)
 		w.Header().Set("Pragma", "no-cache")
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 		if err := r.ParseForm(); err != nil {
@@ -268,7 +269,7 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 		} else {
 			clientID, secret = f.Get("client_id"), f.Get("client_secret")
 		}
-		meta := identity.Meta{IP: clientIP(r), UserAgent: r.UserAgent(), DeviceName: "OnDex Merchant (web)"}
+		meta := identity.Meta{IP: httpx.ClientIP(r), UserAgent: r.UserAgent(), DeviceName: "OnDex Merchant (web)"}
 		var (
 			out *identity.TokenResponse
 			err error
@@ -289,32 +290,32 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 			writeOAuthJSONError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, out)
+		httpx.WriteJSON(w, http.StatusOK, out)
 	})
 
 	userinfo := func(w http.ResponseWriter, r *http.Request) {
-		if !s.oidcReady(w) || rateLimited(w, oidcUserinfoLimiter, clientIP(r)) {
+		if !s.oidcReady(w) || httpx.RateLimited(w, oidcUserinfoLimiter, httpx.ClientIP(r)) {
 			return
 		}
-		noStore(w)
+		httpx.NoStore(w)
 		h := r.Header.Get("Authorization")
 		if !strings.HasPrefix(h, "Bearer ") {
 			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
-			httpError(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
+			httpx.Error(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
 			return
 		}
 		c, err := s.Identity.Authenticate(r.Context(), strings.TrimPrefix(h, "Bearer "), users.RealmMerchant)
 		if err != nil {
 			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
-			httpError(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
+			httpx.Error(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
 			return
 		}
 		info, err := s.oidcUserinfo(r, c)
 		if err != nil {
-			httpError(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
+			httpx.Error(w, http.StatusUnauthorized, identity.ErrTokenInvalid)
 			return
 		}
-		writeJSON(w, http.StatusOK, info)
+		httpx.WriteJSON(w, http.StatusOK, info)
 	}
 	mux.HandleFunc("GET /v2/oauth/userinfo", userinfo)
 	mux.HandleFunc("POST /v2/oauth/userinfo", userinfo)
@@ -323,10 +324,10 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 	// ochilgan barcha ilova sessiyalari yopiladi (har biriga back-channel
 	// logout ketadi), cookie o'chadi. Qaytish faqat ro'yxatdagi manzilga.
 	logout := func(w http.ResponseWriter, r *http.Request) {
-		if !s.oidcReady(w) || rateLimited(w, oidcAuthorizeLimiter, clientIP(r)) {
+		if !s.oidcReady(w) || httpx.RateLimited(w, oidcAuthorizeLimiter, httpx.ClientIP(r)) {
 			return
 		}
-		noStore(w)
+		httpx.NoStore(w)
 		if r.Method == http.MethodPost {
 			r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 			_ = r.ParseForm()
@@ -468,7 +469,7 @@ func writeOAuthJSONError(w http.ResponseWriter, err error) {
 	if st == 0 {
 		st = 400
 	}
-	writeJSON(w, st, map[string]string{"error": oe.Code, "error_description": oe.Description})
+	httpx.WriteJSON(w, st, map[string]string{"error": oe.Code, "error_description": oe.Description})
 }
 
 // logoutConfirmPage — chiqishni foydalanuvchi o'zi tasdiqlaydi (POST, SSO

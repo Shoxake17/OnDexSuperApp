@@ -8,9 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/couriers"
 	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/media/mediaurl"
 	"chustapp/internal/modules/orders"
 	"chustapp/internal/modules/orders/delivery"
 )
@@ -30,7 +32,7 @@ func isAllowedSceneURL(raw string) bool {
 	// R2 sozlanmagan bo'lsa (`mediaBaseURLs` bo'sh) 3D ni yoqib bo'lmaydi:
 	// jimgina ruxsat berishdan ko'ra rad etish xavfsizroq. Eski domenlar
 	// (`R2_LEGACY_PUBLIC_URLS`) ham qabul qilinadi.
-	return hasMediaBase(raw, "")
+	return mediaurl.HasMediaBase(raw, "")
 }
 
 // deref — nil ko'rsatkichdan bo'sh satr.
@@ -73,27 +75,27 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 				Password  string  `json:"password"`   // boshlang'ich parol (ixtiyoriy)
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			if req.Name == "" || req.Phone == "" {
-				httpError(w, http.StatusBadRequest, errors.New("name va phone majburiy"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("name va phone majburiy"))
 				return
 			}
 			phone, err := users.NormalizePhone(req.Phone)
 			if err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			if _, err := s.UserRepo.GetByPhone(r.Context(), phone); err == nil {
-				httpError(w, http.StatusConflict, errors.New("bu telefon raqam allaqachon ro'yxatda"))
+				httpx.Error(w, http.StatusConflict, errors.New("bu telefon raqam allaqachon ro'yxatda"))
 				return
 			}
 			// Parol restoran yaratilishidan OLDIN xeshlanadi: zaif parol
 			// bo'lsa restoran yarim yaratilib qolmasin.
 			passHash, err := partnerPasswordHash(r.Context(), req.Password)
 			if err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			// Koordinata tekshiruvi (bug.md 25-band, 1-qism): avval
@@ -102,21 +104,21 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 			// hech qachon topilmasdi (`distanceKM` ma'nosiz qiymat
 			// beradi) va dispatch JIMGINA ishlamay qolardi.
 			if !delivery.ValidCoords(req.Lat, req.Lng) {
-				httpError(w, http.StatusBadRequest,
+				httpx.Error(w, http.StatusBadRequest,
 					errors.New("lat/lng noto'g'ri — xaritadan nuqta tanlang"))
 				return
 			}
 			rest := catalog.Restaurant{
-				ID: NewID(), Name: req.Name, Address: req.Address,
+				ID: httpx.NewID(), Name: req.Name, Address: req.Address,
 				Lat: req.Lat, Lng: req.Lng, Open: true,
 			}
 			if err := s.CatalogRepo.SaveRestaurant(r.Context(), &rest); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			s.dropRestaurantsCache(r.Context())
 			account := users.User{
-				ID: NewID(), Phone: phone, Name: req.StaffName,
+				ID: httpx.NewID(), Phone: phone, Name: req.StaffName,
 				Role: users.RoleRestaurant, EntityID: rest.ID, CreatedAt: time.Now(),
 				PasswordHash: passHash, PhoneVerified: passHash != "",
 			}
@@ -143,26 +145,26 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 						"restaurant", rest.ID, "err", err)
 				}
 				s.dropRestaurantsCache(r.Context())
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
-			writeJSON(w, http.StatusCreated, map[string]any{"restaurant": rest, "account": account})
+			httpx.WriteJSON(w, http.StatusCreated, map[string]any{"restaurant": rest, "account": account})
 		})))
 
 	mux.HandleFunc("DELETE /admin/restaurants/{id}", s.auth([]users.Role{users.RoleAdmin}, s.adminAction("restaurant.delete", true,
 		func(w http.ResponseWriter, r *http.Request) {
 			id := r.PathValue("id")
 			if _, err := s.CatalogRepo.GetRestaurant(r.Context(), id); err != nil {
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			}
 			active, err := s.OrderRepo.HasActiveByRestaurant(r.Context(), id)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			if active {
-				httpError(w, http.StatusConflict,
+				httpx.Error(w, http.StatusConflict,
 					errors.New("bu restoranning faol buyurtmalari bor — avval ular yakunlanishi kerak"))
 				return
 			}
@@ -176,13 +178,13 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 			// yaratish yo'lida ham mavjud bo'lmagan restoranga ishora
 			// qiluvchi "yetim" aksiya qolib ketardi.
 			if n, err := s.PromotionsRepo.DeleteByRestaurant(r.Context(), id); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			} else if n > 0 {
 				slog.Info("restoran bilan birga aksiyalar o'chirildi", "restaurant", id, "count", n)
 			}
 			if err := s.CatalogRepo.DeleteRestaurant(r.Context(), id); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			s.dropRestaurantsCache(r.Context())
@@ -198,8 +200,8 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 			for _, uid := range deletedUsers {
 				s.Revoked.Revoke(r.Context(), uid)
 			}
-			slog.Info("restoran o'chirildi", "restaurant", id, "by", claimsFrom(r).Subject)
-			writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+			slog.Info("restoran o'chirildi", "restaurant", id, "by", users.ClaimsFrom(r).Subject)
+			httpx.WriteJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 		})))
 
 	// POST /admin/restaurants/{id} — restoran ma'lumotlarini tahrirlash
@@ -209,7 +211,7 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 		func(w http.ResponseWriter, r *http.Request) {
 			rest, err := s.CatalogRepo.GetRestaurant(r.Context(), r.PathValue("id"))
 			if err != nil {
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			}
 			var req struct {
@@ -253,11 +255,11 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 				Scene3DBytes  *int64  `json:"scene_3d_bytes"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			if req.Name == "" {
-				httpError(w, http.StatusBadRequest, errors.New("name majburiy"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("name majburiy"))
 				return
 			}
 			// ┌─ URL SXEMASI (bug.md 24-band) ─────────────────────────┐
@@ -265,8 +267,8 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 			// `data:` yoki begona domen bemalol saqlanardi va mijoz
 			// ilovasida rasm/havola sifatida ishlatilardi.
 			// └────────────────────────────────────────────────────────┘
-			if !isSafeMediaURL(req.LogoURL) || !isSafeMediaURL(req.CoverURL) {
-				httpError(w, http.StatusBadRequest,
+			if !httpx.IsSafeMediaURL(req.LogoURL) || !httpx.IsSafeMediaURL(req.CoverURL) {
+				httpx.Error(w, http.StatusBadRequest,
 					errors.New("logo/muqova manzili yaroqsiz (faqat https:// yoki ichki yo'l)"))
 				return
 			}
@@ -287,7 +289,7 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 			// narsa faqat koordinataning o'zi ma'noli ekani.
 			// └────────────────────────────────────────────────────────┘
 			if !delivery.ValidCoords(req.Lat, req.Lng) {
-				httpError(w, http.StatusBadRequest,
+				httpx.Error(w, http.StatusBadRequest,
 					errors.New("lat/lng noto'g'ri — xaritadan nuqta tanlang"))
 				return
 			}
@@ -301,7 +303,7 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 			if req.Kind != nil {
 				kind, err := catalog.ParseRestaurantKind(*req.Kind)
 				if err != nil {
-					httpError(w, http.StatusBadRequest, err)
+					httpx.Error(w, http.StatusBadRequest, err)
 					return
 				}
 				rest.Kind = kind
@@ -330,17 +332,17 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 
 				if scene != "" {
 					if !isAllowedSceneURL(scene) {
-						httpError(w, http.StatusBadRequest,
+						httpx.Error(w, http.StatusBadRequest,
 							errors.New("maket manzili faqat R2 domenida bo'lishi kerak"))
 						return
 					}
 					if !isSHA256Hex(digest) {
-						httpError(w, http.StatusBadRequest,
+						httpx.Error(w, http.StatusBadRequest,
 							errors.New("maket uchun to'g'ri SHA-256 majburiy"))
 						return
 					}
 					if size <= 0 {
-						httpError(w, http.StatusBadRequest,
+						httpx.Error(w, http.StatusBadRequest,
 							errors.New("maket hajmi ko'rsatilishi kerak"))
 						return
 					}
@@ -351,11 +353,11 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 			}
 
 			if err := s.CatalogRepo.SaveRestaurant(r.Context(), rest); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			s.dropRestaurantsCache(r.Context())
-			writeJSON(w, http.StatusOK, rest)
+			httpx.WriteJSON(w, http.StatusOK, rest)
 		}))
 
 	// POST /admin/restaurants/{id}/open  {"open":true|false}
@@ -363,23 +365,23 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 		func(w http.ResponseWriter, r *http.Request) {
 			rest, err := s.CatalogRepo.GetRestaurant(r.Context(), r.PathValue("id"))
 			if err != nil {
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			}
 			var req struct {
 				Open bool `json:"open"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			rest.Open = req.Open
 			if err := s.CatalogRepo.SaveRestaurant(r.Context(), rest); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			s.dropRestaurantsCache(r.Context())
-			writeJSON(w, http.StatusOK, rest)
+			httpx.WriteJSON(w, http.StatusOK, rest)
 		}))
 
 	// GET /admin/couriers — barcha kuryerlar (telefon raqamlari bilan)
@@ -387,12 +389,12 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 		func(w http.ResponseWriter, r *http.Request) {
 			list, err := s.CourierRepo.ListAll(r.Context())
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			courierUsers, err := s.UserRepo.ListByRole(r.Context(), users.RoleCourier)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			phoneByEntity := make(map[string]string, len(courierUsers))
@@ -418,7 +420,7 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 					UserID:  userIDByEntity[c.ID],
 				})
 			}
-			writeJSON(w, http.StatusOK, out)
+			httpx.WriteJSON(w, http.StatusOK, out)
 		}))
 
 	// POST /admin/couriers/{id}/approve  {"approved":true|false}
@@ -428,7 +430,7 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 				Approved bool `json:"approved"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			courierID := r.PathValue("id")
@@ -442,16 +444,16 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 			// └───────────────────────────────────────────────────────────┘
 			c, err := s.CourierRepo.GetByID(r.Context(), courierID)
 			if err != nil {
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			}
 			if c.RestaurantID != "" {
-				httpError(w, http.StatusConflict,
+				httpx.Error(w, http.StatusConflict,
 					errors.New("bu restoranning o'z yetkazib beruvchisi — kirishi restoran \"Xodimlar\" bo'limida boshqariladi"))
 				return
 			}
 			if err := s.CourierRepo.SetApproved(r.Context(), courierID, req.Approved); err != nil {
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			}
 			// Blok qilinganda darhol offline ham qilamiz
@@ -474,7 +476,7 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 					slog.Error("kuryer sessiyasini bekor qilib bo'lmadi", "courier", courierID, "err", err)
 				}
 			}
-			writeJSON(w, http.StatusOK, map[string]bool{"approved": req.Approved})
+			httpx.WriteJSON(w, http.StatusOK, map[string]bool{"approved": req.Approved})
 		}))
 
 	// GET /admin/orders — so'nggi buyurtmalar
@@ -511,7 +513,7 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 				list, err = s.OrderRepo.ListRecent(r.Context(), 100)
 			}
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 
@@ -588,7 +590,7 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 
 				out = append(out, entry)
 			}
-			writeJSON(w, http.StatusOK, out)
+			httpx.WriteJSON(w, http.StatusOK, out)
 		}))
 
 	// GET /admin/accounts?role=restaurant|courier|waiter
@@ -623,13 +625,13 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 			case "store":
 				role = users.RoleStore
 			default:
-				httpError(w, http.StatusBadRequest,
+				httpx.Error(w, http.StatusBadRequest,
 					errors.New("role: restaurant, courier, waiter yoki store"))
 				return
 			}
 			list, err := s.UserRepo.ListByRole(r.Context(), role)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			out := make([]map[string]any, 0, len(list))
@@ -648,7 +650,7 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 				}
 				out = append(out, row)
 			}
-			writeJSON(w, http.StatusOK, out)
+			httpx.WriteJSON(w, http.StatusOK, out)
 		}))
 
 	// GET /admin/stats — boshqaruv paneli ko'rsatkichlari
@@ -656,7 +658,7 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 		func(w http.ResponseWriter, r *http.Request) {
 			recent, err := s.OrderRepo.ListRecent(r.Context(), 500)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			now := time.Now()
@@ -679,7 +681,7 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 			}
 			allCouriers, err := s.CourierRepo.ListAll(r.Context())
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			var online, pending int
@@ -712,12 +714,12 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 			// jami, har restoran jadvali, holatlar, kunlik grafik.
 			extra, err := s.platformStats(r.Context(), r.URL.Query().Get("period"), now, restaurants)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			for k, v := range extra {
 				resp[k] = v
 			}
-			writeJSON(w, http.StatusOK, resp)
+			httpx.WriteJSON(w, http.StatusOK, resp)
 		}))
 }

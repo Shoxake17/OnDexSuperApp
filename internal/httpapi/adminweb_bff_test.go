@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/identity"
 	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
@@ -69,10 +70,10 @@ func newAdminBFFFixture(t *testing.T) *adminBFFFixture {
 			f.gotCID.Store(b.ClientID)
 			tok, err := svc.Create(r.Context(), identity.CreateInput{UserID: user, ClientID: b.ClientID, AMR: []string{"otp", "pwd", "totp"}})
 			if err != nil {
-				writeJSON(w, 400, map[string]string{"error": err.Error()})
+				httpx.WriteJSON(w, 400, map[string]string{"error": err.Error()})
 				return
 			}
-			writeJSON(w, 200, tok)
+			httpx.WriteJSON(w, 200, tok)
 		}
 	}
 	mux.HandleFunc("POST /v2/auth/admin/otp/verify", open("u_adm00001"))
@@ -80,10 +81,10 @@ func newAdminBFFFixture(t *testing.T) *adminBFFFixture {
 	mux.HandleFunc("GET /v2/me", func(w http.ResponseWriter, r *http.Request) {
 		c, err := svc.Authenticate(r.Context(), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
 		if err != nil {
-			writeJSON(w, 401, map[string]string{"error": "unauthorized"})
+			httpx.WriteJSON(w, 401, map[string]string{"error": "unauthorized"})
 			return
 		}
-		writeJSON(w, 200, map[string]string{"sub": c.Subject, "azp": c.ClientID})
+		httpx.WriteJSON(w, 200, map[string]string{"sub": c.Subject, "azp": c.ClientID})
 	})
 	f.h = f.s.withPanelWebBFF(mux)
 	return f
@@ -187,7 +188,7 @@ func TestAdminWebBFFProxiesOndexMapWithServerToken(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth, gotCookie, gotPath = r.Header.Get("Authorization"), r.Header.Get("Cookie"), r.URL.Path+"?"+r.URL.RawQuery
 		w.Header().Set("Set-Cookie", "evil=1")
-		writeJSON(w, 200, map[string]string{"ok": "1"})
+		httpx.WriteJSON(w, 200, map[string]string{"ok": "1"})
 	}))
 	defer upstream.Close()
 

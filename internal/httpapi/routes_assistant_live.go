@@ -29,6 +29,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/kit/safego"
 	"chustapp/internal/modules/assistant"
 	"chustapp/internal/modules/realtime/ws"
@@ -102,24 +103,24 @@ func (s *Server) registerAssistantLiveRoutes(mux *http.ServeMux, allowedOrigins 
 		// (`internal/ws/tickets.go` izohiga qarang).
 		ticket := r.URL.Query().Get("ticket")
 		if ticket == "" {
-			httpError(w, http.StatusUnauthorized,
+			httpx.Error(w, http.StatusUnauthorized,
 				errors.New("?ticket= talab qilinadi (avval POST /ws/ticket)"))
 			return
 		}
 		claims, ok := s.WsTickets.Consume(ticket)
 		if !ok {
-			httpError(w, http.StatusUnauthorized,
+			httpx.Error(w, http.StatusUnauthorized,
 				errors.New("bilet yaroqsiz yoki muddati tugagan"))
 			return
 		}
 		userID := claims.Subject
 		if userID == "" {
-			httpError(w, http.StatusUnauthorized, errors.New("bilet egasi noma'lum"))
+			httpx.Error(w, http.StatusUnauthorized, errors.New("bilet egasi noma'lum"))
 			return
 		}
 
 		if !liveAcquire(userID) {
-			httpError(w, http.StatusConflict,
+			httpx.Error(w, http.StatusConflict,
 				errors.New("ovozli suhbat allaqachon ochiq (boshqa qurilmada?)"))
 			return
 		}

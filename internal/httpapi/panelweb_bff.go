@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/identity"
 )
 
@@ -234,7 +235,7 @@ func (s *Server) serveWebBFF(b *webBFF, prefix string, w http.ResponseWriter, r 
 			cache.drop(sha256.Sum256([]byte(cookie)))
 		}
 		clearWebBFFCookie(w, b)
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		httpx.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 		return
 	}
 
@@ -316,7 +317,7 @@ func (s *Server) webBFFRefresh(b *webBFF, w http.ResponseWriter, r *http.Request
 	if cookie != "" {
 		s.cacheFor(b).drop(sha256.Sum256([]byte(cookie)))
 		if _, ok := s.webBFFToken(b, r, cookie); ok {
-			writeJSON(w, http.StatusOK, map[string]string{
+			httpx.WriteJSON(w, http.StatusOK, map[string]string{
 				"access_token": panelWebMarker, "refresh_token": panelWebMarker, "token_type": "Bearer"})
 			return
 		}
@@ -347,7 +348,7 @@ func forceWebBFFClient(w http.ResponseWriter, r *http.Request, clientID string) 
 }
 
 func panelWebErr(w http.ResponseWriter, code int, msg string) {
-	writeJSON(w, code, map[string]string{"error": msg})
+	httpx.WriteJSON(w, code, map[string]string{"error": msg})
 }
 
 // webBFFLogin — kirish bosqichi javobini ushlaydi: token bo'lsa (sessiya

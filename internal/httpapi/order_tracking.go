@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/couriers"
@@ -16,6 +17,7 @@ import (
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders"
 	"chustapp/internal/modules/orders/delivery"
+	"chustapp/internal/modules/orders/orderaccess"
 	"chustapp/internal/modules/orders/tracking"
 )
 
@@ -94,21 +96,21 @@ func (s *Server) registerTrackingRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /orders/{id}/tracking", s.auth(
 		[]users.Role{users.RoleCustomer, users.RoleRestaurant, users.RoleAdmin},
 		func(w http.ResponseWriter, r *http.Request) {
-			claims := claimsFrom(r)
+			claims := users.ClaimsFrom(r)
 			if !trackingLimiter.Allow(claims.Subject) {
-				httpError(w, http.StatusTooManyRequests, errors.New("kuzatuv juda tez-tez so'ralmoqda"))
+				httpx.Error(w, http.StatusTooManyRequests, errors.New("kuzatuv juda tez-tez so'ralmoqda"))
 				return
 			}
 			o, err := s.OrderSvc.Get(r.Context(), r.PathValue("id"))
-			if err != nil || !canSeeOrder(claims, o) || !o.NeedsCourier() {
-				httpError(w, http.StatusNotFound, orders.ErrNotFound)
+			if err != nil || !orderaccess.CanSeeOrder(claims, o) || !o.NeedsCourier() {
+				httpx.Error(w, http.StatusNotFound, orders.ErrNotFound)
 				return
 			}
 			// `?planned=0` — mijozda A→B yo'li allaqachon bor: u o'zgarmaydi,
 			// yuzlab nuqtani har 15 soniyada qayta yuborish mobil trafikni
 			// behuda sarflardi (optimizatsiya, 2026-09-15).
 			includePlanned := r.URL.Query().Get("planned") != "0"
-			writeJSON(w, http.StatusOK, s.deliveryTracking(r.Context(), o, includePlanned))
+			httpx.WriteJSON(w, http.StatusOK, s.deliveryTracking(r.Context(), o, includePlanned))
 		}))
 }
 

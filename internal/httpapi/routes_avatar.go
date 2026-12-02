@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/media/images"
 )
 
@@ -35,7 +36,7 @@ type AvatarStore interface {
 func (s *Server) registerAvatarRoutes(mux *http.ServeMux) {
 	ready := func(w http.ResponseWriter) bool {
 		if s.Avatars == nil || s.ImageStore == nil {
-			unavailable(w, "profil rasmi xizmati yoqilmagan")
+			httpx.Unavailable(w, "profil rasmi xizmati yoqilmagan")
 			return false
 		}
 		return true
@@ -47,35 +48,35 @@ func (s *Server) registerAvatarRoutes(mux *http.ServeMux) {
 		}
 		c := claimsV2From(r)
 		if s.UploadLimiter != nil && !s.UploadLimiter.Allow("avatar:"+c.Subject) {
-			httpError(w, http.StatusTooManyRequests, errors.New("juda ko'p yuklash — biroz kuting"))
+			httpx.Error(w, http.StatusTooManyRequests, errors.New("juda ko'p yuklash — biroz kuting"))
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxAvatarSize+64<<10)
 		if err := r.ParseMultipartForm(maxAvatarSize); err != nil {
-			httpError(w, http.StatusBadRequest, errors.New("rasm juda katta (maks 2 MB) yoki formati noto'g'ri"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("rasm juda katta (maks 2 MB) yoki formati noto'g'ri"))
 			return
 		}
 		file, header, err := r.FormFile("file")
 		if err != nil {
-			httpError(w, http.StatusBadRequest, errors.New("fayl topilmadi (multipart 'file' maydoni kerak)"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("fayl topilmadi (multipart 'file' maydoni kerak)"))
 			return
 		}
 		defer file.Close()
 		switch strings.ToLower(filepath.Ext(header.Filename)) {
 		case ".jpg", ".jpeg", ".png", ".webp":
 		default:
-			httpError(w, http.StatusBadRequest, errors.New("faqat jpg, png, webp rasm qabul qilinadi"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("faqat jpg, png, webp rasm qabul qilinadi"))
 			return
 		}
 		webp, err := images.ProcessLogoImage(file)
 		if err != nil {
-			httpError(w, http.StatusBadRequest, errors.New("fayl haqiqiy rasm emas yoki buzilgan"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("fayl haqiqiy rasm emas yoki buzilgan"))
 			return
 		}
-		url, err := images.UploadImmutable(r.Context(), s.ImageStore, "avatars/"+NewID()+".webp", webp, "image/webp")
+		url, err := images.UploadImmutable(r.Context(), s.ImageStore, "avatars/"+httpx.NewID()+".webp", webp, "image/webp")
 		if err != nil {
 			slog.Error("avatar saqlanmadi", "err", err)
-			httpError(w, http.StatusInternalServerError, errors.New("rasm saqlashda xato"))
+			httpx.Error(w, http.StatusInternalServerError, errors.New("rasm saqlashda xato"))
 			return
 		}
 		// Disk ombori nisbiy yo'l (`/uploads/...`) qaytaradi: rasm BOSHQA
@@ -96,11 +97,11 @@ func (s *Server) registerAvatarRoutes(mux *http.ServeMux) {
 			url = strings.TrimRight(base, "/") + url
 		}
 		if err := s.Avatars.Set(r.Context(), c.Subject, url); err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
-		noStore(w)
-		writeJSON(w, http.StatusOK, map[string]string{"picture": url})
+		httpx.NoStore(w)
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"picture": url})
 	}))
 
 	mux.HandleFunc("DELETE /v2/me/avatar", s.authV2(nil, func(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +109,7 @@ func (s *Server) registerAvatarRoutes(mux *http.ServeMux) {
 			return
 		}
 		if err := s.Avatars.Set(r.Context(), claimsV2From(r).Subject, ""); err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

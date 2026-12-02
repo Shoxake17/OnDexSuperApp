@@ -115,7 +115,7 @@ func (a rsvNotifier) Notify(ctx context.Context, e reservation.Event) {
 	r := e.Reservation
 	at := r.StartsAt.In(reservation.Tashkent).Format("02.01 15:04")
 	if a.s.Hub != nil {
-		a.s.Hub.Send(restaurantTopic(r.RestaurantID), map[string]any{
+		a.s.Hub.Send(notify.Entity(notify.ModuleFood, r.RestaurantID), map[string]any{
 			"type": e.Type, "reservation_id": r.ID, "starts_at": r.StartsAt, "status": r.Status,
 		})
 	}

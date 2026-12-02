@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"time"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/identity"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders/delivery"
+	"chustapp/internal/modules/orders/orderaccess"
 )
 
 func (s *Server) registerMeRoutes(mux *http.ServeMux) {
@@ -25,20 +27,20 @@ func (s *Server) registerMeRoutes(mux *http.ServeMux) {
 				LastName  string `json:"last_name"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
-			if err := s.AuthSvc.UpdateName(r.Context(), claimsFrom(r).Subject,
+			if err := s.AuthSvc.UpdateName(r.Context(), users.ClaimsFrom(r).Subject,
 				req.FirstName, req.LastName); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
-			u, err := s.UserRepo.GetByID(r.Context(), claimsFrom(r).Subject)
+			u, err := s.UserRepo.GetByID(r.Context(), users.ClaimsFrom(r).Subject)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, u)
+			httpx.WriteJSON(w, http.StatusOK, u)
 		}))
 
 	// POST /me/password — parol o'rnatish/o'zgartirish.
@@ -68,10 +70,10 @@ func (s *Server) registerMeRoutes(mux *http.ServeMux) {
 				Password        string `json:"password"`
 				PasswordConfirm string `json:"password_confirm"`
 			}
-			if !decodeJSON(w, r, &req) {
+			if !httpx.DecodeJSON(w, r, &req) {
 				return
 			}
-			c := claimsFrom(r)
+			c := users.ClaimsFrom(r)
 			uid := c.Subject
 			// SMS kod bilan HOZIRGINA kirgan bo'lsa joriy parol
 			// so'ralmaydi — parolini unutgan odam uni ayta olmaydi,
@@ -87,39 +89,39 @@ func (s *Server) registerMeRoutes(mux *http.ServeMux) {
 			s.Revoked.Revoke(r.Context(), uid)
 			u, err := s.UserRepo.GetByID(r.Context(), uid)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			// Markaziy sessiyadagi mijoz (137): BARCHA sessiyalar markazda
 			// ham yopiladi va shu qurilmaga YANGI sessiya beriladi —
 			// parolni almashtirgan odam o'zi chiqib ketmaydi.
 			if s.Identity == nil {
-				unavailable(w, "sessiya xizmati sozlanmagan")
+				httpx.Unavailable(w, "sessiya xizmati sozlanmagan")
 				return
 			}
 			if users.RealmForRole(u.Role) == users.RealmCustomer {
 				if _, err := s.Identity.RevokeAllForUser(r.Context(), uid, "password_changed"); err != nil {
-					httpError(w, http.StatusInternalServerError, err)
+					httpx.Error(w, http.StatusInternalServerError, err)
 					return
 				}
 				tok, err := s.Identity.Create(r.Context(), identity.CreateInput{UserID: uid, ClientID: identity.CustomerClientID,
-					AMR: []string{"pwd"}, Meta: identity.Meta{IP: clientIP(r), UserAgent: r.UserAgent(), DeviceName: r.Header.Get("X-Ondex-Client")}})
+					AMR: []string{"pwd"}, Meta: identity.Meta{IP: httpx.ClientIP(r), UserAgent: r.UserAgent(), DeviceName: r.Header.Get("X-Ondex-Client")}})
 				if err != nil {
-					httpError(w, http.StatusInternalServerError, err)
+					httpx.Error(w, http.StatusInternalServerError, err)
 					return
 				}
-				noStore(w)
-				writeJSON(w, http.StatusOK, map[string]any{"password_set": true, "token": tok.AccessToken,
+				httpx.NoStore(w)
+				httpx.WriteJSON(w, http.StatusOK, map[string]any{"password_set": true, "token": tok.AccessToken,
 					"access_token": tok.AccessToken, "refresh_token": tok.RefreshToken, "expires_at": tok.ExpiresAt})
 				return
 			}
 			// Merchant/admin: barcha markaziy sessiyalar yopiladi — o'z ilovasiga
 			// qaytadan kiradi (eski HS256 token endi YO'Q, ONDEXECOSY-483).
 			if _, err := s.Identity.RevokeAllForUser(r.Context(), uid, "password_changed"); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"password_set": true, "relogin_required": true})
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{"password_set": true, "relogin_required": true})
 		}))
 
 	// POST /me/delete-account — "Akkauntni o'chirish" (Google Play/App
@@ -140,10 +142,10 @@ func (s *Server) registerMeRoutes(mux *http.ServeMux) {
 			var req struct {
 				CurrentPassword string `json:"current_password"`
 			}
-			if !decodeJSON(w, r, &req) {
+			if !httpx.DecodeJSON(w, r, &req) {
 				return
 			}
-			c := claimsFrom(r)
+			c := users.ClaimsFrom(r)
 			if err := s.AuthSvc.DeleteAccount(r.Context(), c.Subject,
 				req.CurrentPassword, c.HasFreshPhoneProof(time.Now())); err != nil {
 				respondAuthError(w, err, http.StatusBadRequest)
@@ -160,29 +162,29 @@ func (s *Server) registerMeRoutes(mux *http.ServeMux) {
 					slog.Error("akkaunt o'chirildi, lekin markaziy sessiyalar bekor qilinmadi", "user", c.Subject, "err", err)
 				}
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{"deleted": true})
 		}))
 
 	mux.HandleFunc("GET /me", s.auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
-			u, err := s.UserRepo.GetByID(r.Context(), claimsFrom(r).Subject)
+			u, err := s.UserRepo.GetByID(r.Context(), users.ClaimsFrom(r).Subject)
 			if err != nil {
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, u)
+			httpx.WriteJSON(w, http.StatusOK, u)
 		}))
 
 	// GET /me/address — mijozning xaritadan tanlagan yetkazib berish
 	// manzilini qaytaradi (hali tanlanmagan bo'lsa bo'sh/0 qiymatlar).
 	mux.HandleFunc("GET /me/address", s.auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
-			u, err := s.UserRepo.GetByID(r.Context(), claimsFrom(r).Subject)
+			u, err := s.UserRepo.GetByID(r.Context(), users.ClaimsFrom(r).Subject)
 			if err != nil {
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, u.Address)
+			httpx.WriteJSON(w, http.StatusOK, u.Address)
 		}))
 
 	// POST /me/address — xarita ekranida "Tayyor" bosilganda manzil
@@ -195,7 +197,7 @@ func (s *Server) registerMeRoutes(mux *http.ServeMux) {
 		func(w http.ResponseWriter, r *http.Request) {
 			var addr users.AddressDetails
 			if err := json.NewDecoder(r.Body).Decode(&addr); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			// Matn maydonlarining uzunligi (bug.md 26-band): avval
@@ -203,7 +205,7 @@ func (s *Server) registerMeRoutes(mux *http.ServeMux) {
 			// mumkin edi — u keyin panelga, kuryerga va chekka
 			// chiqardi.
 			if err := addr.Validate(); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			// Koordinata tekshiruvi + hudud tekshiruvi bitta chaqiruvda
@@ -211,17 +213,17 @@ func (s *Server) registerMeRoutes(mux *http.ServeMux) {
 			// yetmasdan, manzil saqlanayotgan paytdayoq aytilgani ma'qul.
 			switch err := delivery.CheckPoint(addr.Lat, addr.Lng); {
 			case errors.Is(err, delivery.ErrBadCoords):
-				httpError(w, http.StatusBadRequest, errors.New("lat/lng noto'g'ri"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("lat/lng noto'g'ri"))
 				return
 			case errors.Is(err, delivery.ErrOutsideArea):
-				httpError(w, http.StatusBadRequest, errOutsideServiceArea)
+				httpx.Error(w, http.StatusBadRequest, orderaccess.ErrOutsideServiceArea)
 				return
 			}
-			if err := s.UserRepo.UpdateAddress(r.Context(), claimsFrom(r).Subject, addr); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+			if err := s.UserRepo.UpdateAddress(r.Context(), users.ClaimsFrom(r).Subject, addr); err != nil {
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, addr)
+			httpx.WriteJSON(w, http.StatusOK, addr)
 		}))
 
 	// ---------- Buyurtmalar (token talab qilinadi) ----------

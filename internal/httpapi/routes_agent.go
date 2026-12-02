@@ -26,10 +26,13 @@ import (
 	"strconv"
 	"strings"
 
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/kit/qasandbox"
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/notify"
 	"chustapp/internal/modules/orders"
 	"chustapp/internal/modules/orders/delivery"
+	"chustapp/internal/modules/orders/orderaccess"
 	"chustapp/internal/modules/partner/agentapi"
 )
 
@@ -154,7 +157,7 @@ func (s *Server) registerAgentRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /agent/v1/ping", s.agentPartner(
 		func(w http.ResponseWriter, r *http.Request) {
 			p := partnerFrom(r)
-			writeJSON(w, http.StatusOK, map[string]any{
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{
 				"ok":          true,
 				"partner":     p.Name,
 				"environment": p.Environment,
@@ -183,7 +186,7 @@ func (s *Server) registerAgentLinkRoutes(mux *http.ServeMux) {
 				Scopes      []string `json:"scopes"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			p := partnerFrom(r)
@@ -194,10 +197,10 @@ func (s *Server) registerAgentLinkRoutes(mux *http.ServeMux) {
 			link, secret, code, err := s.AgentSvc.StartLink(
 				r.Context(), p, req.ExternalRef, req.Scopes)
 			if err != nil {
-				httpError(w, agentStatus(err), err)
+				httpx.Error(w, agentStatus(err), err)
 				return
 			}
-			writeJSON(w, http.StatusCreated, map[string]any{
+			httpx.WriteJSON(w, http.StatusCreated, map[string]any{
 				"link_id":     link.ID,
 				"link_secret": secret,
 				"user_code":   code,
@@ -222,7 +225,7 @@ func (s *Server) registerAgentLinkRoutes(mux *http.ServeMux) {
 				Secret string `json:"link_secret"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			status, token, g, err := s.AgentSvc.PollLink(
@@ -232,10 +235,10 @@ func (s *Server) registerAgentLinkRoutes(mux *http.ServeMux) {
 				// "hali kutilmoqda". Sherik shu javobni ko'rib
 				// pollingni davom ettiradi.
 				if errors.Is(err, agentapi.ErrLinkPending) {
-					writeJSON(w, http.StatusAccepted, map[string]any{"status": status})
+					httpx.WriteJSON(w, http.StatusAccepted, map[string]any{"status": status})
 					return
 				}
-				httpError(w, agentStatus(err), err)
+				httpx.Error(w, agentStatus(err), err)
 				return
 			}
 			resp := map[string]any{"status": status}
@@ -245,7 +248,7 @@ func (s *Server) registerAgentLinkRoutes(mux *http.ServeMux) {
 				resp["per_order_limit_tiyin"] = g.PerOrderLimitTiyin
 				resp["daily_limit_tiyin"] = g.DailyLimitTiyin
 			}
-			writeJSON(w, http.StatusOK, resp)
+			httpx.WriteJSON(w, http.StatusOK, resp)
 		}))
 
 	// GET /agent/v1/me — grant kimga tegishli va nima qila oladi.
@@ -260,11 +263,11 @@ func (s *Server) registerAgentLinkRoutes(mux *http.ServeMux) {
 			g := grantFrom(r)
 			u, err := s.UserRepo.GetByID(r.Context(), g.UserID)
 			if err != nil {
-				httpError(w, http.StatusNotFound, errors.New("foydalanuvchi topilmadi"))
+				httpx.Error(w, http.StatusNotFound, errors.New("foydalanuvchi topilmadi"))
 				return
 			}
 			hasAddress := u.Address.Lat != 0 || u.Address.Lng != 0
-			writeJSON(w, http.StatusOK, map[string]any{
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{
 				"name":                    u.Name,
 				"has_delivery_address":    hasAddress,
 				"address_in_service_area": hasAddress && delivery.Covered(u.Address.Lat, u.Address.Lng),
@@ -282,7 +285,7 @@ func (s *Server) registerAgentCatalogRoutes(mux *http.ServeMux) {
 		func(w http.ResponseWriter, r *http.Request) {
 			list, err := s.CatalogRepo.ListRestaurants(r.Context())
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			out := make([]agentRestaurant, 0, len(list))
@@ -292,23 +295,23 @@ func (s *Server) registerAgentCatalogRoutes(mux *http.ServeMux) {
 				}
 				out = append(out, toAgentRestaurant(rest))
 			}
-			writeJSON(w, http.StatusOK, out)
+			httpx.WriteJSON(w, http.StatusOK, out)
 		}))
 
 	mux.HandleFunc("GET /agent/v1/restaurants/{id}/menu", s.agentAuth(agentapi.ScopeCatalogRead,
 		func(w http.ResponseWriter, r *http.Request) {
 			restaurantID := r.PathValue("id")
 			if s.isQARestaurant(restaurantID) {
-				httpError(w, http.StatusNotFound, errQARestaurant)
+				httpx.Error(w, http.StatusNotFound, qasandbox.ErrQARestaurant)
 				return
 			}
 			if _, err := s.CatalogRepo.GetRestaurant(r.Context(), restaurantID); err != nil {
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			}
 			list, err := s.CatalogRepo.ListProducts(r.Context(), restaurantID)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			out := make([]agentProduct, 0, len(list))
@@ -322,7 +325,7 @@ func (s *Server) registerAgentCatalogRoutes(mux *http.ServeMux) {
 				}
 				out = append(out, toAgentProduct(p))
 			}
-			writeJSON(w, http.StatusOK, out)
+			httpx.WriteJSON(w, http.StatusOK, out)
 		}))
 
 	// GET /agent/v1/products/search?q=... — "menga lag'mon buyur"
@@ -332,12 +335,12 @@ func (s *Server) registerAgentCatalogRoutes(mux *http.ServeMux) {
 		func(w http.ResponseWriter, r *http.Request) {
 			q := strings.TrimSpace(r.URL.Query().Get("q"))
 			if q == "" {
-				writeJSON(w, http.StatusOK, []agentProduct{})
+				httpx.WriteJSON(w, http.StatusOK, []agentProduct{})
 				return
 			}
 			list, err := s.CatalogRepo.SearchProducts(r.Context(), q)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			out := make([]map[string]any, 0, len(list))
@@ -359,7 +362,7 @@ func (s *Server) registerAgentCatalogRoutes(mux *http.ServeMux) {
 					"restaurant_open": p.RestaurantOpen,
 				})
 			}
-			writeJSON(w, http.StatusOK, out)
+			httpx.WriteJSON(w, http.StatusOK, out)
 		}))
 }
 
@@ -379,11 +382,11 @@ func (s *Server) registerAgentOrderRoutes(mux *http.ServeMux) {
 				PaymentMethod string `json:"payment_method"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			if pm := strings.TrimSpace(req.PaymentMethod); pm != "" && pm != "cash" {
-				httpError(w, http.StatusBadRequest,
+				httpx.Error(w, http.StatusBadRequest,
 					errors.New("agent orqali faqat naqd to'lov mumkin"))
 				return
 			}
@@ -394,12 +397,12 @@ func (s *Server) registerAgentOrderRoutes(mux *http.ServeMux) {
 			// "manzil yo'q" deyish — modelni ham, odamni ham
 			// chalg'itardi.
 			if err := s.agentDeliveryReady(r.Context(), g.UserID); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			d, err := s.AgentSvc.CreateDraft(r.Context(), p, g, req.Items, "cash")
 			if err != nil {
-				httpError(w, agentStatus(err), err)
+				httpx.Error(w, agentStatus(err), err)
 				return
 			}
 			// Tasdiq kerak bo'lsa foydalanuvchiga darhol xabar
@@ -407,7 +410,7 @@ func (s *Server) registerAgentOrderRoutes(mux *http.ServeMux) {
 			if d.Status == agentapi.DraftAwaitingUser {
 				s.notifyAgentDraft(r.Context(), d)
 			}
-			writeJSON(w, http.StatusCreated, d)
+			httpx.WriteJSON(w, http.StatusCreated, d)
 		})))
 
 	// POST /agent/v1/orders/confirm — qoralamani tasdiqlash.
@@ -420,7 +423,7 @@ func (s *Server) registerAgentOrderRoutes(mux *http.ServeMux) {
 				TotalTiyin int64 `json:"total_tiyin"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			p, g := partnerFrom(r), grantFrom(r)
@@ -438,17 +441,17 @@ func (s *Server) registerAgentOrderRoutes(mux *http.ServeMux) {
 					}
 					// 202 — buyurtma hali yaratilmadi, lekin xato ham
 					// emas: foydalanuvchi ilovasida tasdiq kutilmoqda.
-					writeJSON(w, http.StatusAccepted, map[string]any{
+					httpx.WriteJSON(w, http.StatusAccepted, map[string]any{
 						"status":   d.Status,
 						"draft_id": d.ID,
 						"message":  "Foydalanuvchi ilovasida tasdiqlashi kerak",
 					})
 					return
 				}
-				httpError(w, agentStatus(err), err)
+				httpx.Error(w, agentStatus(err), err)
 				return
 			}
-			writeJSON(w, http.StatusCreated, d)
+			httpx.WriteJSON(w, http.StatusCreated, d)
 		})))
 
 	// GET /agent/v1/orders — foydalanuvchining so'nggi buyurtmalari.
@@ -459,24 +462,24 @@ func (s *Server) registerAgentOrderRoutes(mux *http.ServeMux) {
 			// berish uchun yetarli, kontekstni to'ldirmaydi.
 			list, err := s.OrderRepo.ListByCustomer(r.Context(), g.UserID, 10)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			out := make([]agentOrder, 0, len(list))
 			for _, o := range list {
 				out = append(out, toAgentOrder(o))
 			}
-			writeJSON(w, http.StatusOK, out)
+			httpx.WriteJSON(w, http.StatusOK, out)
 		}))
 
 	mux.HandleFunc("GET /agent/v1/orders/{id}", s.agentAuth(agentapi.ScopeOrdersRead,
 		func(w http.ResponseWriter, r *http.Request) {
 			o, err := s.agentOwnOrder(r)
 			if err != nil {
-				httpError(w, agentStatus(err), err)
+				httpx.Error(w, agentStatus(err), err)
 				return
 			}
-			writeJSON(w, http.StatusOK, toAgentOrder(o))
+			httpx.WriteJSON(w, http.StatusOK, toAgentOrder(o))
 		}))
 
 	// POST /agent/v1/orders/{id}/cancel — bekor qilish.
@@ -484,7 +487,7 @@ func (s *Server) registerAgentOrderRoutes(mux *http.ServeMux) {
 		agentWrite(func(w http.ResponseWriter, r *http.Request) {
 			o, err := s.agentOwnOrder(r)
 			if err != nil {
-				httpError(w, agentStatus(err), err)
+				httpx.Error(w, agentStatus(err), err)
 				return
 			}
 			// Holat mashinasi — YAGONA haqiqat manbai. Bu yerda
@@ -493,12 +496,12 @@ func (s *Server) registerAgentOrderRoutes(mux *http.ServeMux) {
 			updated, err := s.OrderSvc.ChangeStatus(r.Context(), o.ID,
 				orders.StatusCancelled, orders.ActorCustomer)
 			if err != nil {
-				httpError(w, http.StatusBadRequest, err)
+				httpx.Error(w, http.StatusBadRequest, err)
 				return
 			}
 			p, g := partnerFrom(r), grantFrom(r)
-			s.AgentSvc.Audit(r.Context(), p, g, "order.cancelled", o.ID, true, clientIP(r))
-			writeJSON(w, http.StatusOK, toAgentOrder(updated))
+			s.AgentSvc.Audit(r.Context(), p, g, "order.cancelled", o.ID, true, httpx.ClientIP(r))
+			httpx.WriteJSON(w, http.StatusOK, toAgentOrder(updated))
 		})))
 }
 
@@ -533,7 +536,7 @@ func (s *Server) agentDeliveryReady(ctx context.Context, userID string) error {
 		return errors.New("yetkazib berish manzili tanlanmagan — foydalanuvchi uni OnDex ilovasida tanlashi kerak")
 	}
 	if !delivery.Covered(u.Address.Lat, u.Address.Lng) {
-		return errOutsideServiceArea
+		return orderaccess.ErrOutsideServiceArea
 	}
 	return nil
 }
@@ -561,7 +564,7 @@ func (s *Server) placeAgentOrder(ctx context.Context, d *agentapi.Draft) (string
 		return "", errors.New("yetkazib berish manzili tanlanmagan")
 	}
 	if !delivery.Covered(addr.Lat, addr.Lng) {
-		return "", errOutsideServiceArea
+		return "", orderaccess.ErrOutsideServiceArea
 	}
 	restaurantID, items, err := s.CatalogSvc.PriceOrder(ctx, d.ToItemRequests())
 	if err != nil {

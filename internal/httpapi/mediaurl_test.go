@@ -1,6 +1,12 @@
 package httpapi
 
-import "testing"
+import (
+	"testing"
+
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/modules/catalog/cataloghttp"
+	"chustapp/internal/modules/media/mediaurl"
+)
 
 // Media manzillarining tekshiruvi (bug.md 24-band).
 //
@@ -43,8 +49,8 @@ func TestIsSafeMediaURL(t *testing.T) {
 		"https://": false,
 	}
 	for in, want := range cases {
-		if got := isSafeMediaURL(in); got != want {
-			t.Errorf("isSafeMediaURL(%q) = %v, kutilgan %v", in, got, want)
+		if got := httpx.IsSafeMediaURL(in); got != want {
+			t.Errorf("httpx.IsSafeMediaURL(%q) = %v, kutilgan %v", in, got, want)
 		}
 	}
 }
@@ -55,17 +61,17 @@ func TestIsSafeMediaURL(t *testing.T) {
 func TestIsOwnMediaURL(t *testing.T) {
 	t.Setenv("R2_PUBLIC_URL", "https://pub-abc.r2.dev")
 
-	if !isOwnMediaURL("https://pub-abc.r2.dev/models/a.glb") {
+	if !mediaurl.IsOwnMediaURL("https://pub-abc.r2.dev/models/a.glb") {
 		t.Error("o'z domenimiz rad etildi")
 	}
-	if isOwnMediaURL("https://evil.example/models/a.glb") {
+	if mediaurl.IsOwnMediaURL("https://evil.example/models/a.glb") {
 		t.Error("begona domen qabul qilindi")
 	}
 	// Prefiks hiylasi: `pub-abc.r2.dev.evil.example`.
-	if isOwnMediaURL("https://pub-abc.r2.dev.evil.example/a.glb") {
+	if mediaurl.IsOwnMediaURL("https://pub-abc.r2.dev.evil.example/a.glb") {
 		t.Error("o'xshash domen qabul qilindi — prefiks bo'yicha chetlab o'tildi")
 	}
-	if !isOwnMediaURL("") {
+	if !mediaurl.IsOwnMediaURL("") {
 		t.Error("bo'sh qiymat rad etildi")
 	}
 }
@@ -75,12 +81,12 @@ func TestIsOwnMediaURL(t *testing.T) {
 // qoida.
 func TestIsOwnMediaURLFailsClosedWithoutR2(t *testing.T) {
 	t.Setenv("R2_PUBLIC_URL", "")
-	if isOwnMediaURL("https://nimadir.example/a.glb") {
+	if mediaurl.IsOwnMediaURL("https://nimadir.example/a.glb") {
 		t.Error("R2 sozlanmagan holda manzil qabul qilindi")
 	}
 	// `http://` bazasi ham rad etilishi kerak.
 	t.Setenv("R2_PUBLIC_URL", "http://pub-abc.r2.dev")
-	if isOwnMediaURL("http://pub-abc.r2.dev/a.glb") {
+	if mediaurl.IsOwnMediaURL("http://pub-abc.r2.dev/a.glb") {
 		t.Error("http bazasi qabul qilindi")
 	}
 }
@@ -99,10 +105,10 @@ func TestLegacyMediaBases(t *testing.T) {
 		"https://pub-old2.r2.dev/logos/a.webp",
 	}
 	for _, u := range own {
-		if !isOwnUploadURL(u, "logos") {
+		if !cataloghttp.IsOwnUploadURL(u, "logos") {
 			t.Errorf("isOwnUploadURL(%q) = false, kutilgan true", u)
 		}
-		if !isOwnMediaURL(u) || !isAllowedSceneURL(u) {
+		if !mediaurl.IsOwnMediaURL(u) || !isAllowedSceneURL(u) {
 			t.Errorf("%q: isOwnMediaURL/isAllowedSceneURL true bo'lishi kerak", u)
 		}
 	}
@@ -114,7 +120,7 @@ func TestLegacyMediaBases(t *testing.T) {
 		"https://cdn.ondex.uz/covers/a.webp",               // boshqa papka
 	}
 	for _, u := range foreign {
-		if isOwnUploadURL(u, "logos") {
+		if cataloghttp.IsOwnUploadURL(u, "logos") {
 			t.Errorf("isOwnUploadURL(%q) = true, kutilgan false", u)
 		}
 	}

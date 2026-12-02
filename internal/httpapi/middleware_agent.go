@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"strings"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/modules/partner/agentapi"
 )
@@ -113,7 +114,7 @@ func agentStatus(err error) int {
 func (s *Server) agentPartner(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.AgentSvc == nil {
-			unavailable(w, "agent integratsiyasi sozlanmagan")
+			httpx.Unavailable(w, "agent integratsiyasi sozlanmagan")
 			return
 		}
 		// ┌─ ★ BRAUZERDAN KELGAN SO'ROV RAD ETILADI ───────────────┐
@@ -130,24 +131,24 @@ func (s *Server) agentPartner(next http.HandlerFunc) http.HandlerFunc {
 		// halol integratsiyaga bu umuman sezilmaydi.)
 		// └────────────────────────────────────────────────────────┘
 		if r.Header.Get("Origin") != "" {
-			httpError(w, http.StatusForbidden, errors.New(
+			httpx.Error(w, http.StatusForbidden, errors.New(
 				"agent API brauzerdan chaqirilmaydi — API kalit faqat serveringizda turishi kerak"))
 			return
 		}
 		h := r.Header.Get("Authorization")
 		if !strings.HasPrefix(h, "Bearer ") {
-			httpError(w, http.StatusUnauthorized,
+			httpx.Error(w, http.StatusUnauthorized,
 				errors.New("Authorization: Bearer <API kalit> talab qilinadi"))
 			return
 		}
 		p, err := s.AgentSvc.AuthenticatePartner(r.Context(),
 			strings.TrimPrefix(h, "Bearer "))
 		if err != nil {
-			httpError(w, agentStatus(err), err)
+			httpx.Error(w, agentStatus(err), err)
 			return
 		}
 		if ok, wait := agentPartnerLimiter.AllowWithWait(p.ID); !ok {
-			tooManyRequests(w, wait)
+			httpx.TooManyRequests(w, wait)
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), partnerKey, p)))
@@ -163,14 +164,14 @@ func (s *Server) agentAuth(scope string, next http.HandlerFunc) http.HandlerFunc
 	return s.agentPartner(func(w http.ResponseWriter, r *http.Request) {
 		token := r.Header.Get(agentHeaderGrant)
 		if strings.TrimSpace(token) == "" {
-			httpError(w, http.StatusUnauthorized,
+			httpx.Error(w, http.StatusUnauthorized,
 				errors.New(agentHeaderGrant+" talab qilinadi — foydalanuvchi hali ulanmagan"))
 			return
 		}
 		p := partnerFrom(r)
 		g, err := s.AgentSvc.AuthenticateGrant(r.Context(), p, token)
 		if err != nil {
-			httpError(w, agentStatus(err), err)
+			httpx.Error(w, agentStatus(err), err)
 			return
 		}
 		if scope != "" {
@@ -179,13 +180,13 @@ func (s *Server) agentAuth(scope string, next http.HandlerFunc) http.HandlerFunc
 				// integratsiya nima so'ramoqchi bo'lganini ko'rishi
 				// kerak (masalan buyurtma berishga ruxsat bermagan
 				// bo'lsa-yu, agent baribir urinayotgan bo'lsa).
-				s.AgentSvc.Audit(r.Context(), p, g, "scope.denied", scope, false, clientIP(r))
-				httpError(w, agentStatus(err), err)
+				s.AgentSvc.Audit(r.Context(), p, g, "scope.denied", scope, false, httpx.ClientIP(r))
+				httpx.Error(w, agentStatus(err), err)
 				return
 			}
 		}
 		if ok, wait := agentGrantLimiter.AllowWithWait(g.ID); !ok {
-			tooManyRequests(w, wait)
+			httpx.TooManyRequests(w, wait)
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), grantKey, g)))
@@ -198,7 +199,7 @@ func agentWrite(next http.HandlerFunc) http.HandlerFunc {
 		g := grantFrom(r)
 		if g != nil {
 			if ok, wait := agentWriteLimiter.AllowWithWait(g.ID); !ok {
-				tooManyRequests(w, wait)
+				httpx.TooManyRequests(w, wait)
 				return
 			}
 		}

@@ -10,6 +10,7 @@ import (
 
 	"chustapp/internal/modules/couriers"
 	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/merchant/staff/staffhttp"
 	"chustapp/internal/modules/orders"
 	"chustapp/internal/modules/orders/ordersstore"
 )
@@ -27,7 +28,7 @@ func courierHasActiveOrder(ctx context.Context, repo *ordersstore.MemoryOrderRep
 
 // staffCourier — A restoraniga ilovaga kirishi ochiq yetkazib beruvchi
 // qo'shadi; xodim, akkaunt, kuryer yozuvi va token qaytadi.
-func staffCourier(t *testing.T, f staffFixture, phone string) (staffMemberView, *users.User, *couriers.Courier, string) {
+func staffCourier(t *testing.T, f staffFixture, phone string) (staffhttp.StaffMemberView, *users.User, *couriers.Courier, string) {
 	t.Helper()
 	ctx := context.Background()
 	m := createStaff(t, f, `{"first_name":"Jasur","last_name":"Karimov","phone":"`+phone+`","position":"courier","app_access":true}`)

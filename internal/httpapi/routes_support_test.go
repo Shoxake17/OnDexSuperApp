@@ -15,6 +15,7 @@ import (
 	"chustapp/internal/modules/orders/ordersstore"
 	"chustapp/internal/modules/realtime/ws"
 	"chustapp/internal/modules/support"
+	"chustapp/internal/modules/support/supporthttp"
 	"chustapp/internal/modules/support/supportstore"
 )
 
@@ -150,7 +151,7 @@ func TestSupportChatFlow(t *testing.T) {
 	threads := decodeSupport[struct {
 		Items []struct {
 			support.ThreadView
-			Restaurant supportRestaurantInfo `json:"restaurant"`
+			Restaurant supporthttp.SupportRestaurantInfo `json:"restaurant"`
 		} `json:"items"`
 		UnreadTotal int `json:"unread_total"`
 	}](t, w, w.Body.Bytes())

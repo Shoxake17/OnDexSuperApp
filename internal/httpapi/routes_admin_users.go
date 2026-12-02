@@ -8,8 +8,10 @@ import (
 	"sort"
 	"time"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/couriers"
 	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/notify"
 	"chustapp/internal/modules/orders"
 )
 
@@ -75,11 +77,11 @@ func (s *Server) registerAdminUserRoutes(mux *http.ServeMux) {
 		func(w http.ResponseWriter, r *http.Request) {
 			list, err := s.UserRepo.ListByRole(r.Context(), users.RoleCustomer)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			rows := s.toPersonRows(r.Context(), list)
-			writeJSON(w, http.StatusOK, map[string]any{
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{
 				"count": len(rows),
 				"items": rows,
 			})
@@ -91,7 +93,7 @@ func (s *Server) registerAdminUserRoutes(mux *http.ServeMux) {
 		func(w http.ResponseWriter, r *http.Request) {
 			list, err := s.UserRepo.ListByRole(r.Context(), users.RoleWaiter)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			rows := s.toPersonRows(r.Context(), list)
@@ -107,7 +109,7 @@ func (s *Server) registerAdminUserRoutes(mux *http.ServeMux) {
 					rows[i].RestaurantName = nameByID[rows[i].RestaurantID]
 				}
 			}
-			writeJSON(w, http.StatusOK, map[string]any{
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{
 				"count": len(rows),
 				"items": rows,
 			})
@@ -134,21 +136,21 @@ func (s *Server) registerAdminUserRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /admin/users/{id}", s.auth([]users.Role{users.RoleAdmin}, s.adminAction("user.delete", true,
 		func(w http.ResponseWriter, r *http.Request) {
 			id := r.PathValue("id")
-			admin := claimsFrom(r)
+			admin := users.ClaimsFrom(r)
 
 			// O'ZINI o'chirish — bloklanadi. Bu shunchaki qulaylik
 			// emas: superadmin akkaunti faqat `BOOTSTRAP_ADMIN_PHONE`
 			// orqali beriladi, ya'ni tasodifan o'chirilsa panelga
 			// kirishning yo'li serverga qo'l bilan tegishdan o'tadi.
 			if id == admin.Subject {
-				httpError(w, http.StatusBadRequest,
+				httpx.Error(w, http.StatusBadRequest,
 					errors.New("o'z akkauntingizni o'chira olmaysiz"))
 				return
 			}
 
 			u, err := s.UserRepo.GetByID(r.Context(), id)
 			if err != nil {
-				httpError(w, http.StatusNotFound, users.ErrUserNotFound)
+				httpx.Error(w, http.StatusNotFound, users.ErrUserNotFound)
 				return
 			}
 
@@ -158,13 +160,13 @@ func (s *Server) registerAdminUserRoutes(mux *http.ServeMux) {
 			// olib tashlash ham noto'g'ri bo'lardi: bitta buzilgan
 			// admin sessiyasi qolgan hammasini o'chirib tashlay olardi.
 			if u.Role == users.RoleAdmin {
-				httpError(w, http.StatusForbidden,
+				httpx.Error(w, http.StatusForbidden,
 					errors.New("superadmin akkauntini panel orqali o'chirib bo'lmaydi"))
 				return
 			}
 
 			if err := s.blockIfBusy(r.Context(), u); err != nil {
-				httpError(w, http.StatusConflict, err)
+				httpx.Error(w, http.StatusConflict, err)
 				return
 			}
 
@@ -180,7 +182,7 @@ func (s *Server) registerAdminUserRoutes(mux *http.ServeMux) {
 
 			// 2-qadam: ilova ochiq bo'lsa darhol chiqarib yuborish.
 			if s.Hub != nil {
-				s.Hub.Send(userTopic(u.ID), map[string]any{
+				s.Hub.Send(notify.User(u.ID), map[string]any{
 					"type":   "account_deleted",
 					"reason": "admin",
 				})
@@ -202,7 +204,7 @@ func (s *Server) registerAdminUserRoutes(mux *http.ServeMux) {
 				if err != nil && !errors.Is(err, couriers.ErrNoCourier) {
 					slog.Error("kuryer yozuvini o'chirib bo'lmadi",
 						"courier", u.EntityID, "err", err)
-					httpError(w, http.StatusInternalServerError,
+					httpx.Error(w, http.StatusInternalServerError,
 						errors.New("kuryer yozuvini o'chirib bo'lmadi — akkaunt tegilmadi"))
 					return
 				}
@@ -210,7 +212,7 @@ func (s *Server) registerAdminUserRoutes(mux *http.ServeMux) {
 
 			// 4-qadam: akkaunt va shaxsiy ma'lumotlar.
 			if err := s.UserRepo.Delete(r.Context(), u.ID); err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 
@@ -221,7 +223,7 @@ func (s *Server) registerAdminUserRoutes(mux *http.ServeMux) {
 			slog.Info("akkaunt o'chirildi",
 				"user", u.ID, "role", u.Role, "by", admin.Subject)
 
-			writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+			httpx.WriteJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 		})))
 }
 

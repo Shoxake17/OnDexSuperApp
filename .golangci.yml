@@ -138,7 +138,7 @@ linters:
       # └───────────────────────────────────────────────────────────────┘
       - linters:
           - gocognit
-        text: 'func `\(\*(Server\)\.register\w*Routes|HTTP\)\.Register\w*)`'
+        text: 'func `\(\*(Server\)\.register\w*Routes|HTTP\)\.[rR]egister\w*)`'
       - path: cmd/api/main\.go
         linters:
           - gocognit

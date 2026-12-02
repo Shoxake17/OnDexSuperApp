@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/catalog/cataloghttp"
 )
 
 // MIJOZ FAQAT RESTORAN YOQQAN USULLARNI KO'RADI.
@@ -64,7 +65,7 @@ func TestPaymentOptionsSurviveCacheRoundTrip(t *testing.T) {
 	notConnected := &catalog.Restaurant{ID: "b", PaymentMethods: &pm}
 	list := []*catalog.Restaurant{connected, notConnected}
 
-	annotatePaymentOptions(list)
+	cataloghttp.AnnotatePaymentOptions(list)
 	raw, err := json.Marshal(list) // keshga yozilgandek
 	if err != nil {
 		t.Fatal(err)
@@ -80,11 +81,11 @@ func TestPaymentOptionsSurviveCacheRoundTrip(t *testing.T) {
 		t.Fatal("test farazi buzildi: kesh do'kon ID sini saqlamasligi kerak")
 	}
 
-	a := withOpenState(*fromCache[0]).PaymentOptions
+	a := cataloghttp.WithOpenState(*fromCache[0]).PaymentOptions
 	if a == nil || !a.Card || !a.Uzum || !a.Cash {
 		t.Errorf("ulangan restoran keshdan keyin: %+v", a)
 	}
-	b := withOpenState(*fromCache[1]).PaymentOptions
+	b := cataloghttp.WithOpenState(*fromCache[1]).PaymentOptions
 	if b == nil || b.Card || b.Uzum || !b.Cash {
 		t.Errorf("ulanmagan restoran keshdan keyin: %+v", b)
 	}

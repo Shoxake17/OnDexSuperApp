@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"chustapp/internal/kit/httpx"
 )
 
 //go:embed assets/map_picker.html
@@ -108,7 +110,7 @@ func (s *Server) registerMapPickerRoutes(mux *http.ServeMux) {
 		name := r.PathValue("name")
 		ct, ok := mapPickerLibTypes[name]
 		if !ok {
-			httpError(w, http.StatusNotFound, errors.New("fayl topilmadi"))
+			httpx.Error(w, http.StatusNotFound, errors.New("fayl topilmadi"))
 			return
 		}
 		w.Header().Set("ETag", libETag[name])
@@ -119,7 +121,7 @@ func (s *Server) registerMapPickerRoutes(mux *http.ServeMux) {
 		}
 		b, err := mapPickerLibFS.ReadFile("assets/map_picker_lib/" + name)
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, errors.New("fayl o'qilmadi"))
+			httpx.Error(w, http.StatusInternalServerError, errors.New("fayl o'qilmadi"))
 			return
 		}
 		w.Header().Set("Content-Type", ct)
@@ -137,7 +139,7 @@ func (s *Server) registerMapPickerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /map-picker", func(w http.ResponseWriter, r *http.Request) {
 		nonce, err := randomNonce()
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 

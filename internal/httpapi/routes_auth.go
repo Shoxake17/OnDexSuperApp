@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"html"
 	"log/slog"
@@ -10,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/notify/telegram"
 )
@@ -52,7 +51,7 @@ func authStatus(err error, def int) int {
 // qo'yiladi; qolganlari odatdagi yo'l bilan ketadi.
 //
 // HAMMA auth handleri SHU funksiyani ishlatadi. Avval ularning
-// ko'pchiligi to'g'ridan-to'g'ri `httpError(w, authStatus(...))` ni
+// ko'pchiligi to'g'ridan-to'g'ri `httpx.Error(w, authStatus(...))` ni
 // chaqirardi va `TooSoonError` ichidagi aniq muddat YO'QOLARDI —
 // foydalanuvchi "juda ko'p urinish, biroz kuting" dan boshqa hech
 // narsa ko'rmasdi. Ro'yxatdan o'tishda (60 soniyalik kod pauzasi)
@@ -60,50 +59,10 @@ func authStatus(err error, def int) int {
 func respondAuthError(w http.ResponseWriter, err error, def int) {
 	var tooSoon users.TooSoonError
 	if errors.As(err, &tooSoon) {
-		tooManyRequests(w, tooSoon.Wait)
+		httpx.TooManyRequests(w, tooSoon.Wait)
 		return
 	}
-	httpError(w, authStatus(err, def), err)
-}
-
-// decodeJSON — so'rov tanasini o'qiydi.
-//
-// Xato bo'lsa javobni O'ZI yozadi va `false` qaytaradi. Parser matni
-// ("invalid character 'l' looking for ...") mijozga hech narsa bermaydi
-// va ichki tafsilot oqizadi, shuning uchun u UZATILMAYDI.
-//
-// Tana o'lchami `withBodyLimit` bilan 1 MB ga cheklangani uchun
-// dekodlashning o'zi xavf tug'dirmaydi.
-func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
-	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
-		httpError(w, http.StatusBadRequest, errors.New("so'rov formati noto'g'ri"))
-		return false
-	}
-	return true
-}
-
-// rateLimited — cheklovni tekshiradi. Rad etilsa javobni (aniq kutish
-// vaqti bilan) O'ZI yozadi va `true` qaytaradi.
-//
-// Chaqirish: `if rateLimited(w, otpIPLimiter, clientIP(r)) { return }`
-func rateLimited(w http.ResponseWriter, l *ratelimit.Limiter, key string) bool {
-	ok, wait := l.AllowWithWait(key)
-	if ok {
-		return false
-	}
-	tooManyRequests(w, wait)
-	return true
-}
-
-// rateLimitedBoth — ikkita cheklov (odatda IP + global) uchun.
-func rateLimitedBoth(w http.ResponseWriter,
-	a *ratelimit.Limiter, ka string, b *ratelimit.Limiter, kb string) bool {
-	ok, wait := allowBoth(a, ka, b, kb)
-	if ok {
-		return false
-	}
-	tooManyRequests(w, wait)
-	return true
+	httpx.Error(w, authStatus(err, def), err)
 }
 
 // telegramReady / firebaseReady — xizmat sozlanganmi. Sozlanmagan
@@ -127,7 +86,7 @@ func rateLimitedBoth(w http.ResponseWriter,
 // └───────────────────────────────────────────────────────────────────┘
 func (s *Server) emailLoginReady(w http.ResponseWriter) bool {
 	if !s.EmailLoginEnabled {
-		httpError(w, http.StatusNotFound,
+		httpx.Error(w, http.StatusNotFound,
 			errors.New("email orqali kirish yoqilmagan"))
 		return false
 	}
@@ -136,7 +95,7 @@ func (s *Server) emailLoginReady(w http.ResponseWriter) bool {
 
 func (s *Server) telegramReady(w http.ResponseWriter) bool {
 	if s.Telegram == nil || !s.Telegram.Configured() {
-		unavailable(w, "Telegram bot sozlanmagan")
+		httpx.Unavailable(w, "Telegram bot sozlanmagan")
 		return false
 	}
 	return true
@@ -144,7 +103,7 @@ func (s *Server) telegramReady(w http.ResponseWriter) bool {
 
 func (s *Server) firebaseReady(w http.ResponseWriter, what string) bool {
 	if s.Firebase == nil || s.Firebase.ProjectID() == "" {
-		unavailable(w, what+" sozlanmagan")
+		httpx.Unavailable(w, what+" sozlanmagan")
 		return false
 	}
 	return true
@@ -173,7 +132,7 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		var req struct {
 			Phone string `json:"phone"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		// QA akkaunti (ONDEXECOSY-521): IP cheklovi YO'Q — kod SMS emas (pul
@@ -181,10 +140,10 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		// kiradi va IP'ga 5 ta chegarada qotib qolardi. Telefon bo'yicha 60 s
 		// pauza, sutkalik 10 ta kod va global cheklov saqlanadi.
 		if s.AuthSvc.QALoginActive(r.Context(), req.Phone) {
-			if rateLimited(w, otpGlobalLimiter, "global") {
+			if httpx.RateLimited(w, otpGlobalLimiter, "global") {
 				return
 			}
-		} else if rateLimitedBoth(w, otpIPLimiter, clientIP(r), otpGlobalLimiter, "global") {
+		} else if httpx.RateLimitedBoth(w, otpIPLimiter, httpx.ClientIP(r), otpGlobalLimiter, "global") {
 			return
 		}
 		phone, code, err := s.AuthSvc.RequestCode(r.Context(), req.Phone)
@@ -196,7 +155,7 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		if s.DevMode {
 			resp["dev_code"] = code // faqat dev: SMS o'rniga kod javobda
 		}
-		writeJSON(w, http.StatusOK, resp)
+		httpx.WriteJSON(w, http.StatusOK, resp)
 	})
 
 	// POST /auth/register — ro'yxatdan o'tish (image/register.png).
@@ -214,7 +173,7 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 			Password        string `json:"password"`
 			PasswordConfirm string `json:"password_confirm"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		in := users.RegisterInput{
@@ -236,7 +195,7 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		// cheklangani uchun dekodlashning o'zi xavf tug'dirmaydi.
 		v, err := users.ValidateRegisterInput(in)
 		if err != nil {
-			httpError(w, http.StatusBadRequest, err)
+			httpx.Error(w, http.StatusBadRequest, err)
 			return
 		}
 		// EMAIL rejimi bayroq ostida (`emailLoginReady` izohi).
@@ -247,7 +206,7 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		}
 		// Cheklov ASOSIY ISHDAN (Argon2 64 MB, baza, SMS) oldin
 		// sarflanadi — busiz Argon2 ning o'zi DoS vositasi bo'lardi.
-		if rateLimitedBoth(w, otpIPLimiter, clientIP(r), otpGlobalLimiter, "global") {
+		if httpx.RateLimitedBoth(w, otpIPLimiter, httpx.ClientIP(r), otpGlobalLimiter, "global") {
 			return
 		}
 		code, err := s.AuthSvc.Register(r.Context(), in)
@@ -263,7 +222,7 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		if s.devCodeVisible(!v.ByPhone) && code != "" {
 			resp["dev_code"] = code
 		}
-		writeJSON(w, http.StatusCreated, resp)
+		httpx.WriteJSON(w, http.StatusCreated, resp)
 	})
 
 	// POST /auth/login — telefon YOKI email + parol.
@@ -272,14 +231,14 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		// asosiy nishoni. IP bo'yicha VA login (telefon/email) bo'yicha
 		// alohida cheklov: birinchisi bitta manbadan ommaviy urinishni,
 		// ikkinchisi esa ko'p IP'dan bitta akkauntga hujumni to'sadi.
-		if rateLimited(w, loginIPLimiter, clientIP(r)) {
+		if httpx.RateLimited(w, loginIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
 			Login    string `json:"login"` // telefon yoki email
 			Password string `json:"password"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		// UZUNLIK CHEGARASI cheklovchidan OLDIN.
@@ -290,10 +249,10 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		// `MaxEmailLength` dan uzun bo'lmaydi.
 		if len(req.Login) > users.MaxEmailLength ||
 			len(req.Password) > users.MaxPasswordLength {
-			httpError(w, http.StatusUnauthorized, users.ErrInvalidCredentials)
+			httpx.Error(w, http.StatusUnauthorized, users.ErrInvalidCredentials)
 			return
 		}
-		if rateLimited(w, loginAccountLimiter, loginKey(req.Login)) {
+		if httpx.RateLimited(w, loginAccountLimiter, loginKey(req.Login)) {
 			return
 		}
 		amr, u, err := s.AuthSvc.LoginWithPassword(r.Context(), req.Login, req.Password)
@@ -319,14 +278,14 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		// uni to'liq yopish uchun telefon bo'yicha ham cheklov kerak,
 		// lekin u halol foydalanuvchini bloklamasligi uchun kodning
 		// o'z `maxAttempts` mexanizmi bilan birga o'ylanishi kerak.
-		if rateLimited(w, verifyIPLimiter, clientIP(r)) {
+		if httpx.RateLimited(w, verifyIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
 			Phone string `json:"phone"`
 			Code  string `json:"code"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		amr, u, err := s.AuthSvc.Verify(r.Context(), req.Phone, req.Code)
@@ -354,17 +313,17 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		var req struct {
 			Phone string `json:"phone"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		phone, err := users.NormalizePhone(req.Phone)
 		if err != nil {
-			httpError(w, http.StatusBadRequest, err)
+			httpx.Error(w, http.StatusBadRequest, err)
 			return
 		}
 		// SMS'ga qaraganda arzon (pul ketmaydi), lekin cheklovsiz
 		// qoldirilsa bot spam yuborish vositasiga aylanardi.
-		if rateLimited(w, telegramIPLimiter, clientIP(r)) {
+		if httpx.RateLimited(w, telegramIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		// Test akkaunti (`TEST_OTP`): sharhlovchini Telegram'ga
@@ -373,18 +332,18 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		// SMS'siz beradi. Ilovalarda hech narsa o'zgartirilmadi.
 		// QA akkaunti (`users/qa_login.go`) ham shu yo'ldan: kod QA qutisiga.
 		if s.AuthSvc.TestLoginActive(r.Context(), phone) || s.AuthSvc.QALoginActive(r.Context(), phone) {
-			httpError(w, http.StatusConflict,
+			httpx.Error(w, http.StatusConflict,
 				errors.New("bu raqam uchun kod ilovaga to'g'ridan-to'g'ri kiritiladi"))
 			return
 		}
 		link, err := s.Telegram.Start(r.Context(), phone)
 		if err != nil {
 			slog.Warn("telegram: start xatosi", "err", err)
-			httpError(w, http.StatusBadGateway,
+			httpx.Error(w, http.StatusBadGateway,
 				errors.New("Telegram bilan bog'lanib bo'lmadi"))
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"deep_link": link})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"deep_link": link})
 	})
 
 	// POST /auth/firebase — Firebase Phone Auth orqali kirish.
@@ -405,13 +364,13 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		}
 		// Token tekshiruvi RSA imzo hisoblashni talab qiladi — cheklovsiz
 		// bu CPU'ni yeydigan hujum vositasi bo'lardi.
-		if rateLimited(w, loginIPLimiter, clientIP(r)) {
+		if httpx.RateLimited(w, loginIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
 			IDToken string `json:"id_token"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		tok, err := s.Firebase.Verify(r.Context(), req.IDToken)
@@ -425,8 +384,8 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 			// Tafsilot berilmaydi: "kalit topilmadi" / "muddati o'tgan"
 			// kabi farqlar hujumchiga tokenni moslashtirishda yordam
 			// beradi. Server tomonda to'liq sabab log qilinadi.
-			slog.Warn("firebase token rad etildi", "err", err, "ip", clientIP(r))
-			httpError(w, http.StatusUnauthorized, errors.New("tasdiqlash amalga oshmadi"))
+			slog.Warn("firebase token rad etildi", "err", err, "ip", httpx.ClientIP(r))
+			httpx.Error(w, http.StatusUnauthorized, errors.New("tasdiqlash amalga oshmadi"))
 			return
 		}
 		amr, u, err := s.AuthSvc.LoginWithFirebasePhone(r.Context(), tok.Phone)
@@ -450,17 +409,17 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		if !s.telegramReady(w) {
 			return
 		}
-		if rateLimited(w, telegramIPLimiter, clientIP(r)) {
+		if httpx.RateLimited(w, telegramIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		link, token, err := s.Telegram.StartLogin(r.Context())
 		if err != nil {
 			slog.Warn("telegram: login start xatosi", "err", err)
-			httpError(w, http.StatusBadGateway,
+			httpx.Error(w, http.StatusBadGateway,
 				errors.New("Telegram bilan bog'lanib bo'lmadi"))
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"deep_link": link,
 			"token":     token,
 		})
@@ -481,17 +440,17 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		if !s.telegramReady(w) {
 			return
 		}
-		if rateLimited(w, telegramIPLimiter, clientIP(r)) {
+		if httpx.RateLimited(w, telegramIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		link, token, err := s.Telegram.StartLoginWeb(r.Context())
 		if err != nil {
 			slog.Warn("telegram: web login start xatosi", "err", err)
-			httpError(w, http.StatusBadGateway,
+			httpx.Error(w, http.StatusBadGateway,
 				errors.New("Telegram bilan bog'lanib bo'lmadi"))
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"deep_link": link,
 			"token":     token,
 		})
@@ -522,27 +481,27 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		}
 		// Imzo tekshiruvi arzon, lekin cheksiz urinish imzo tanlashga
 		// (va CPU sarfiga) yo'l ochardi.
-		if rateLimitedBoth(w, loginIPLimiter, clientIP(r),
-			telegramPollLimiter, clientIP(r)) {
+		if httpx.RateLimitedBoth(w, loginIPLimiter, httpx.ClientIP(r),
+			telegramPollLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
 			InitData string `json:"init_data"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		// Uzunlik chegarasi: haqiqiy `initData` ~500-1500 belgi.
 		if len(req.InitData) > 4096 {
-			httpError(w, http.StatusBadRequest, errors.New("init_data juda uzun"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("init_data juda uzun"))
 			return
 		}
 		tgUser, err := telegram.ValidateInitData(req.InitData, s.TelegramBotToken, time.Now())
 		if err != nil {
 			// Sabab OSHKOR QILINMAYDI: "imzo noto'g'ri" va "muddati
 			// o'tgan" farqi hujumchiga imzo tanlashda ma'lumot berardi.
-			slog.Warn("miniapp: initData rad etildi", "err", err, "ip", clientIP(r))
-			httpError(w, http.StatusUnauthorized, errors.New("Telegram ma'lumoti tasdiqlanmadi"))
+			slog.Warn("miniapp: initData rad etildi", "err", err, "ip", httpx.ClientIP(r))
+			httpx.Error(w, http.StatusUnauthorized, errors.New("Telegram ma'lumoti tasdiqlanmadi"))
 			return
 		}
 
@@ -554,7 +513,7 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 			if name, e := s.Telegram.BotUsername(r.Context()); e == nil && name != "" {
 				link = "https://t.me/" + name
 			}
-			writeJSON(w, http.StatusConflict, map[string]any{
+			httpx.WriteJSON(w, http.StatusConflict, map[string]any{
 				"error":      "Raqamingiz hali bog'lanmagan",
 				"need":       "share_contact",
 				"bot_link":   link,
@@ -581,22 +540,22 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		}
 		// Polling tez-tez chaqiriladi, shuning uchun cheklov ham
 		// yumshoqroq — lekin cheksiz emas (token topish urinishlari).
-		if rateLimited(w, telegramPollLimiter, clientIP(r)) {
+		if httpx.RateLimited(w, telegramPollLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		token := strings.TrimSpace(r.URL.Query().Get("token"))
 		if token == "" {
-			httpError(w, http.StatusBadRequest, errors.New("token yo'q"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("token yo'q"))
 			return
 		}
 		found, done, _ := s.Telegram.LoginResult(token)
 		if !found {
-			httpError(w, http.StatusNotFound,
+			httpx.Error(w, http.StatusNotFound,
 				errors.New("so'rov eskirgan — qaytadan boshlang"))
 			return
 		}
 		if !done {
-			writeJSON(w, http.StatusOK, map[string]any{"pending": true})
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{"pending": true})
 			return
 		}
 		// `c` — bot yuborgan "OnDex'ga qaytish" havolasidagi maxfiy
@@ -617,7 +576,7 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		if !ok {
 			// Noto'g'ri kalit ham "pending" — javobdagi farqning o'zi
 			// hujumchiga kalit tanlashda ma'lumot berardi.
-			writeJSON(w, http.StatusOK, map[string]any{"pending": true})
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{"pending": true})
 			return
 		}
 		// Raqam TELEGRAM tomonidan tasdiqlangan — telefon oqimi bilan
@@ -647,7 +606,7 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /auth/telegram/return", func(w http.ResponseWriter, r *http.Request) {
 		secret := strings.TrimSpace(r.URL.Query().Get("c"))
 		if secret == "" {
-			httpError(w, http.StatusBadRequest, errors.New("kalit yo'q"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("kalit yo'q"))
 			return
 		}
 		target := "ondex://auth?c=" + url.QueryEscape(secret)
@@ -689,13 +648,13 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		if !s.firebaseReady(w, "Google kirish") {
 			return
 		}
-		if rateLimited(w, loginIPLimiter, clientIP(r)) {
+		if httpx.RateLimited(w, loginIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
 			IDToken string `json:"id_token"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		tok, err := s.Firebase.Verify(r.Context(), req.IDToken)
@@ -703,8 +662,8 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 			err = tok.RequireGoogleEmail()
 		}
 		if err != nil {
-			slog.Warn("google token rad etildi", "err", err, "ip", clientIP(r))
-			httpError(w, http.StatusUnauthorized, errors.New("tasdiqlash amalga oshmadi"))
+			slog.Warn("google token rad etildi", "err", err, "ip", httpx.ClientIP(r))
+			httpx.Error(w, http.StatusUnauthorized, errors.New("tasdiqlash amalga oshmadi"))
 			return
 		}
 		amr, u, err := s.AuthSvc.LoginWithGoogle(r.Context(), tok.Email, tok.Name)
@@ -731,17 +690,17 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		var req struct {
 			Email string `json:"email"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		// Format tekshiruvi cheklovdan OLDIN — noto'g'ri yozilgan
 		// manzil foydalanuvchining kvotasini yoqmasligi kerak
 		// (`/auth/register` dagi bilan bir xil sabab).
 		if _, err := users.NormalizeEmail(req.Email); err != nil {
-			httpError(w, http.StatusBadRequest, err)
+			httpx.Error(w, http.StatusBadRequest, err)
 			return
 		}
-		if rateLimitedBoth(w, emailIPLimiter, clientIP(r), emailGlobalLimiter, "global") {
+		if httpx.RateLimitedBoth(w, emailIPLimiter, httpx.ClientIP(r), emailGlobalLimiter, "global") {
 			return
 		}
 		email, code, err := s.AuthSvc.RequestEmailCode(r.Context(), req.Email)
@@ -753,7 +712,7 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		if s.devCodeVisible(true) {
 			resp["dev_code"] = code
 		}
-		writeJSON(w, http.StatusOK, resp)
+		httpx.WriteJSON(w, http.StatusOK, resp)
 	})
 
 	// POST /auth/email/verify — email kodi -> token.
@@ -765,14 +724,14 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		if !s.emailLoginReady(w) {
 			return
 		}
-		if rateLimited(w, verifyIPLimiter, clientIP(r)) {
+		if httpx.RateLimited(w, verifyIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
 			Email string `json:"email"`
 			Code  string `json:"code"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		amr, u, err := s.AuthSvc.VerifyEmail(r.Context(), req.Email, req.Code)
@@ -793,10 +752,10 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 	// tokenlarini serverda yaroqsiz qiladi.
 	mux.HandleFunc("POST /auth/logout", s.auth(nil,
 		func(w http.ResponseWriter, r *http.Request) {
-			c := claimsFrom(r)
+			c := users.ClaimsFrom(r)
 			s.Revoked.Revoke(r.Context(), c.Subject)
 			slog.Info("sessiya bekor qilindi (chiqish)", "user", c.Subject)
-			writeJSON(w, http.StatusOK, map[string]bool{"logged_out": true})
+			httpx.WriteJSON(w, http.StatusOK, map[string]bool{"logged_out": true})
 		}))
 
 	// GET /config/maps — Google Maps kaliti. Frontend kodida saqlanmaydi:

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/modules/identity"
 	"chustapp/internal/modules/identity/passkey"
@@ -36,7 +37,7 @@ import (
 // merchantAuthReady — merchant kirishi ulanganmi (identity + authz + mfa + shifr kaliti).
 func (s *Server) merchantAuthReady(w http.ResponseWriter) bool {
 	if s.MerchantAuth == nil {
-		unavailable(w, "biznes kabinetiga yangi kirish hali yoqilmagan")
+		httpx.Unavailable(w, "biznes kabinetiga yangi kirish hali yoqilmagan")
 		return false
 	}
 	return true
@@ -47,26 +48,26 @@ func (s *Server) merchantAuthReady(w http.ResponseWriter) bool {
 func respondMerchantAuthError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, identity.ErrMFAInvalid), errors.Is(err, identity.ErrMFATokenInvalid):
-		httpError(w, http.StatusUnauthorized, err)
+		httpx.Error(w, http.StatusUnauthorized, err)
 	case errors.Is(err, identity.ErrMFATooMany):
-		tooManyRequests(w, mfaRetryAfter)
+		httpx.TooManyRequests(w, mfaRetryAfter)
 	case errors.Is(err, identity.ErrAppNotAllowed), errors.Is(err, identity.ErrRealmMismatch),
 		errors.Is(err, identity.ErrPasswordLoginDisabled):
-		httpError(w, http.StatusForbidden, err)
+		httpx.Error(w, http.StatusForbidden, err)
 	case errors.Is(err, identity.ErrUnknownClient):
-		httpError(w, http.StatusBadRequest, err)
+		httpx.Error(w, http.StatusBadRequest, err)
 	default:
 		respondAuthError(w, err, http.StatusUnauthorized)
 	}
 }
 
 func writeOutcome(w http.ResponseWriter, out *identity.Outcome) {
-	noStore(w)
+	httpx.NoStore(w)
 	if out.Tokens != nil {
-		writeJSON(w, http.StatusOK, out.Tokens)
+		httpx.WriteJSON(w, http.StatusOK, out.Tokens)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"mfa_required": true, "mfa_token": out.MFA.Token, "method": out.MFA.Method, "expires_at": out.MFA.ExpiresAt,
 		"passkey": out.MFA.Passkey,
 	})
@@ -76,13 +77,13 @@ func writeOutcome(w http.ResponseWriter, out *identity.Outcome) {
 func respondPasskeyError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, identity.ErrPasskeyDisabled):
-		httpError(w, http.StatusServiceUnavailable, err)
+		httpx.Error(w, http.StatusServiceUnavailable, err)
 	case errors.Is(err, identity.ErrPasskeyState), errors.Is(err, identity.ErrPasskeyNone),
 		errors.Is(err, identity.ErrStepUpRequired), errors.Is(err, identity.ErrPhoneStepUpRequired),
 		errors.Is(err, identity.ErrPasskeyNeedsTOTP), errors.Is(err, passkey.ErrTooMany), errors.Is(err, passkey.ErrExists):
-		httpError(w, http.StatusBadRequest, err)
+		httpx.Error(w, http.StatusBadRequest, err)
 	case errors.Is(err, passkey.ErrNotFound):
-		httpError(w, http.StatusNotFound, err)
+		httpx.Error(w, http.StatusNotFound, err)
 	default:
 		respondMerchantAuthError(w, err)
 	}
@@ -93,11 +94,11 @@ func respondPasskeyError(w http.ResponseWriter, err error) {
 func respondMePasskey(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, identity.ErrMFAInvalid):
-		httpError(w, http.StatusBadRequest, errors.New("kod noto'g'ri"))
+		httpx.Error(w, http.StatusBadRequest, errors.New("kod noto'g'ri"))
 	case errors.Is(err, identity.ErrPasskeyNeedsTOTP):
-		httpError(w, http.StatusBadRequest, err)
+		httpx.Error(w, http.StatusBadRequest, err)
 	case errors.Is(err, users.ErrInvalidCredentials):
-		httpError(w, http.StatusForbidden, errors.New("bu akkauntda passkey qo'shib bo'lmaydi"))
+		httpx.Error(w, http.StatusForbidden, errors.New("bu akkauntda passkey qo'shib bo'lmaydi"))
 	default:
 		respondPasskeyError(w, err)
 	}
@@ -108,14 +109,14 @@ func respondMePasskey(w http.ResponseWriter, err error) {
 // tarmoqdan admin paroli/TOTP'ini terib bo'lmaydi.
 func (s *Server) mfaIPAllowed(w http.ResponseWriter, r *http.Request, mfaToken string) bool {
 	if identity.IsAdminClient(s.MerchantAuth.MFATokenClient(mfaToken)) && !s.adminIPAllowed(r) {
-		httpError(w, http.StatusForbidden, errAdminIPDenied)
+		httpx.Error(w, http.StatusForbidden, errAdminIPDenied)
 		return false
 	}
 	return true
 }
 
 func merchantMeta(r *http.Request, device string) identity.Meta {
-	return identity.Meta{IP: clientIP(r), UserAgent: r.UserAgent(), DeviceName: device}
+	return identity.Meta{IP: httpx.ClientIP(r), UserAgent: r.UserAgent(), DeviceName: device}
 }
 
 // mfaIPLimiter — ikkinchi bosqich endpointlari (akkaunt bo'yicha blok
@@ -135,7 +136,7 @@ const mfaRetryAfter = 15 * time.Minute
 
 func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v2/auth/merchant/password", func(w http.ResponseWriter, r *http.Request) {
-		if !s.merchantAuthReady(w) || rateLimited(w, loginIPLimiter, clientIP(r)) {
+		if !s.merchantAuthReady(w) || httpx.RateLimited(w, loginIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
@@ -144,14 +145,14 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			ClientID   string `json:"client_id"`
 			DeviceName string `json:"device_name"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		if len(req.Phone) > users.MaxEmailLength || len(req.Password) > users.MaxPasswordLength {
-			httpError(w, http.StatusUnauthorized, users.ErrInvalidCredentials)
+			httpx.Error(w, http.StatusUnauthorized, users.ErrInvalidCredentials)
 			return
 		}
-		if rateLimited(w, loginAccountLimiter, loginKey(req.Phone)) {
+		if httpx.RateLimited(w, loginAccountLimiter, loginKey(req.Phone)) {
 			return
 		}
 		out, err := s.MerchantAuth.LoginPassword(r.Context(), req.Phone, req.Password, req.ClientID,
@@ -164,7 +165,7 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("POST /v2/auth/merchant/otp/verify", func(w http.ResponseWriter, r *http.Request) {
-		if !s.merchantAuthReady(w) || rateLimited(w, verifyIPLimiter, clientIP(r)) {
+		if !s.merchantAuthReady(w) || httpx.RateLimited(w, verifyIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
@@ -173,7 +174,7 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			ClientID   string `json:"client_id"`
 			DeviceName string `json:"device_name"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		out, err := s.MerchantAuth.LoginCode(r.Context(), req.Phone, req.Code, req.ClientID, merchantMeta(r, req.DeviceName))
@@ -188,11 +189,11 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 	// Keyingi bosqichlar umumiy /v2/auth/mfa/* orqali (mfa_token ichida
 	// klient = admin-web, realm akkauntdan).
 	mux.HandleFunc("POST /v2/auth/admin/otp/verify", func(w http.ResponseWriter, r *http.Request) {
-		if !s.merchantAuthReady(w) || rateLimited(w, verifyIPLimiter, clientIP(r)) {
+		if !s.merchantAuthReady(w) || httpx.RateLimited(w, verifyIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		if !s.adminIPAllowed(r) {
-			httpError(w, http.StatusForbidden, errAdminIPDenied)
+			httpx.Error(w, http.StatusForbidden, errAdminIPDenied)
 			return
 		}
 		var req struct {
@@ -202,7 +203,7 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			// ClientID — admin-web (Windows) yoki admin-panel-web (web BFF majburlaydi).
 			ClientID string `json:"client_id"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		out, err := s.MerchantAuth.AdminLoginCode(r.Context(), req.Phone, req.Code, req.ClientID, merchantMeta(r, req.DeviceName))
@@ -222,15 +223,15 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 		DeviceName string `json:"device_name"`
 	}
 	decodeMFA := func(w http.ResponseWriter, r *http.Request) (*mfaReq, bool) {
-		if !s.merchantAuthReady(w) || rateLimited(w, mfaIPLimiter, clientIP(r)) {
+		if !s.merchantAuthReady(w) || httpx.RateLimited(w, mfaIPLimiter, httpx.ClientIP(r)) {
 			return nil, false
 		}
 		var req mfaReq
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return nil, false
 		}
 		if len(req.MFAToken) > maxSecretLen || len(req.Code) > 64 || len(req.Password) > users.MaxPasswordLength {
-			httpError(w, http.StatusUnauthorized, identity.ErrMFATokenInvalid)
+			httpx.Error(w, http.StatusUnauthorized, identity.ErrMFATokenInvalid)
 			return nil, false
 		}
 		if !s.mfaIPAllowed(w, r, req.MFAToken) {
@@ -259,7 +260,7 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 	// password_set — parolsiz egasi kod bilan kirgach parolni O'RNATADI
 	// (keyin TOTP ulash). Faqat amr=otp va parol hali yo'q akkauntda.
 	mux.HandleFunc("POST /v2/auth/mfa/password", func(w http.ResponseWriter, r *http.Request) {
-		if !s.merchantAuthReady(w) || rateLimited(w, mfaIPLimiter, clientIP(r)) {
+		if !s.merchantAuthReady(w) || httpx.RateLimited(w, mfaIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
@@ -267,12 +268,12 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			Password        string `json:"password"`
 			PasswordConfirm string `json:"password_confirm"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		if len(req.MFAToken) > maxSecretLen || len(req.Password) > users.MaxPasswordLength ||
 			len(req.PasswordConfirm) > users.MaxPasswordLength {
-			httpError(w, http.StatusUnauthorized, identity.ErrMFATokenInvalid)
+			httpx.Error(w, http.StatusUnauthorized, identity.ErrMFATokenInvalid)
 			return
 		}
 		if !s.mfaIPAllowed(w, r, req.MFAToken) {
@@ -282,7 +283,7 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			merchantMeta(r, ""))
 		if err != nil {
 			if users.IsUserFacing(err) {
-				httpError(w, http.StatusBadRequest, err) // zaif parol, mos kelmaydi
+				httpx.Error(w, http.StatusBadRequest, err) // zaif parol, mos kelmaydi
 				return
 			}
 			respondMerchantAuthError(w, err)
@@ -301,8 +302,8 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			respondMerchantAuthError(w, err)
 			return
 		}
-		noStore(w)
-		writeJSON(w, http.StatusOK, tok)
+		httpx.NoStore(w)
+		httpx.WriteJSON(w, http.StatusOK, tok)
 	})
 
 	// Passkey (AUD-4) — method=totp bosqichida muqobil: avval so'rov
@@ -310,17 +311,17 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 	// Faqat kirish sahifasi manzilida (origin) ishlaydi — fishing domenida
 	// yaratilgan imzo rad etiladi.
 	mux.HandleFunc("POST /v2/auth/mfa/passkey/options", func(w http.ResponseWriter, r *http.Request) {
-		if !s.merchantAuthReady(w) || rateLimited(w, passkeyIPLimiter, clientIP(r)) {
+		if !s.merchantAuthReady(w) || httpx.RateLimited(w, passkeyIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
 			MFAToken string `json:"mfa_token"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		if len(req.MFAToken) > maxSecretLen {
-			httpError(w, http.StatusUnauthorized, identity.ErrMFATokenInvalid)
+			httpx.Error(w, http.StatusUnauthorized, identity.ErrMFATokenInvalid)
 			return
 		}
 		if !s.mfaIPAllowed(w, r, req.MFAToken) {
@@ -331,12 +332,12 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			respondPasskeyError(w, err)
 			return
 		}
-		noStore(w)
-		writeJSON(w, http.StatusOK, map[string]any{"public_key": opts.Response, "state": state})
+		httpx.NoStore(w)
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"public_key": opts.Response, "state": state})
 	})
 
 	mux.HandleFunc("POST /v2/auth/mfa/passkey", func(w http.ResponseWriter, r *http.Request) {
-		if !s.merchantAuthReady(w) || rateLimited(w, passkeyIPLimiter, clientIP(r)) {
+		if !s.merchantAuthReady(w) || httpx.RateLimited(w, passkeyIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
@@ -345,11 +346,11 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			Credential json.RawMessage `json:"credential"`
 			DeviceName string          `json:"device_name"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		if len(req.MFAToken) > maxSecretLen || len(req.State) > 16<<10 || len(req.Credential) == 0 {
-			httpError(w, http.StatusUnauthorized, identity.ErrMFATokenInvalid)
+			httpx.Error(w, http.StatusUnauthorized, identity.ErrMFATokenInvalid)
 			return
 		}
 		if !s.mfaIPAllowed(w, r, req.MFAToken) {
@@ -361,8 +362,8 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			respondPasskeyError(w, err)
 			return
 		}
-		noStore(w)
-		writeJSON(w, http.StatusOK, tok)
+		httpx.NoStore(w)
+		httpx.WriteJSON(w, http.StatusOK, tok)
 	})
 
 	// PK-1/PK-2: ilova ICHIDAN passkey boshqarish (Windows, Android, iOS) —
@@ -371,17 +372,17 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 	// Admin: IP ro'yxati + kuchli ikkinchi omil bilan ochilgan sessiya.
 	me := func(next func(w http.ResponseWriter, r *http.Request, c *identity.AccessClaims)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if !s.merchantAuthReady(w) || rateLimited(w, passkeyIPLimiter, clientIP(r)) {
+			if !s.merchantAuthReady(w) || httpx.RateLimited(w, passkeyIPLimiter, httpx.ClientIP(r)) {
 				return
 			}
 			s.authV2([]users.Realm{users.RealmMerchant, users.RealmCustomer, users.RealmPlatform},
 				func(w http.ResponseWriter, r *http.Request) {
 					c := claimsV2From(r)
 					if c.Realm == users.RealmPlatform && (!s.adminIPAllowed(r) || !identity.StrongAMR(c.AMR)) {
-						httpError(w, http.StatusForbidden, errAdminIPDenied)
+						httpx.Error(w, http.StatusForbidden, errAdminIPDenied)
 						return
 					}
-					noStore(w)
+					httpx.NoStore(w)
 					next(w, r, c)
 				})(w, r)
 		}
@@ -392,17 +393,17 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			respondPasskeyError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"passkeys": list, "rp_id": s.MerchantAuth.PasskeyRPID()})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"passkeys": list, "rp_id": s.MerchantAuth.PasskeyRPID()})
 	}))
 	mux.HandleFunc("POST /v2/me/passkeys/options", me(func(w http.ResponseWriter, r *http.Request, c *identity.AccessClaims) {
 		var body struct {
 			Code string `json:"code"`
 		}
-		if !decodeJSON(w, r, &body) {
+		if !httpx.DecodeJSON(w, r, &body) {
 			return
 		}
 		if len(body.Code) > 32 {
-			httpError(w, http.StatusBadRequest, errors.New("maydon juda uzun"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("maydon juda uzun"))
 			return
 		}
 		opts, state, err := s.MerchantAuth.PasskeyRegisterOptions(r.Context(), c.Subject, body.Code, merchantMeta(r, ""))
@@ -410,7 +411,7 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			respondMePasskey(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"public_key": opts.Response, "state": state})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"public_key": opts.Response, "state": state})
 	}))
 	mux.HandleFunc("POST /v2/me/passkeys", me(func(w http.ResponseWriter, r *http.Request, c *identity.AccessClaims) {
 		var body struct {
@@ -418,11 +419,11 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			Credential json.RawMessage `json:"credential"`
 			Name       string          `json:"name"`
 		}
-		if !decodeJSON(w, r, &body) {
+		if !httpx.DecodeJSON(w, r, &body) {
 			return
 		}
 		if len(body.State) > 16<<10 || len(body.Name) > 256 || len(body.Credential) == 0 {
-			httpError(w, http.StatusBadRequest, identity.ErrPasskeyState)
+			httpx.Error(w, http.StatusBadRequest, identity.ErrPasskeyState)
 			return
 		}
 		v, err := s.MerchantAuth.PasskeyRegister(r.Context(), c.Subject, body.State, body.Credential, body.Name, merchantMeta(r, ""))
@@ -430,25 +431,25 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			respondMePasskey(w, err)
 			return
 		}
-		writeJSON(w, http.StatusCreated, v)
+		httpx.WriteJSON(w, http.StatusCreated, v)
 	}))
 	mux.HandleFunc("POST /v2/me/passkeys/delete", me(func(w http.ResponseWriter, r *http.Request, c *identity.AccessClaims) {
 		var body struct {
 			ID   string `json:"id"`
 			Code string `json:"code"`
 		}
-		if !decodeJSON(w, r, &body) {
+		if !httpx.DecodeJSON(w, r, &body) {
 			return
 		}
 		if body.ID == "" || len(body.ID) > 1400 || len(body.Code) > 32 {
-			httpError(w, http.StatusBadRequest, errors.New("passkey ko'rsatilmagan"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("passkey ko'rsatilmagan"))
 			return
 		}
 		if err := s.MerchantAuth.DeletePasskey(r.Context(), c.Subject, body.ID, body.Code, merchantMeta(r, "")); err != nil {
 			respondMePasskey(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+		httpx.WriteJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 	}))
 
 	// PK-1: native ilovalarni RP domeniga bog'lash. ondex.uz (Next.js)
@@ -478,18 +479,18 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 	// allowCredentials bo'sh (brauzer qurilmadagi kalitni o'zi taklif qiladi),
 	// ya'ni telefon raqami so'ralmaydi va akkaunt mavjudligi oshkor bo'lmaydi.
 	mux.HandleFunc("POST /v2/auth/passkey/options", func(w http.ResponseWriter, r *http.Request) {
-		if !s.merchantAuthReady(w) || rateLimited(w, passkeyIPLimiter, clientIP(r)) {
+		if !s.merchantAuthReady(w) || httpx.RateLimited(w, passkeyIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
 			ClientID string `json:"client_id"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		// PK-2: admin passkey kirishi ham ADMIN_ALLOWED_CIDRS bilan cheklangan.
 		if identity.IsAdminClient(req.ClientID) && !s.adminIPAllowed(r) {
-			httpError(w, http.StatusForbidden, errAdminIPDenied)
+			httpx.Error(w, http.StatusForbidden, errAdminIPDenied)
 			return
 		}
 		opts, state, err := s.MerchantAuth.PasskeyDiscoverOptions(r.Context(), req.ClientID)
@@ -497,12 +498,12 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			respondPasskeyError(w, err)
 			return
 		}
-		noStore(w)
-		writeJSON(w, http.StatusOK, map[string]any{"public_key": opts.Response, "state": state})
+		httpx.NoStore(w)
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"public_key": opts.Response, "state": state})
 	})
 
 	mux.HandleFunc("POST /v2/auth/passkey/login", func(w http.ResponseWriter, r *http.Request) {
-		if !s.merchantAuthReady(w) || rateLimited(w, passkeyIPLimiter, clientIP(r)) {
+		if !s.merchantAuthReady(w) || httpx.RateLimited(w, passkeyIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
@@ -511,15 +512,15 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			Credential json.RawMessage `json:"credential"`
 			DeviceName string          `json:"device_name"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		if len(req.State) > 16<<10 || len(req.Credential) == 0 {
-			httpError(w, http.StatusBadRequest, identity.ErrPasskeyState)
+			httpx.Error(w, http.StatusBadRequest, identity.ErrPasskeyState)
 			return
 		}
 		if identity.IsAdminClient(req.ClientID) && !s.adminIPAllowed(r) {
-			httpError(w, http.StatusForbidden, errAdminIPDenied)
+			httpx.Error(w, http.StatusForbidden, errAdminIPDenied)
 			return
 		}
 		out, err := s.MerchantAuth.PasskeyDiscoverLogin(r.Context(), req.ClientID, req.State, req.Credential,
@@ -541,10 +542,10 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			respondMerchantAuthError(w, err)
 			return
 		}
-		noStore(w)
+		httpx.NoStore(w)
 		// qr_png — QR rasm serverda chiziladi (data: URI): kalit uchinchi
 		// tomon QR xizmatiga ketmaydi; web kirish sahifasi shuni ko'rsatadi.
-		writeJSON(w, http.StatusOK, map[string]string{"secret": en.Secret, "otpauth_uri": en.URI, "qr_png": qrDataURI(en.URI)})
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"secret": en.Secret, "otpauth_uri": en.URI, "qr_png": qrDataURI(en.URI)})
 	})
 
 	mux.HandleFunc("POST /v2/auth/mfa/totp/confirm", func(w http.ResponseWriter, r *http.Request) {
@@ -557,7 +558,7 @@ func (s *Server) registerMerchantAuthRoutes(mux *http.ServeMux) {
 			respondMerchantAuthError(w, err)
 			return
 		}
-		noStore(w)
-		writeJSON(w, http.StatusOK, map[string]any{"tokens": tok, "recovery_codes": codes})
+		httpx.NoStore(w)
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"tokens": tok, "recovery_codes": codes})
 	})
 }

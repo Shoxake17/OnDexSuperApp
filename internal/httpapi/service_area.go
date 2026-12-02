@@ -2,18 +2,13 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/catalog/banners"
+	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders/delivery"
 )
-
-// errOutsideServiceArea — manzil hech bir xizmat shahrida emas. Matn
-// shaharlarni sanamaydi: ro'yxat `delivery.Cities` da, xabar esa
-// shahar qo'shilganda eskirib qolmasligi kerak.
-var errOutsideServiceArea = errors.New("bu manzilga hozircha yetkazmaymiz — xizmat hududidan tashqarida")
 
 // checkRestaurantServes — restoran mijoz manzili joylashgan SHAHARGA
 // yetkaza oladimi (`delivery.CheckServes` izohiga qarang).
@@ -66,7 +61,7 @@ func (s *Server) visibleRestaurants(r *http.Request, list []*catalog.Restaurant)
 	if r.URL.Query().Get("for_me") != "1" {
 		return list
 	}
-	c := claimsFrom(r)
+	c := users.ClaimsFrom(r)
 	if c == nil || c.Subject == "" {
 		return list
 	}
@@ -99,7 +94,7 @@ func (s *Server) visibleBanners(r *http.Request, list []*banners.Banner) []*bann
 	if r.URL.Query().Get("for_me") != "1" {
 		return list
 	}
-	c := claimsFrom(r)
+	c := users.ClaimsFrom(r)
 	if c == nil || c.Subject == "" {
 		return list
 	}
@@ -124,14 +119,4 @@ func (s *Server) visibleBanners(r *http.Request, list []*banners.Banner) []*bann
 		}
 	}
 	return out
-}
-
-// writeServesError — `checkRestaurantServes` xatosini HTTP javobiga
-// aylantiradi: boshqa shahar — mijozning xatosi (400), qolgani — ichki.
-func writeServesError(w http.ResponseWriter, err error) {
-	if errors.Is(err, delivery.ErrOtherCity) {
-		httpError(w, http.StatusBadRequest, err)
-		return
-	}
-	httpError(w, http.StatusInternalServerError, err)
 }

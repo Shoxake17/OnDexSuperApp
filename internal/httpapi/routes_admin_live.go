@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders"
 	"chustapp/internal/modules/reservation"
@@ -102,7 +103,7 @@ func (s *Server) registerAdminLiveRoutes(mux *http.ServeMux) {
 			now := time.Now()
 			rests, err := s.CatalogRepo.ListRestaurants(ctx)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			out := make([]*liveRestaurant, 0, len(rests))
@@ -115,7 +116,7 @@ func (s *Server) registerAdminLiveRoutes(mux *http.ServeMux) {
 			}
 			recent, err := s.OrderRepo.ListRecent(ctx, 2000)
 			if err != nil {
-				httpError(w, http.StatusInternalServerError, err)
+				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
 			for _, o := range recent {
@@ -160,6 +161,6 @@ func (s *Server) registerAdminLiveRoutes(mux *http.ServeMux) {
 				}
 				return out[i].ActiveTotal > out[j].ActiveTotal
 			})
-			writeJSON(w, http.StatusOK, map[string]any{"generated_at": now.UTC(), "restaurants": out})
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{"generated_at": now.UTC(), "restaurants": out})
 		}))
 }

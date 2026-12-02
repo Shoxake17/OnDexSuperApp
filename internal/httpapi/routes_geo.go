@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/orders/tracking"
 )
@@ -37,13 +39,13 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 			lat, errLat := strconv.ParseFloat(r.URL.Query().Get("lat"), 64)
 			lng, errLng := strconv.ParseFloat(r.URL.Query().Get("lng"), 64)
 			if errLat != nil || errLng != nil {
-				httpError(w, http.StatusBadRequest, errors.New("lat/lng noto'g'ri"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("lat/lng noto'g'ri"))
 				return
 			}
 			// GOOGLE_MAP=false: avval OnDexMap; u ma'lumot bermasa yoki yiqilgan
 			// bo'lsa — pastdagi Google zanjiri.
 			if addr, ok := s.ondexReverse(r.Context(), lat, lng); ok {
-				writeJSON(w, http.StatusOK, map[string]string{"address": addr})
+				httpx.WriteJSON(w, http.StatusOK, map[string]string{"address": addr})
 				return
 			}
 			// DIQQAT: bu yerda GOOGLE_MAPS_API_KEY emas, ALOHIDA
@@ -55,7 +57,7 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 			// kalitda birga bo'la olmaydi.
 			key := os.Getenv("GOOGLE_GEOCODING_API_KEY")
 			if key == "" {
-				unavailable(w, "geokodlash kaliti sozlanmagan (.env: GOOGLE_GEOCODING_API_KEY)")
+				httpx.Unavailable(w, "geokodlash kaliti sozlanmagan (.env: GOOGLE_GEOCODING_API_KEY)")
 				return
 			}
 			geoURL := "https://maps.googleapis.com/maps/api/geocode/json" +
@@ -66,7 +68,7 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 			// chegarasi bir joyda (`geoclient.go`, bug.md 21-band).
 			var data geocodeResponse
 			if err := fetchGeoJSON(r.Context(), geoURL, &data); err != nil {
-				httpError(w, http.StatusBadGateway, err)
+				httpx.Error(w, http.StatusBadGateway, err)
 				return
 			}
 			if data.Status != "OK" && data.Status != "ZERO_RESULTS" {
@@ -88,7 +90,7 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 					address = dgisAddr
 				}
 			}
-			writeJSON(w, http.StatusOK, map[string]string{"address": address})
+			httpx.WriteJSON(w, http.StatusOK, map[string]string{"address": address})
 		})))
 
 	// GET /geocode/autocomplete?input=.. — manzil qidiruv takliflari (Google
@@ -98,16 +100,16 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 		rateLimitedGeo(func(w http.ResponseWriter, r *http.Request) {
 			input := strings.TrimSpace(r.URL.Query().Get("input"))
 			if input == "" {
-				writeJSON(w, http.StatusOK, []map[string]string{})
+				httpx.WriteJSON(w, http.StatusOK, []map[string]string{})
 				return
 			}
 			if out, ok := s.ondexSuggestions(r.Context(), input); ok {
-				writeJSON(w, http.StatusOK, out)
+				httpx.WriteJSON(w, http.StatusOK, out)
 				return
 			}
 			key := os.Getenv("GOOGLE_GEOCODING_API_KEY")
 			if key == "" {
-				unavailable(w, "geokodlash kaliti sozlanmagan (.env: GOOGLE_GEOCODING_API_KEY)")
+				httpx.Unavailable(w, "geokodlash kaliti sozlanmagan (.env: GOOGLE_GEOCODING_API_KEY)")
 				return
 			}
 			acURL := "https://maps.googleapis.com/maps/api/place/autocomplete/json" +
@@ -121,7 +123,7 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 				} `json:"predictions"`
 			}
 			if err := fetchGeoJSON(r.Context(), acURL, &data); err != nil {
-				httpError(w, http.StatusBadGateway, err)
+				httpx.Error(w, http.StatusBadGateway, err)
 				return
 			}
 			// Google xatosini foydalanuvchiga ko'rsatmaymiz (ichki tafsilot
@@ -138,7 +140,7 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 					"place_id":    p.PlaceID,
 				})
 			}
-			writeJSON(w, http.StatusOK, out)
+			httpx.WriteJSON(w, http.StatusOK, out)
 		})))
 
 	// GET /geocode/place?place_id=.. — tanlangan taklif uchun aniq koordinata
@@ -147,22 +149,22 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 		rateLimitedGeo(func(w http.ResponseWriter, r *http.Request) {
 			placeID := strings.TrimSpace(r.URL.Query().Get("place_id"))
 			if placeID == "" {
-				httpError(w, http.StatusBadRequest, errors.New("place_id kerak"))
+				httpx.Error(w, http.StatusBadRequest, errors.New("place_id kerak"))
 				return
 			}
 			// OnDexMap taklifi: koordinata va matn ID ichida (mapsconfig.go).
 			if strings.HasPrefix(placeID, ondexPlacePrefix) {
 				lat, lng, text, ok := parseOndexPlaceID(placeID)
 				if !ok {
-					httpError(w, http.StatusBadRequest, errors.New("place_id noto'g'ri"))
+					httpx.Error(w, http.StatusBadRequest, errors.New("place_id noto'g'ri"))
 					return
 				}
-				writeJSON(w, http.StatusOK, map[string]any{"lat": lat, "lng": lng, "address": text})
+				httpx.WriteJSON(w, http.StatusOK, map[string]any{"lat": lat, "lng": lng, "address": text})
 				return
 			}
 			key := os.Getenv("GOOGLE_GEOCODING_API_KEY")
 			if key == "" {
-				unavailable(w, "geokodlash kaliti sozlanmagan (.env: GOOGLE_GEOCODING_API_KEY)")
+				httpx.Unavailable(w, "geokodlash kaliti sozlanmagan (.env: GOOGLE_GEOCODING_API_KEY)")
 				return
 			}
 			detURL := "https://maps.googleapis.com/maps/api/place/details/json" +
@@ -181,14 +183,14 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 				} `json:"result"`
 			}
 			if err := fetchGeoJSON(r.Context(), detURL, &data); err != nil {
-				httpError(w, http.StatusBadGateway, err)
+				httpx.Error(w, http.StatusBadGateway, err)
 				return
 			}
 			if data.Status != "OK" {
-				httpError(w, http.StatusBadGateway, errors.New("manzil topilmadi"))
+				httpx.Error(w, http.StatusBadGateway, errors.New("manzil topilmadi"))
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]any{
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{
 				"lat":     data.Result.Geometry.Location.Lat,
 				"lng":     data.Result.Geometry.Location.Lng,
 				"address": data.Result.FormattedAddress,
@@ -209,32 +211,32 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 			destLat, errDLat := strconv.ParseFloat(r.URL.Query().Get("dest_lat"), 64)
 			destLng, errDLng := strconv.ParseFloat(r.URL.Query().Get("dest_lng"), 64)
 			if errOLat != nil || errOLng != nil || errDLat != nil || errDLng != nil {
-				httpError(w, http.StatusBadRequest,
+				httpx.Error(w, http.StatusBadRequest,
 					errors.New("origin_lat/origin_lng/dest_lat/dest_lng noto'g'ri"))
 				return
 			}
 			// Google so'rovi `directions.go` da — mijoz kuzatuvi
 			// (`GET /orders/{id}/tracking`) ham AYNAN shu funksiyadan o'tadi.
-			res, err := s.routeBetween(r.Context(), directionsCourierRoute, claimsFrom(r).Subject,
+			res, err := s.routeBetween(r.Context(), directionsCourierRoute, users.ClaimsFrom(r).Subject,
 				tracking.Point{Lat: originLat, Lng: originLng},
 				tracking.Point{Lat: destLat, Lng: destLng},
 				r.URL.Query().Get("mode"))
 			switch {
 			case errors.Is(err, errDirectionsKeyMissing):
-				httpError(w, http.StatusServiceUnavailable, err)
+				httpx.Error(w, http.StatusServiceUnavailable, err)
 				return
 			case errors.Is(err, errNoRoute):
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			case err != nil:
-				httpError(w, http.StatusBadGateway, err)
+				httpx.Error(w, http.StatusBadGateway, err)
 				return
 			}
 			steps := res.Steps
 			if steps == nil {
 				steps = []RouteStep{}
 			}
-			writeJSON(w, http.StatusOK, map[string]any{
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{
 				"points":           res.Points,
 				"distance_meters":  res.DistanceMeters,
 				"duration_seconds": res.DurationSeconds,
@@ -248,3 +250,25 @@ func (s *Server) registerGeoRoutes(mux *http.ServeMux) {
 	// users.User'da umuman saqlanmaydi, shuning uchun to'liq obyektni
 	// qaytarish xavfsiz (bir xil ma'lumot /auth/verify'da ham qaytadi).
 }
+
+func rateLimitedGeo(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		key := httpx.ClientIP(r)
+		if c := users.ClaimsFrom(r); c != nil && c.Subject != "" {
+			key = c.Subject
+		}
+		if ok, wait := httpx.AllowBoth(geoUserLimiter, key, geoIPLimiter, httpx.ClientIP(r)); !ok {
+			httpx.TooManyRequests(w, wait)
+			return
+		}
+		next(w, r)
+	}
+}
+
+// Geokodlash: har akkauntga daqiqasiga ~30 (portlash 30) —
+// manzil tanlashda xarita surilganda bir necha so'rov normal,
+// lekin sikl bilan minglab chaqirish to'xtatiladi.
+var geoUserLimiter = ratelimit.New(0.5, 30).Shared("geoUserLimiter")
+
+// Qo'shimcha IP cheklovi — bitta hujumchi ko'p akkaunt yaratsa ham.
+var geoIPLimiter = ratelimit.New(1, 60).Shared("geoIPLimiter")

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/kit/qasandbox"
 	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/modules/identity"
 	"chustapp/internal/modules/identity/users"
@@ -35,7 +37,7 @@ const claimsV2Key ctxKey = 1
 // identityReady — markaziy sessiya xizmati ulanganmi.
 func (s *Server) identityReady(w http.ResponseWriter) bool {
 	if s.Identity == nil {
-		unavailable(w, "yangi kirish tizimi hali yoqilmagan")
+		httpx.Unavailable(w, "yangi kirish tizimi hali yoqilmagan")
 		return false
 	}
 	return true
@@ -51,21 +53,21 @@ func (s *Server) authV2(realms []users.Realm, next http.HandlerFunc) http.Handle
 		}
 		h := r.Header.Get("Authorization")
 		if !strings.HasPrefix(h, "Bearer ") {
-			httpError(w, http.StatusUnauthorized, errors.New("Authorization: Bearer <token> talab qilinadi"))
+			httpx.Error(w, http.StatusUnauthorized, errors.New("Authorization: Bearer <token> talab qilinadi"))
 			return
 		}
 		c, err := s.Identity.Authenticate(r.Context(), strings.TrimPrefix(h, "Bearer "), realms...)
 		if err != nil {
 			if errors.Is(err, identity.ErrTokenInvalid) {
-				httpError(w, http.StatusUnauthorized, errors.New("sessiya tugagan — qaytadan kiring"))
+				httpx.Error(w, http.StatusUnauthorized, errors.New("sessiya tugagan — qaytadan kiring"))
 				return
 			}
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		// ONDEXECOSY-510: QA admin (platform realmi) faqat o'qiydi.
 		if c.Realm == users.RealmPlatform && s.qaAdminReadOnly(r, c.Subject) {
-			httpError(w, http.StatusForbidden, errQAAdminReadOnly)
+			httpx.Error(w, http.StatusForbidden, qasandbox.ErrQAAdminReadOnly)
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), claimsV2Key, c)))
@@ -75,12 +77,6 @@ func (s *Server) authV2(realms []users.Realm, next http.HandlerFunc) http.Handle
 func claimsV2From(r *http.Request) *identity.AccessClaims {
 	c, _ := r.Context().Value(claimsV2Key).(*identity.AccessClaims)
 	return c
-}
-
-// noStore — token javoblari hech qayerda keshlanmasin (RFC 6749 5.1).
-func noStore(w http.ResponseWriter) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Pragma", "no-cache")
 }
 
 type sessionView struct {
@@ -100,7 +96,7 @@ func (s *Server) registerAuthV2Routes(mux *http.ServeMux) {
 		}
 		body, err := s.Identity.Issuer().Keys().JWKS()
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		// Ochiq ma'lumot, lekin kalit rotatsiyasi tez yetib borishi uchun qisqa kesh.
@@ -113,7 +109,7 @@ func (s *Server) registerAuthV2Routes(mux *http.ServeMux) {
 		if !s.identityReady(w) {
 			return
 		}
-		if rateLimited(w, refreshIPLimiter, clientIP(r)) {
+		if httpx.RateLimited(w, refreshIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		var req struct {
@@ -122,25 +118,25 @@ func (s *Server) registerAuthV2Routes(mux *http.ServeMux) {
 			// (ONDEXECOSY-550). Eski klientlar yubormaydi — avvalgi qoida.
 			RetryKey string `json:"retry_key"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
-		noStore(w)
+		httpx.NoStore(w)
 		tok, err := s.Identity.RefreshPublic(r.Context(), req.RefreshToken,
-			identity.Meta{IP: clientIP(r), UserAgent: r.UserAgent(), RetryKey: req.RetryKey})
+			identity.Meta{IP: httpx.ClientIP(r), UserAgent: r.UserAgent(), RetryKey: req.RetryKey})
 		switch {
 		case err == nil:
-			writeJSON(w, http.StatusOK, tok)
+			httpx.WriteJSON(w, http.StatusOK, tok)
 		case errors.Is(err, identity.ErrRefreshInvalid), errors.Is(err, identity.ErrRefreshReuse):
-			httpError(w, http.StatusUnauthorized, err)
+			httpx.Error(w, http.StatusUnauthorized, err)
 		default:
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 		}
 	})
 
 	mux.HandleFunc("POST /v2/auth/logout", s.authV2(nil, func(w http.ResponseWriter, r *http.Request) {
 		if err := s.Identity.Logout(r.Context(), claimsV2From(r)); err != nil && !errors.Is(err, identity.ErrNotFound) {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -150,7 +146,7 @@ func (s *Server) registerAuthV2Routes(mux *http.ServeMux) {
 		c := claimsV2From(r)
 		list, err := s.Identity.ListSessions(r.Context(), c.Subject)
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		out := make([]sessionView, 0, len(list))
@@ -158,7 +154,7 @@ func (s *Server) registerAuthV2Routes(mux *http.ServeMux) {
 			out = append(out, sessionView{ID: x.ID, ClientID: x.ClientID, DeviceName: x.DeviceName,
 				UserAgent: x.UserAgent, CreatedAt: x.CreatedAt, LastUsedAt: x.LastUsedAt, Current: x.ID == c.SessionID})
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"sessions": out})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"sessions": out})
 	}))
 
 	mux.HandleFunc("DELETE /v2/auth/sessions/{id}", s.authV2(nil, func(w http.ResponseWriter, r *http.Request) {
@@ -169,9 +165,9 @@ func (s *Server) registerAuthV2Routes(mux *http.ServeMux) {
 			w.WriteHeader(http.StatusNoContent)
 		case errors.Is(err, identity.ErrNotFound):
 			// Begona yoki mavjud bo'lmagan sessiya — bir xil javob.
-			httpError(w, http.StatusNotFound, errors.New("sessiya topilmadi"))
+			httpx.Error(w, http.StatusNotFound, errors.New("sessiya topilmadi"))
 		default:
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 		}
 	}))
 }

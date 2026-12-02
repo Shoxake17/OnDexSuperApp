@@ -4,7 +4,9 @@ import (
 	"context"
 	"time"
 
+	"chustapp/internal/modules/notify"
 	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/reservation/reservationhttp"
 	"chustapp/internal/modules/tablebill"
 )
 
@@ -84,7 +86,7 @@ type tbPayments struct{ s *Server }
 func (a tbPayments) StartShare(ctx context.Context, shareID, customerID, restaurantID, channel string) (*tablebill.PayLink, error) {
 	// Restoran onlayn kartani o'chirgan bo'lsa ulush karta bilan to'lanmaydi
 	// (ONDEXECOSY-543): mehmon joyida (naqd/terminal) to'laydi.
-	if err := a.s.cardAccepted(ctx, restaurantID); err != nil {
+	if err := reservationhttp.CardAccepted(ctx, a.s.CatalogSvc, restaurantID); err != nil {
 		return nil, err
 	}
 	p, err := a.s.Payments.StartForBillShare(ctx, shareID, customerID, restaurantID, channel)
@@ -100,7 +102,7 @@ func (a tbNotifier) BillChanged(_ context.Context, b *tablebill.Bill, event stri
 	if a.s.Hub == nil || b == nil {
 		return
 	}
-	a.s.Hub.Send(restaurantTopic(b.RestaurantID), map[string]any{
+	a.s.Hub.Send(notify.Entity(notify.ModuleFood, b.RestaurantID), map[string]any{
 		"type": event, "bill_id": b.ID, "table_id": b.TableID, "table_label": b.TableLabel, "status": b.Status,
 	})
 }

@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/modules/identity"
 	"chustapp/internal/modules/identity/users"
@@ -97,7 +98,7 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 		if !s.oidcReady(w) {
 			return
 		}
-		noStore(w)
+		httpx.NoStore(w)
 		if s.accountSession(r) == nil {
 			http.Redirect(w, r, "/v2/oauth/login?account=1", http.StatusFound)
 			return
@@ -116,21 +117,21 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 	guard := func(write bool, next func(w http.ResponseWriter, r *http.Request, sso *identity.Session)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if !s.oidcReady(w) || s.MerchantAuth == nil {
-				unavailable(w, "akkaunt xizmati yoqilmagan")
+				httpx.Unavailable(w, "akkaunt xizmati yoqilmagan")
 				return
 			}
-			if rateLimited(w, accountLimiter, clientIP(r)) {
+			if httpx.RateLimited(w, accountLimiter, httpx.ClientIP(r)) {
 				return
 			}
-			noStore(w)
+			httpx.NoStore(w)
 			if write && !s.sameOriginWrite(r) {
-				httpError(w, http.StatusForbidden, errors.New("so'rov manbasi tasdiqlanmadi"))
+				httpx.Error(w, http.StatusForbidden, errors.New("so'rov manbasi tasdiqlanmadi"))
 				return
 			}
 			sso := s.accountSession(r)
 			if sso == nil {
 				clearSSOCookie(w)
-				httpError(w, http.StatusUnauthorized, errors.New("sessiya tugagan — qaytadan kiring"))
+				httpx.Error(w, http.StatusUnauthorized, errors.New("sessiya tugagan — qaytadan kiring"))
 				return
 			}
 			next(w, r, sso)
@@ -140,22 +141,22 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v2/oauth/account/api/me", guard(false, func(w http.ResponseWriter, r *http.Request, sso *identity.Session) {
 		me, err := s.MerchantAuth.Me(r.Context(), sso.UserID)
 		if err != nil {
-			httpError(w, http.StatusUnauthorized, errSessionGone)
+			httpx.Error(w, http.StatusUnauthorized, errSessionGone)
 			return
 		}
 		u, err := s.UserRepo.GetByID(r.Context(), sso.UserID)
 		if err != nil {
-			httpError(w, http.StatusUnauthorized, errSessionGone)
+			httpx.Error(w, http.StatusUnauthorized, errSessionGone)
 			return
 		}
 		totp, err := s.MerchantAuth.HasTOTP(r.Context(), sso.UserID)
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		list, err := s.Identity.ListSessions(r.Context(), sso.UserID)
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		sessions := []accountSessionView{}
@@ -178,7 +179,7 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 		sort.Strings(connected)
 		pwdLogin, err := s.MerchantAuth.PasswordLoginEnabled(r.Context(), sso.UserID)
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		out := map[string]any{
@@ -192,49 +193,49 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 				out["picture"] = pic
 			}
 		}
-		writeJSON(w, http.StatusOK, out)
+		httpx.WriteJSON(w, http.StatusOK, out)
 	}))
 
 	mux.HandleFunc("POST /v2/oauth/account/api/sessions/revoke", guard(true, func(w http.ResponseWriter, r *http.Request, sso *identity.Session) {
 		var body struct {
 			ID string `json:"id"`
 		}
-		if !decodeJSON(w, r, &body) {
+		if !httpx.DecodeJSON(w, r, &body) {
 			return
 		}
 		if body.ID == "" || len(body.ID) > 128 {
-			httpError(w, http.StatusBadRequest, errors.New("sessiya ko'rsatilmagan"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("sessiya ko'rsatilmagan"))
 			return
 		}
 		if err := s.Identity.RevokeOwn(r.Context(), sso.UserID, body.ID); err != nil {
 			if errors.Is(err, identity.ErrNotFound) {
-				httpError(w, http.StatusNotFound, err)
+				httpx.Error(w, http.StatusNotFound, err)
 				return
 			}
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		ended := body.ID == sso.ID
 		if ended {
 			clearSSOCookie(w)
 		}
-		writeJSON(w, http.StatusOK, map[string]bool{"signed_out": ended})
+		httpx.WriteJSON(w, http.StatusOK, map[string]bool{"signed_out": ended})
 	}))
 
 	mux.HandleFunc("POST /v2/oauth/account/api/logout", guard(true, func(w http.ResponseWriter, r *http.Request, sso *identity.Session) {
 		_ = s.OIDC.EndSSO(r.Context(), sso, "logout")
 		clearSSOCookie(w)
-		writeJSON(w, http.StatusOK, map[string]bool{"signed_out": true})
+		httpx.WriteJSON(w, http.StatusOK, map[string]bool{"signed_out": true})
 	}))
 
 	mux.HandleFunc("POST /v2/oauth/account/api/logout-all", guard(true, func(w http.ResponseWriter, r *http.Request, sso *identity.Session) {
 		n, err := s.Identity.RevokeAllForUser(r.Context(), sso.UserID, "logout_all")
 		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
+			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
 		clearSSOCookie(w)
-		writeJSON(w, http.StatusOK, map[string]any{"signed_out": true, "sessions": n})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"signed_out": true, "sessions": n})
 	}))
 
 	// Passkey (AUD-4): ro'yxat; ulash (Authenticator kodi bilan, 2 qadam);
@@ -242,9 +243,9 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 	respondAccountPasskey := func(w http.ResponseWriter, err error) {
 		switch {
 		case errors.Is(err, identity.ErrStepUpRequired):
-			httpError(w, http.StatusBadRequest, err)
+			httpx.Error(w, http.StatusBadRequest, err)
 		case errors.Is(err, identity.ErrMFAInvalid):
-			httpError(w, http.StatusBadRequest, errors.New("Authenticator kodi noto'g'ri"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("Authenticator kodi noto'g'ri"))
 		default:
 			respondPasskeyError(w, err)
 		}
@@ -255,17 +256,17 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 			respondAccountPasskey(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"passkeys": list})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"passkeys": list})
 	}))
 	mux.HandleFunc("POST /v2/oauth/account/api/passkeys/options", guard(true, func(w http.ResponseWriter, r *http.Request, sso *identity.Session) {
 		var body struct {
 			Code string `json:"code"`
 		}
-		if !decodeJSON(w, r, &body) {
+		if !httpx.DecodeJSON(w, r, &body) {
 			return
 		}
 		if len(body.Code) > 32 {
-			httpError(w, http.StatusBadRequest, errors.New("maydon juda uzun"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("maydon juda uzun"))
 			return
 		}
 		opts, state, err := s.MerchantAuth.PasskeyRegisterOptions(r.Context(), sso.UserID, body.Code, merchantMeta(r, ""))
@@ -273,7 +274,7 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 			respondAccountPasskey(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"public_key": opts.Response, "state": state})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"public_key": opts.Response, "state": state})
 	}))
 	mux.HandleFunc("POST /v2/oauth/account/api/passkeys", guard(true, func(w http.ResponseWriter, r *http.Request, sso *identity.Session) {
 		var body struct {
@@ -281,11 +282,11 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 			Credential json.RawMessage `json:"credential"`
 			Name       string          `json:"name"`
 		}
-		if !decodeJSON(w, r, &body) {
+		if !httpx.DecodeJSON(w, r, &body) {
 			return
 		}
 		if len(body.State) > 16<<10 || len(body.Name) > 256 || len(body.Credential) == 0 {
-			httpError(w, http.StatusBadRequest, identity.ErrPasskeyState)
+			httpx.Error(w, http.StatusBadRequest, identity.ErrPasskeyState)
 			return
 		}
 		v, err := s.MerchantAuth.PasskeyRegister(r.Context(), sso.UserID, body.State, body.Credential, body.Name, merchantMeta(r, ""))
@@ -293,25 +294,25 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 			respondAccountPasskey(w, err)
 			return
 		}
-		writeJSON(w, http.StatusCreated, v)
+		httpx.WriteJSON(w, http.StatusCreated, v)
 	}))
 	mux.HandleFunc("POST /v2/oauth/account/api/passkeys/delete", guard(true, func(w http.ResponseWriter, r *http.Request, sso *identity.Session) {
 		var body struct {
 			ID   string `json:"id"`
 			Code string `json:"code"`
 		}
-		if !decodeJSON(w, r, &body) {
+		if !httpx.DecodeJSON(w, r, &body) {
 			return
 		}
 		if body.ID == "" || len(body.ID) > 1400 || len(body.Code) > 32 {
-			httpError(w, http.StatusBadRequest, errors.New("passkey ko'rsatilmagan"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("passkey ko'rsatilmagan"))
 			return
 		}
 		if err := s.MerchantAuth.DeletePasskey(r.Context(), sso.UserID, body.ID, body.Code, merchantMeta(r, "")); err != nil {
 			respondAccountPasskey(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+		httpx.WriteJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 	}))
 
 	// Parol bilan kirish — IXTIYORIY (Plane 317): yoqish/o'chirish Authenticator
@@ -323,26 +324,26 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 			Password string `json:"password"`
 			Confirm  string `json:"password_confirm"`
 		}
-		if !decodeJSON(w, r, &body) {
+		if !httpx.DecodeJSON(w, r, &body) {
 			return
 		}
 		if len(body.Code) > 32 || len(body.Password) > users.MaxPasswordLength || len(body.Confirm) > users.MaxPasswordLength {
-			httpError(w, http.StatusBadRequest, errors.New("maydon juda uzun"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("maydon juda uzun"))
 			return
 		}
 		err := s.MerchantAuth.SetPasswordLogin(r.Context(), sso.UserID, body.Enabled, body.Code, body.Password, body.Confirm,
 			merchantMeta(r, ""))
 		switch {
 		case err == nil:
-			writeJSON(w, http.StatusOK, map[string]bool{"password_login": body.Enabled})
+			httpx.WriteJSON(w, http.StatusOK, map[string]bool{"password_login": body.Enabled})
 		case errors.Is(err, identity.ErrStepUpRequired), errors.Is(err, identity.ErrPasswordNeeded),
 			errors.Is(err, identity.ErrPasskeyNeedsTOTP):
-			httpError(w, http.StatusBadRequest, err)
+			httpx.Error(w, http.StatusBadRequest, err)
 		case errors.Is(err, identity.ErrMFAInvalid):
 			// 401 EMAS: sahifa 401 ni "sessiya tugadi" deb kirishga qaytaradi.
-			httpError(w, http.StatusBadRequest, errors.New("Authenticator kodi noto'g'ri"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("Authenticator kodi noto'g'ri"))
 		case users.IsUserFacing(err):
-			httpError(w, http.StatusBadRequest, err) // zaif parol, mos kelmaydi
+			httpx.Error(w, http.StatusBadRequest, err) // zaif parol, mos kelmaydi
 		default:
 			respondMerchantAuthError(w, err)
 		}
@@ -355,12 +356,12 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 			Confirm  string `json:"password_confirm"`
 			Code     string `json:"code"`
 		}
-		if !decodeJSON(w, r, &body) {
+		if !httpx.DecodeJSON(w, r, &body) {
 			return
 		}
 		if len(body.Current) > users.MaxPasswordLength || len(body.Password) > users.MaxPasswordLength ||
 			len(body.Confirm) > users.MaxPasswordLength || len(body.Code) > 32 {
-			httpError(w, http.StatusBadRequest, errors.New("maydon juda uzun"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("maydon juda uzun"))
 			return
 		}
 		err := s.MerchantAuth.ChangePassword(r.Context(), sso.UserID, body.Current, body.Password, body.Confirm,
@@ -368,16 +369,16 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 		switch {
 		case err == nil:
 			clearSSOCookie(w) // barcha sessiyalar yopildi
-			writeJSON(w, http.StatusOK, map[string]bool{"signed_out": true})
+			httpx.WriteJSON(w, http.StatusOK, map[string]bool{"signed_out": true})
 		case errors.Is(err, identity.ErrStepUpRequired):
-			httpError(w, http.StatusBadRequest, err)
+			httpx.Error(w, http.StatusBadRequest, err)
 		case errors.Is(err, identity.ErrMFAInvalid):
 			// 401 EMAS: sahifa 401 ni "sessiya tugadi" deb kirishga qaytaradi.
-			httpError(w, http.StatusBadRequest, errors.New("Authenticator kodi noto'g'ri"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("Authenticator kodi noto'g'ri"))
 		case errors.Is(err, users.ErrCurrentPasswordWrong), errors.Is(err, users.ErrInvalidCredentials):
-			httpError(w, http.StatusBadRequest, errors.New("joriy parol noto'g'ri"))
+			httpx.Error(w, http.StatusBadRequest, errors.New("joriy parol noto'g'ri"))
 		case users.IsUserFacing(err):
-			httpError(w, http.StatusBadRequest, err) // zaif parol, mos kelmaydi
+			httpx.Error(w, http.StatusBadRequest, err) // zaif parol, mos kelmaydi
 		default:
 			respondMerchantAuthError(w, err)
 		}

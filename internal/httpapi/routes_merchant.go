@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"chustapp/internal/kit/httpx"
 	"chustapp/internal/kit/ratelimit"
 	"chustapp/internal/modules/identity"
 	"chustapp/internal/modules/identity/authz"
@@ -35,20 +36,20 @@ var signupIPLimiter = ratelimit.New(0.05, 10).Shared("signupIPLimiter")
 func respondDirectoryError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, authz.ErrNotFound):
-		httpError(w, http.StatusNotFound, errors.New("topilmadi"))
+		httpx.Error(w, http.StatusNotFound, errors.New("topilmadi"))
 	case errors.Is(err, authz.ErrForbidden), errors.Is(err, authz.ErrSuspended):
-		httpError(w, http.StatusForbidden, err)
+		httpx.Error(w, http.StatusForbidden, err)
 	case errors.Is(err, authz.ErrInvalid):
-		httpError(w, http.StatusBadRequest, err)
+		httpx.Error(w, http.StatusBadRequest, err)
 	case errors.Is(err, identity.ErrMFAInvalid):
 		// Step-up kodi noto'g'ri — 401 EMAS: klientlar 401 ni "sessiya
 		// tugadi" deb tushunib foydalanuvchini tizimdan chiqarib yuborardi.
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Authenticator kodi noto'g'ri", "step_up_invalid": true})
+		httpx.WriteJSON(w, http.StatusForbidden, map[string]any{"error": "Authenticator kodi noto'g'ri", "step_up_invalid": true})
 	case errors.Is(err, identity.ErrStepUpRequired):
 		// Ilova Authenticator kodini so'rab, so'rovni `stepup_code` bilan takrorlaydi.
-		writeJSON(w, http.StatusPreconditionRequired, map[string]any{"error": err.Error(), "step_up_required": true})
+		httpx.WriteJSON(w, http.StatusPreconditionRequired, map[string]any{"error": err.Error(), "step_up_required": true})
 	case errors.Is(err, authz.ErrConflict), errors.Is(err, identity.ErrAccountExists):
-		httpError(w, http.StatusConflict, err)
+		httpx.Error(w, http.StatusConflict, err)
 	default:
 		respondMerchantAuthError(w, err)
 	}
@@ -64,7 +65,7 @@ func (s *Server) businessApp(w http.ResponseWriter, r *http.Request, bizID strin
 		return false
 	}
 	if !acc.AllowsApp(authz.AppForClient(c.ClientID)) {
-		httpError(w, http.StatusForbidden, identity.ErrAppNotAllowed)
+		httpx.Error(w, http.StatusForbidden, identity.ErrAppNotAllowed)
 		return false
 	}
 	return true
@@ -114,15 +115,15 @@ func (s *Server) registerMerchantRoutes(mux *http.ServeMux) {
 			ClientID   string `json:"client_id"`
 			DeviceName string `json:"device_name"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		if len(req.Password) > users.MaxPasswordLength || len(req.PasswordConfirm) > users.MaxPasswordLength {
-			httpError(w, http.StatusBadRequest, users.ErrInvalidCredentials)
+			httpx.Error(w, http.StatusBadRequest, users.ErrInvalidCredentials)
 			return
 		}
 		// Argon2 va kod tekshiruvi oldidan (forma xatosi `Signup` ichida bepul).
-		if rateLimited(w, signupIPLimiter, clientIP(r)) {
+		if httpx.RateLimited(w, signupIPLimiter, httpx.ClientIP(r)) {
 			return
 		}
 		out, err := s.MerchantAuth.Signup(r.Context(), identity.SignupInput{Phone: req.Phone, Code: req.Code,
@@ -143,8 +144,8 @@ func (s *Server) registerMerchantRoutes(mux *http.ServeMux) {
 			respondDirectoryError(w, err)
 			return
 		}
-		noStore(w)
-		writeJSON(w, http.StatusOK, me)
+		httpx.NoStore(w)
+		httpx.WriteJSON(w, http.StatusOK, me)
 	}))
 
 	mux.HandleFunc("GET /v2/merchant/businesses/{id}/staff", s.bizV2(func(w http.ResponseWriter, r *http.Request, actor, biz string) {
@@ -153,7 +154,7 @@ func (s *Server) registerMerchantRoutes(mux *http.ServeMux) {
 			respondDirectoryError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"staff": list})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"staff": list})
 	}))
 
 	mux.HandleFunc("POST /v2/merchant/businesses/{id}/staff", s.bizV2(func(w http.ResponseWriter, r *http.Request, actor, biz string) {
@@ -165,7 +166,7 @@ func (s *Server) registerMerchantRoutes(mux *http.ServeMux) {
 			Apps      []string `json:"apps"`
 			StepUp    string   `json:"stepup_code"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		v, err := s.MerchantAuth.AddStaff(r.Context(), actor, biz, identity.AddStaffInput{Phone: req.Phone,
@@ -174,7 +175,7 @@ func (s *Server) registerMerchantRoutes(mux *http.ServeMux) {
 			respondDirectoryError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusCreated, v)
+		httpx.WriteJSON(w, http.StatusCreated, v)
 	}))
 
 	mux.HandleFunc("PATCH /v2/merchant/businesses/{id}/staff/{mid}", s.bizV2(func(w http.ResponseWriter, r *http.Request, actor, biz string) {
@@ -183,7 +184,7 @@ func (s *Server) registerMerchantRoutes(mux *http.ServeMux) {
 			Apps   []string `json:"apps"`
 			StepUp string   `json:"stepup_code"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		v, err := s.MerchantAuth.UpdateStaff(r.Context(), actor, biz, r.PathValue("mid"),
@@ -192,7 +193,7 @@ func (s *Server) registerMerchantRoutes(mux *http.ServeMux) {
 			respondDirectoryError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, v)
+		httpx.WriteJSON(w, http.StatusOK, v)
 	}))
 
 	mux.HandleFunc("POST /v2/merchant/businesses/{id}/staff/{mid}/dismiss", s.bizV2(func(w http.ResponseWriter, r *http.Request, actor, biz string) {
@@ -209,7 +210,7 @@ func (s *Server) registerMerchantRoutes(mux *http.ServeMux) {
 			respondDirectoryError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, v)
+		httpx.WriteJSON(w, http.StatusOK, v)
 	}))
 
 	mux.HandleFunc("GET /v2/merchant/businesses/{id}/roles", s.bizV2(func(w http.ResponseWriter, r *http.Request, actor, biz string) {
@@ -218,7 +219,7 @@ func (s *Server) registerMerchantRoutes(mux *http.ServeMux) {
 			respondDirectoryError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, v)
+		httpx.WriteJSON(w, http.StatusOK, v)
 	}))
 
 	mux.HandleFunc("POST /v2/merchant/businesses/{id}/roles", s.bizV2(func(w http.ResponseWriter, r *http.Request, actor, biz string) {
@@ -228,7 +229,7 @@ func (s *Server) registerMerchantRoutes(mux *http.ServeMux) {
 			Permissions []authz.Permission `json:"permissions"`
 			StepUp      string             `json:"stepup_code"`
 		}
-		if !decodeJSON(w, r, &req) {
+		if !httpx.DecodeJSON(w, r, &req) {
 			return
 		}
 		role, err := s.MerchantAuth.CreateRole(r.Context(), actor, biz,
@@ -237,6 +238,6 @@ func (s *Server) registerMerchantRoutes(mux *http.ServeMux) {
 			respondDirectoryError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusCreated, role)
+		httpx.WriteJSON(w, http.StatusCreated, role)
 	}))
 }

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+
+	"chustapp/internal/kit/httpx"
 )
 
 // Admin IP cheklovi (CC-0.2). `Deps.AdminAllowedNets` bo'sh — cheklov yo'q
@@ -47,7 +49,7 @@ func (s *Server) adminIPAllowed(r *http.Request) bool {
 	if len(s.AdminAllowedNets) == 0 {
 		return true
 	}
-	a, err := netip.ParseAddr(clientIP(r))
+	a, err := netip.ParseAddr(httpx.ClientIP(r))
 	if err != nil {
 		return false
 	}
