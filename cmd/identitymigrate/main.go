@@ -62,6 +62,9 @@ func run(apply bool) error {
 	if err != nil {
 		return fmt.Errorf("eski holatni o'qish: %w", err)
 	}
+	if err := loadForeignLinks(ctx, pool, in); err != nil {
+		return fmt.Errorf("boshqa modullar bog'lanishlari: %w", err)
+	}
 	if err := loadRestaurantNames(ctx, in); err != nil {
 		return err
 	}

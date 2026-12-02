@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"chustapp/internal/kit/outbox"
 	"chustapp/internal/modules/identity/users"
 )
 
@@ -340,30 +341,46 @@ func (r *PgUserRepo) UpdateRole(ctx context.Context, id string, role users.Role,
 }
 
 func (r *PgUserRepo) DeleteByRoleEntity(ctx context.Context, role users.Role, entityID string) ([]string, error) {
-	rows, err := r.pool.Query(ctx,
-		`DELETE FROM users WHERE role = $1 AND entity_id = $2 RETURNING id`, role, entityID)
+	var ids []string
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx,
+			`DELETE FROM users WHERE role = $1 AND entity_id = $2 RETURNING id`, role, entityID)
+		if err != nil {
+			return err
+		}
+		ids, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		return insertUserDeleted(ctx, tx, ids...)
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
+	return ids, nil
+}
+
+// insertUserDeleted — `identity.user_deleted` hodisalari o'chirish bilan BIR
+// tranzaksiyada: boshqa modullar (catalog sevimlilari) o'z ma'lumotini
+// o'zi tozalaydi (ADR-003 - boshqa modul jadvaliga SQL yozilmaydi).
+func insertUserDeleted(ctx context.Context, tx pgx.Tx, ids ...string) error {
+	evs := make([]outbox.Event, 0, len(ids))
+	for _, id := range ids {
+		ev, err := outbox.New(users.TopicUserDeleted, id, users.UserDeletedEvent{UserID: id})
+		if err != nil {
+			return err
 		}
-		ids = append(ids, id)
+		evs = append(evs, ev)
 	}
-	return ids, rows.Err()
+	return outbox.Insert(ctx, tx, evs...)
 }
 
 // Delete — akkauntni va unga bog'langan SHAXSIY ma'lumotlarni
 // o'chiradi (interfeys izohiga qarang).
 //
-// TRANZAKSIYA SHART: `favorites` alohida o'chiriladi va u
-// foydalanuvchi qatoridan KEYIN o'chirilsa, oradagi nosozlik
-// "yetim" sevimlilarni qoldirardi — ular hech qachon ko'rinmaydi,
-// lekin bazada abadiy qoladi.
+// Sevimlilar (catalog moduli) `identity.user_deleted` hodisasi orqali
+// tozalanadi: hodisa o'chirish bilan BIR tranzaksiyada yoziladi, ya'ni
+// "akkaunt o'chdi, sevimlilar qoldi" holati yo'q (outbox qayta urinadi).
 func (r *PgUserRepo) Delete(ctx context.Context, id string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -371,10 +388,6 @@ func (r *PgUserRepo) Delete(ctx context.Context, id string) error {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// `favorites.customer_id` da FOREIGN KEY yo'q — cascade ishlamaydi.
-	if _, err := tx.Exec(ctx, `DELETE FROM favorites WHERE customer_id = $1`, id); err != nil {
-		return err
-	}
 	// Qolganlari (notifications, device_tokens, user_devices) —
 	// `ON DELETE CASCADE`.
 	tag, err := tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, id)
@@ -383,6 +396,9 @@ func (r *PgUserRepo) Delete(ctx context.Context, id string) error {
 	}
 	if tag.RowsAffected() == 0 {
 		return users.ErrUserNotFound
+	}
+	if err := insertUserDeleted(ctx, tx, id); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
 }

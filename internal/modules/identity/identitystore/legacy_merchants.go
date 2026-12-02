@@ -27,8 +27,11 @@ func LegacySchemaReady(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-// LoadLegacyMerchants — A1b uchun eski holat (faqat O'QISH). Restoran nomlari
-// katalogda (Mongo) — chaqiruvchi `RestaurantNames` ni o'zi to'ldiradi.
+// LoadLegacyMerchants — A1b uchun eski holat (faqat O'QISH), faqat identity
+// modulining O'Z jadvallaridan (users, businesses, memberships). Boshqa
+// modullarga tegishli bog'lanishlarni (kuryer havzasi, xodim yozuvi,
+// buyurtmalar soni, restoran nomlari) chaqiruvchi - `cmd/identitymigrate`
+// vositasi - o'zi to'ldiradi (ADR-003: modul boshqa modul jadvalini o'qimaydi).
 func LoadLegacyMerchants(ctx context.Context, pool *pgxpool.Pool) (*legacymigrate.Input, error) {
 	in := &legacymigrate.Input{
 		RestaurantNames: map[string]string{}, CourierPools: map[string]string{},
@@ -60,36 +63,6 @@ func LoadLegacyMerchants(ctx context.Context, pool *pgxpool.Pool) (*legacymigrat
 		scan func(pgxRows) error
 	}
 	for _, x := range []q{
-		{`SELECT id, restaurant_id FROM couriers WHERE deleted_at IS NULL`, func(r pgxRows) error {
-			var id, p string
-			if err := r.Scan(&id, &p); err != nil {
-				return err
-			}
-			in.CourierPools[id] = p
-			return nil
-		}},
-		{`SELECT user_id, id, restaurant_id, status FROM staff_members WHERE user_id IS NOT NULL`, func(r pgxRows) error {
-			var uid string
-			var l legacymigrate.StaffLink
-			if err := r.Scan(&uid, &l.MemberID, &l.RestaurantID, &l.Status); err != nil {
-				return err
-			}
-			// bitta akkauntda bir nechta yozuv bo'lsa — faoli ustun
-			if prev, ok := in.StaffByUser[uid]; !ok || prev.Status != "active" {
-				in.StaffByUser[uid] = l
-			}
-			return nil
-		}},
-		{`SELECT o.customer_id, count(*) FROM orders o JOIN users u ON u.id = o.customer_id
-			WHERE u.role IN ('waiter', 'courier') GROUP BY o.customer_id`, func(r pgxRows) error {
-			var uid string
-			var n int
-			if err := r.Scan(&uid, &n); err != nil {
-				return err
-			}
-			in.CustomerOrders[uid] = n
-			return nil
-		}},
 		{`SELECT id, org_id, type, legacy_entity_id FROM businesses WHERE legacy_entity_id <> ''`, func(r pgxRows) error {
 			var id, org, typ, legacy string
 			if err := r.Scan(&id, &org, &typ, &legacy); err != nil {

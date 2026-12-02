@@ -1,4 +1,4 @@
-package identitystore
+package main
 
 import (
 	"context"
@@ -9,10 +9,11 @@ import (
 
 	"chustapp/internal/kit/storage/storagetest"
 	"chustapp/internal/modules/identity/authz"
+	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/legacymigrate"
 )
 
-// A1b: haqiqiy bazada o'qish -> reja -> qo'llash; ikkinchi marta hech narsa
+// A1b (vosita + identity): haqiqiy bazada o'qish -> reja -> qo'llash; ikkinchi marta hech narsa
 // qo'shilmaydi; natija authz orqali ishlaydi (egasi va xodim huquqi).
 func TestLegacyMerchantsMigration(t *testing.T) {
 	pool := storagetest.Pool(t)
@@ -57,8 +58,11 @@ func TestLegacyMerchantsMigration(t *testing.T) {
 
 	n := 0
 	plan := func() *legacymigrate.Plan {
-		in, err := LoadLegacyMerchants(ctx, pool)
+		in, err := identitystore.LoadLegacyMerchants(ctx, pool)
 		if err != nil {
+			t.Fatal(err)
+		}
+		if err := loadForeignLinks(ctx, pool, in); err != nil {
 			t.Fatal(err)
 		}
 		// Faqat shu testning akkauntlari: bazadagi boshqa testlarning eski
@@ -75,10 +79,10 @@ func TestLegacyMerchantsMigration(t *testing.T) {
 		in.NewID = func() string { n++; return fmt.Sprintf("lm_id_%d_%d", now.UnixNano(), n) }
 		return legacymigrate.Build(*in)
 	}
-	if err := LegacySchemaReady(ctx, pool); err != nil {
+	if err := identitystore.LegacySchemaReady(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	if err := authz.EnsureTemplates(ctx, NewPgAuthzStore(pool)); err != nil {
+	if err := authz.EnsureTemplates(ctx, identitystore.NewPgAuthzStore(pool)); err != nil {
 		t.Fatal(err)
 	}
 	p := plan()
@@ -89,7 +93,7 @@ func TestLegacyMerchantsMigration(t *testing.T) {
 	if !former {
 		t.Fatalf("avval mijoz bo'lgan ofitsiant hisobotda yo'q:\n%s", p.Summary())
 	}
-	if _, err := ApplyLegacyPlan(ctx, pool, p, now); err != nil {
+	if _, err := identitystore.ApplyLegacyPlan(ctx, pool, p, now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -100,7 +104,7 @@ func TestLegacyMerchantsMigration(t *testing.T) {
 		}
 	}
 
-	az := authz.New(NewPgAuthzStore(pool))
+	az := authz.New(identitystore.NewPgAuthzStore(pool))
 	var restBiz, storeBiz string
 	if err := pool.QueryRow(ctx, `SELECT id FROM businesses WHERE type = 'restaurant' AND legacy_entity_id = 'lm_r1'`).Scan(&restBiz); err != nil {
 		t.Fatal(err)

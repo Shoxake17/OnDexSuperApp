@@ -18,4 +18,6 @@ type Repository interface {
 	// ListProductIDs — mijozning saqlangan mahsulot ID'lari, ENG YANGISI
 	// birinchi (qo'shilgan tartibi bo'yicha teskari).
 	ListProductIDs(ctx context.Context, customerID string) ([]string, error)
+	// RemoveAll — mijozning barcha sevimlilari (akkaunt o'chirildi). Idempotent.
+	RemoveAll(ctx context.Context, customerID string) error
 }

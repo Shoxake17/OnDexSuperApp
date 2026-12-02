@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"chustapp/internal/kit/outbox"
 	"chustapp/internal/modules/identity/users"
 )
 
@@ -15,6 +16,24 @@ type MemoryUserRepo struct {
 	// aiDisabled — yordamchining O'CHIRILGAN amallari (id -> nomlar).
 	// `users.User` ga qo'shilmaydi: u JSON javoblarga sizib chiqardi.
 	aiDisabled map[string][]string
+	ob         *outbox.MemoryStore // WithOutbox: o'chirish hodisalari
+}
+
+// WithOutbox — xotira rejimida `identity.user_deleted` shu navbatga.
+func (r *MemoryUserRepo) WithOutbox(st *outbox.MemoryStore) *MemoryUserRepo {
+	r.ob = st
+	return r
+}
+
+func (r *MemoryUserRepo) emitDeleted(ids ...string) {
+	if r.ob == nil {
+		return
+	}
+	for _, id := range ids {
+		if ev, err := outbox.New(users.TopicUserDeleted, id, users.UserDeletedEvent{UserID: id}); err == nil {
+			r.ob.Add(ev)
+		}
+	}
 }
 
 func NewMemoryUserRepo(seed ...users.User) *MemoryUserRepo {
@@ -309,6 +328,7 @@ func (r *MemoryUserRepo) DeleteByRoleEntity(_ context.Context, role users.Role, 
 			delete(r.data, id)
 		}
 	}
+	r.emitDeleted(ids...)
 	return ids, nil
 }
 
@@ -325,6 +345,7 @@ func (r *MemoryUserRepo) Delete(_ context.Context, id string) error {
 		return users.ErrUserNotFound
 	}
 	delete(r.data, id)
+	r.emitDeleted(id)
 	return nil
 }
 
