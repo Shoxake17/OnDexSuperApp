@@ -41,9 +41,6 @@ var (
 	errBizWrongAccount = errors.New("bu akkaunt biznes egasi emas")
 )
 
-// merchantOwnerRoles — biznes tanlay oladigan akkaunt rollari.
-var merchantOwnerRoles = []users.Role{users.RoleRestaurant, users.RoleStore, users.RoleMerchant}
-
 // withBusiness — `X-Business-ID` bo'lsa claims'ni shu biznesga moslaydi.
 // Qaytgan status 0 — muvaffaqiyat (yoki sarlavha yo'q).
 func (s *Server) withBusiness(ctx context.Context, r *http.Request, c *users.Claims) (*users.Claims, int, error) {
@@ -54,7 +51,7 @@ func (s *Server) withBusiness(ctx context.Context, r *http.Request, c *users.Cla
 	if s.Authz == nil {
 		return nil, http.StatusServiceUnavailable, errBizContextOff
 	}
-	if !slices.Contains(merchantOwnerRoles, c.Role) {
+	if !slices.Contains(users.MerchantOwnerRoles, c.Role) {
 		return nil, http.StatusForbidden, errBizWrongAccount
 	}
 	acc, err := s.Authz.Check(ctx, c.Subject, biz)

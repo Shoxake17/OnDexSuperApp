@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"net/netip"
@@ -14,8 +13,6 @@ import (
 // (standart). Berilgan bo'lsa: admin kirishi (`/v2/auth/admin/*`), admin
 // v2 API va eski admin marshrutlari (`role=admin` token) FAQAT shu
 // tarmoqlardan. Mijoz IP'si `clientIP` dan (TRUSTED_PROXIES/CF orqali).
-
-var errAdminIPDenied = errors.New("admin paneli bu tarmoqdan ochilmaydi")
 
 // ParseAdminNets — "1.2.3.4/32, 10.0.0.0/8, 2001:db8::/48" (yakka IP ham
 // mumkin). Noto'g'ri qiymat — XATO: noto'g'ri yozilgan cheklov jimgina

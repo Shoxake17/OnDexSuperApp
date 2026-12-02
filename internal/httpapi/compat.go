@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"chustapp/internal/modules/flow/flowhttp"
+	"chustapp/internal/modules/identity/identityhttp"
 	"chustapp/internal/modules/qurt/qurthttp"
 )
 
@@ -19,3 +20,9 @@ type ShopQurtSync = qurthttp.ShopQurtSync
 func (s *Server) ShopQurtStoreIDs(ctx context.Context) ([]string, error) {
 	return (&qurthttp.HTTP{StoreNames: s.storeNames}).ShopQurtStoreIDs(ctx)
 }
+
+// AvatarStore — identityhttp modulida.
+type AvatarStore = identityhttp.AvatarStore
+
+// ParseQAKeyHash — identityhttp modulida.
+var ParseQAKeyHash = identityhttp.ParseQAKeyHash

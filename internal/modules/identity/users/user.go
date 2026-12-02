@@ -40,6 +40,10 @@ const (
 	RoleMerchant Role = "merchant"
 )
 
+// MerchantOwnerRoles — biznes tanlay oladigan (biznes egasi bo'la oladigan)
+// akkaunt rollari.
+var MerchantOwnerRoles = []Role{RoleRestaurant, RoleStore, RoleMerchant}
+
 type User struct {
 	ID    string `json:"id"`
 	Phone string `json:"phone"`

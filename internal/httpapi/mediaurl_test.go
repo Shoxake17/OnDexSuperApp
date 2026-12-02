@@ -6,6 +6,7 @@ import (
 	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/catalog/cataloghttp"
 	"chustapp/internal/modules/media/mediaurl"
+	"chustapp/internal/modules/platform/adminhttp"
 )
 
 // Media manzillarining tekshiruvi (bug.md 24-band).
@@ -108,7 +109,7 @@ func TestLegacyMediaBases(t *testing.T) {
 		if !cataloghttp.IsOwnUploadURL(u, "logos") {
 			t.Errorf("isOwnUploadURL(%q) = false, kutilgan true", u)
 		}
-		if !mediaurl.IsOwnMediaURL(u) || !isAllowedSceneURL(u) {
+		if !mediaurl.IsOwnMediaURL(u) || !adminhttp.IsAllowedSceneURL(u) {
 			t.Errorf("%q: isOwnMediaURL/isAllowedSceneURL true bo'lishi kerak", u)
 		}
 	}
@@ -124,7 +125,7 @@ func TestLegacyMediaBases(t *testing.T) {
 			t.Errorf("isOwnUploadURL(%q) = true, kutilgan false", u)
 		}
 	}
-	if isAllowedSceneURL("https://evil.example/s.pck") {
+	if adminhttp.IsAllowedSceneURL("https://evil.example/s.pck") {
 		t.Error("begona domen maket sifatida qabul qilindi")
 	}
 }

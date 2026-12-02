@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"chustapp/internal/modules/assistant/voice"
+	"chustapp/internal/modules/geo/geohttp"
 	"chustapp/internal/modules/orders/tracking"
 )
 
@@ -32,7 +33,7 @@ var stepsOrigin = tracking.Point{Lat: 41.0, Lng: 71.2}
 
 func TestSynthesizeStepsStraightLineHasNone(t *testing.T) {
 	pts := append([]tracking.Point{stepsOrigin}, leg(stepsOrigin, 1, 0, 600, 20)...)
-	if got := synthesizeSteps(pts); len(got) != 0 {
+	if got := geohttp.SynthesizeSteps(pts); len(got) != 0 {
 		t.Fatalf("to'g'ri yo'lda burilish bo'lmasligi kerak: %+v", got)
 	}
 }
@@ -57,7 +58,7 @@ func TestSynthesizeStepsRightAndLeftCorner(t *testing.T) {
 			pts := append([]tracking.Point{stepsOrigin}, first...)
 			pts = append(pts, leg(corner, c.dn, c.de, 200, 20)...)
 
-			got := synthesizeSteps(pts)
+			got := geohttp.SynthesizeSteps(pts)
 			if len(got) != 1 {
 				t.Fatalf("bitta burilish kutilgan: %+v", got)
 			}
@@ -68,7 +69,7 @@ func TestSynthesizeStepsRightAndLeftCorner(t *testing.T) {
 			if got[0].DistanceMeters < 150 || got[0].DistanceMeters > 250 {
 				t.Fatalf("burilishdan oxirigacha masofa: %d", got[0].DistanceMeters)
 			}
-			if d := pointDist(tracking.Point{Lat: got[0].Lat, Lng: got[0].Lng}, corner); d > 40 {
+			if d := geohttp.PointDist(tracking.Point{Lat: got[0].Lat, Lng: got[0].Lng}, corner); d > 40 {
 				t.Fatalf("burilish nuqtasi burchakdan %.0f m uzoqda", d)
 			}
 		})
@@ -83,7 +84,7 @@ func TestSynthesizeStepsGentleCurveHasNone(t *testing.T) {
 		rad := a * math.Pi / 180
 		pts = append(pts, shift(stepsOrigin, r*math.Sin(rad), r*(1-math.Cos(rad))))
 	}
-	if got := synthesizeSteps(pts); len(got) != 0 {
+	if got := geohttp.SynthesizeSteps(pts); len(got) != 0 {
 		t.Fatalf("yumshoq egrilikda burilish bo'lmasligi kerak: %+v", got)
 	}
 }
@@ -98,7 +99,7 @@ func TestSynthesizeStepsMergesNearbyVertices(t *testing.T) {
 	pts = append(pts, mid...)
 	pts = append(pts, leg(c2, 0, 1, 200, 20)...)
 
-	got := synthesizeSteps(pts)
+	got := geohttp.SynthesizeSteps(pts)
 	if len(got) != 1 || voice.Maneuver(got[0].Maneuver) != voice.Right {
 		t.Fatalf("bitta o'ng burilish kutilgan: %+v", got)
 	}
@@ -112,7 +113,7 @@ func TestSynthesizeStepsTwoTurnsDistances(t *testing.T) {
 	c := leg(cb, 1, 0, 150, 20)
 	pts := append(append(append([]tracking.Point{stepsOrigin}, a...), b...), c...)
 
-	got := synthesizeSteps(pts)
+	got := geohttp.SynthesizeSteps(pts)
 	if len(got) != 2 {
 		t.Fatalf("ikkita burilish kutilgan: %+v", got)
 	}
@@ -129,15 +130,15 @@ func TestSynthesizeStepsTwoTurnsDistances(t *testing.T) {
 }
 
 func TestSynthesizeStepsDegenerateInputs(t *testing.T) {
-	if got := synthesizeSteps(nil); got != nil {
+	if got := geohttp.SynthesizeSteps(nil); got != nil {
 		t.Fatalf("nil: %+v", got)
 	}
-	if got := synthesizeSteps([]tracking.Point{stepsOrigin, shift(stepsOrigin, 50, 0)}); got != nil {
+	if got := geohttp.SynthesizeSteps([]tracking.Point{stepsOrigin, shift(stepsOrigin, 50, 0)}); got != nil {
 		t.Fatalf("2 nuqta: %+v", got)
 	}
 	// Bir xil nuqtalar (NaN bo'lishi mumkin) — panic yoki burilish bo'lmasin.
 	same := []tracking.Point{stepsOrigin, stepsOrigin, stepsOrigin, stepsOrigin}
-	if got := synthesizeSteps(same); len(got) != 0 {
+	if got := geohttp.SynthesizeSteps(same); len(got) != 0 {
 		t.Fatalf("bir xil nuqtalar: %+v", got)
 	}
 }

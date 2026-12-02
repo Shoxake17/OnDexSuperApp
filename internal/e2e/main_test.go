@@ -32,7 +32,7 @@ import (
 // aytib istisno qilishga) MAJBUR.
 // └───────────────────────────────────────────────────────────────────┘
 func TestMain(m *testing.M) {
-	rs, err := DiscoverRoutes(repo.Path("internal", "httpapi"), repo.Path("internal", "modules"))
+	rs, err := DiscoverRoutes(repo.Path("internal", "httpapi"), repo.Path("internal", "modules"), repo.Path("internal", "kit"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "E2E:", err)
 		os.Exit(2)

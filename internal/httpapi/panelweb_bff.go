@@ -13,6 +13,7 @@ import (
 
 	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/identityhttp"
 )
 
 // ┌─ WEB PANEL BFF (RS-7 merchant, 479 admin) ───────────────────────────────┐
@@ -194,7 +195,7 @@ func (s *Server) serveWebBFF(b *webBFF, prefix string, w http.ResponseWriter, r 
 	// Admin web — faqat ruxsat etilgan tarmoqdan (ADMIN_ALLOWED_CIDRS), HAR
 	// so'rovda (kirishdan keyin ham): tarmoqdan tashqarida cookie ishlamaydi.
 	if b.clientID == identity.AdminPanelWebClientID && !s.adminIPAllowed(r) {
-		panelWebErr(w, http.StatusForbidden, errAdminIPDenied.Error())
+		panelWebErr(w, http.StatusForbidden, identityhttp.ErrAdminIPDenied.Error())
 		return
 	}
 	path := strings.TrimPrefix(r.URL.Path, prefix)

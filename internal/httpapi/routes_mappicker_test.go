@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"chustapp/internal/modules/geo/geohttp"
 	"chustapp/internal/modules/identity/identitystore"
 	"chustapp/internal/modules/identity/users"
 )
@@ -89,8 +90,8 @@ func TestMapPickerScriptAllowedByCSP(t *testing.T) {
 
 	csp, body := get()
 
-	if strings.Contains(body, cspNoncePlaceholder) {
-		t.Fatalf("%s almashtirilmagan — CSP skriptni bloklaydi", cspNoncePlaceholder)
+	if strings.Contains(body, geohttp.CspNoncePlaceholder) {
+		t.Fatalf("%s almashtirilmagan — CSP skriptni bloklaydi", geohttp.CspNoncePlaceholder)
 	}
 
 	// Sahifadagi nonce'ni ajratib olamiz va CSP bilan solishtiramiz.
@@ -267,7 +268,7 @@ func TestOriginOf(t *testing.T) {
 		"maps.ondex.uz":               "",
 		"javascript:alert(1)":         "",
 	} {
-		if got := originOf(in); got != want {
+		if got := geohttp.OriginOf(in); got != want {
 			t.Errorf("originOf(%q) = %q, kutilgan %q", in, got, want)
 		}
 	}

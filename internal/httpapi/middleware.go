@@ -21,7 +21,7 @@ import (
 
 	"chustapp/internal/kit/httpx"
 	"chustapp/internal/kit/qasandbox"
-	"chustapp/internal/kit/ratelimit"
+	"chustapp/internal/modules/identity/identityhttp"
 	"chustapp/internal/modules/identity/users"
 	"chustapp/internal/modules/support/supporthttp"
 )
@@ -31,65 +31,6 @@ import (
 // Bularsiz PULLIK tashqi API'lar (Google/Yandex/2GIS geokodlash, Eskiz
 // SMS) cheksiz chaqirilishi mumkin edi — bitta oddiy akkaunt bilan
 // hisobni ko'tarish (moliyaviy DoS).
-var (
-
-	// OTP/SMS: IP bo'yicha soatiga ~12 (portlash 5), global esa
-	// daqiqasiga ~30 — bitta skript butun SMS byudjetini yoqa olmaydi.
-	otpIPLimiter     = ratelimit.New(0.0033, 5).Shared("otpIPLimiter")
-	otpGlobalLimiter = ratelimit.New(0.5, 30).Shared("otpGlobalLimiter")
-
-	// Parol bilan kirish — brute-force va credential-stuffing ning
-	// asosiy nishoni. IKKI o'lchov bo'yicha cheklanadi:
-	//
-	//   loginIPLimiter      — bitta manbadan ommaviy urinish;
-	//   loginAccountLimiter — ko'p IP'dan BITTA akkauntga hujum.
-	//     Faqat IP bo'yicha cheklash yetarli emas: botnet har so'rovni
-	//     boshqa IP'dan yuboradi.
-	//
-	// CHEGARALAR HALOL FOYDALANUVCHIGA MOSLANGAN (tuzatilgan xato):
-	// avval akkaunt bo'yicha 5 ta portlash va 200 soniyada bittadan
-	// tiklanish edi — ya'ni parolini ikki-uch marta xato yozgan oddiy
-	// odam ~17 daqiqaga bloklanardi va "juda ko'p urinish" xatosini
-	// olardi. Bu xavfsizlik emas, buzilgan mahsulot.
-	//
-	// Hozirgi qiymatlar: akkauntga 10 ta ketma-ket urinish, keyin
-	// 20 soniyada bittadan (soatiga ~180). Bu brute-force'ni amalda
-	// imkonsiz qiladi (Argon2id + 8 belgili minimal parol + ommaviy
-	// parollar ro'yxati bilan birga), lekin halol foydalanuvchini
-	// hech qachon bloklamaydi.
-	loginIPLimiter      = ratelimit.New(0.5, 30).Shared("loginIPLimiter")
-	loginAccountLimiter = ratelimit.New(0.05, 10).Shared("loginAccountLimiter")
-
-	// SMS kodni tasdiqlash. Kodning o'zida per-telefon 5 urinish
-	// chegarasi bor, lekin uni QURBONGA QARSHI ishlatish mumkin edi:
-	// begona raqamga 6 ta soxta kod yuborilsa, chegara tugab, o'sha
-	// raqamning HAQIQIY kodi o'chib ketardi. Portlash 20 — halol
-	// foydalanuvchi (bir necha marta xato terish + qayta yuborish)
-	// bunga hech qachon yetmaydi.
-	verifyIPLimiter = ratelimit.New(0.2, 20).Shared("verifyIPLimiter")
-
-	// Email kodlari. SMS'dan ARZONROQ (pul ketmaydi), shuning uchun
-	// chegara biroz yumshoqroq — lekin baribir qattiq: cheklovsiz
-	// email yuborish domenimizni spam ro'yxatiga tushiradi va bu
-	// tiklab bo'lmaydigan zarar. IP bo'yicha soatiga ~36 (portlash
-	// 10), global daqiqasiga ~60.
-	emailIPLimiter     = ratelimit.New(0.01, 10).Shared("emailIPLimiter")
-	emailGlobalLimiter = ratelimit.New(1, 60).Shared("emailGlobalLimiter")
-
-	// Telegram deep-link so'rovi. Pul ketmaydi (xabarni Telegram
-	// bepul yetkazadi), lekin cheklovsiz qoldirilsa bot begona
-	// odamlarga so'rov yuborish vositasiga aylanardi. Portlash 10,
-	// tiklanish daqiqasiga ~6.
-	telegramIPLimiter = ratelimit.New(0.1, 10).Shared("telegramIPLimiter")
-
-	// Telegram kirish holatini so'rab turish (polling). Ilova har
-	// 2 soniyada so'raydi va ~2 daqiqa kutadi, ya'ni bitta oqimda
-	// ~60 so'rov. Chegara shundan kelib chiqib qo'yilgan: halol
-	// foydalanuvchi yetib bormaydi, sikl bilan token qidirish esa
-	// to'xtatiladi.
-	telegramPollLimiter = ratelimit.New(2, 120).Shared("telegramPollLimiter")
-)
-
 // courierSpeedGate — kuryer koordinatasining "teleport" qilishini
 // aniqlaydi (GPS soxtalashtirishga qarshi). Qarang: internal/delivery.
 
@@ -286,8 +227,6 @@ func writeSecurityHeaders(w http.ResponseWriter) {
 
 // ---------- Auth middleware ----------
 
-type ctxKey int
-
 // auth — Bearer tokenni tekshiradi; roles bo'sh bo'lmasa rol ham talab
 // qilinadi.
 //
@@ -342,7 +281,7 @@ func (s *Server) auth(roles []users.Role, next http.HandlerFunc) http.HandlerFun
 		}
 		// CC-0.2: admin tokeni faqat ruxsat etilgan tarmoqdan (sozlangan bo'lsa).
 		if claims.Role == users.RoleAdmin && !s.adminIPAllowed(r) {
-			httpx.Error(w, http.StatusForbidden, errAdminIPDenied)
+			httpx.Error(w, http.StatusForbidden, identityhttp.ErrAdminIPDenied)
 			return
 		}
 		// ONDEXECOSY-510: QA admin faqat o'qiydi.

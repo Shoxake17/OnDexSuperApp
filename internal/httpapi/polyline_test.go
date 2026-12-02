@@ -1,17 +1,21 @@
 package httpapi
 
-import "testing"
+import (
+	"testing"
+
+	"chustapp/internal/modules/geo/geohttp"
+)
 
 // TestDecodePolyline — Google'ning rasmiy hujjatidagi namuna bilan tekshiradi
 // (https://developers.google.com/maps/documentation/utilities/polylinealgorithm).
 func TestDecodePolyline(t *testing.T) {
 	const encoded = "_p~iF~ps|U_ulLnnqC_mqNvxq`@"
-	want := []routePoint{
+	want := []geohttp.RoutePoint{
 		{Lat: 38.5, Lng: -120.2},
 		{Lat: 40.7, Lng: -120.95},
 		{Lat: 43.252, Lng: -126.453},
 	}
-	got := decodePolyline(encoded)
+	got := geohttp.DecodePolyline(encoded)
 	if len(got) != len(want) {
 		t.Fatalf("%d ta nuqta kutilgan edi, olindi %d: %+v", len(want), len(got), got)
 	}
@@ -24,7 +28,7 @@ func TestDecodePolyline(t *testing.T) {
 }
 
 func TestDecodePolylineEmpty(t *testing.T) {
-	if got := decodePolyline(""); len(got) != 0 {
+	if got := geohttp.DecodePolyline(""); len(got) != 0 {
 		t.Errorf("bo'sh satr uchun bo'sh natija kutilgan edi, olindi %+v", got)
 	}
 }
@@ -64,7 +68,7 @@ func TestDecodePolylineTruncatedDoesNotPanic(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Panic bo'lsa test shu yerda o'ladi.
-			got := decodePolyline(tc.input)
+			got := geohttp.DecodePolyline(tc.input)
 			// Natija bo'sh yoki qisman bo'lishi mumkin — ikkalasi ham
 			// maqbul. Muhimi: qulamaydi.
 			t.Logf("%d ta nuqta", len(got))
@@ -74,7 +78,7 @@ func TestDecodePolylineTruncatedDoesNotPanic(t *testing.T) {
 	// Har bir prefiks uchun ham — kesish nuqtasini o'tkazib
 	// yubormaslik uchun.
 	for i := 0; i <= len(valid); i++ {
-		_ = decodePolyline(valid[:i])
+		_ = geohttp.DecodePolyline(valid[:i])
 	}
 }
 
@@ -85,7 +89,7 @@ func TestDecodePolylineTruncatedKeepsCompletePoints(t *testing.T) {
 	// Uchinchi nuqtaning o'rtasidan kesamiz.
 	truncated := valid[:len(valid)-3]
 
-	got := decodePolyline(truncated)
+	got := geohttp.DecodePolyline(truncated)
 	if len(got) < 2 {
 		t.Fatalf("to'liq o'qilgan nuqtalar yo'qoldi: %d ta (kamida 2 kutilgan)", len(got))
 	}

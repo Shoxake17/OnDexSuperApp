@@ -9,6 +9,7 @@ import (
 
 	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/identity/identityhttp"
 	"chustapp/internal/modules/identity/users"
 )
 
@@ -58,7 +59,7 @@ func (s *Server) adminAction(action string, needReason bool, next http.HandlerFu
 				case errors.Is(err, identity.ErrMFAInvalid):
 					httpx.WriteJSON(w, http.StatusForbidden, map[string]any{"error": "Authenticator kodi noto'g'ri", "step_up_invalid": true})
 				case errors.Is(err, identity.ErrMFATooMany):
-					httpx.TooManyRequests(w, mfaRetryAfter)
+					httpx.TooManyRequests(w, identityhttp.MfaRetryAfter)
 				default:
 					httpx.Error(w, http.StatusInternalServerError, err)
 				}
