@@ -27,7 +27,7 @@ dependencies:
   # `lib/widgets/map_surface_webview.dart` izohiga qarang.
   webview_windows: ^0.4.0
   google_maps_flutter: ^2.19.0
-  geolocator: ^14.0.2
+  geolocator: ^14.1.2
   web: ^1.1.2
   file_picker: ^13.3.3
   flutter_map: ^8.3.2
