@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"log/slog"
-	"math/rand/v2"
 	"runtime"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -207,7 +208,7 @@ func (d *Dispatcher) deliver(ctx context.Context, dl Delivery) {
 	}
 	d.failed.Add(1)
 	dead := errors.Is(err, ErrPermanent) || dl.Attempt >= d.cfg.MaxAttempts
-	next := time.Now().Add(d.backoff(dl.Attempt))
+	next := time.Now().Add(d.backoff(dl.Attempt, dl.ID))
 	if dead {
 		d.dead.Add(1)
 		slog.Error("outbox: hodisa O'LDI - qo'lda ko'rish kerak",
@@ -234,7 +235,10 @@ func (d *Dispatcher) call(ctx context.Context, h Handler, dl Delivery) (err erro
 	return h(hctx, dl)
 }
 
-func (d *Dispatcher) backoff(attempt int) time.Duration {
+// backoff — eksponensial kechikish +/-10% tarqatish. Tarqatish hodisa ID'si
+// va urinishdan (FNV xesh) - tasodif kerak emas, bir vaqtda yiqilgan
+// hodisalar baribir turli paytga yoyiladi va natija qayta takrorlanadi.
+func (d *Dispatcher) backoff(attempt int, id string) time.Duration {
 	b := d.cfg.BaseBackoff
 	for i := 1; i < attempt && b < d.cfg.MaxBackoff; i++ {
 		b *= 2
@@ -242,8 +246,10 @@ func (d *Dispatcher) backoff(attempt int) time.Duration {
 	if b > d.cfg.MaxBackoff {
 		b = d.cfg.MaxBackoff
 	}
-	// ±20% jitter: bir vaqtda yiqilgan hodisalar bir vaqtda qaytmasin.
-	j := time.Duration(rand.Int64N(int64(b)/5 + 1)) //nolint:gosec // jitter, kriptografiya emas
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(id))
+	_, _ = h.Write([]byte(strconv.Itoa(attempt)))
+	j := time.Duration(h.Sum64() % uint64(b/5+1)) //nolint:gosec // G115: modul b/5 dan kichik, int64 ga sig'adi
 	return b - b/10 + j
 }
 

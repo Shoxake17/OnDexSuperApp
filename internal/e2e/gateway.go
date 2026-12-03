@@ -129,6 +129,7 @@ func NewGateway() *Gateway {
 			g.Reversals = append(g.Reversals, parts[0])
 			_, _ = w.Write([]byte(`{"success":true,"data":{"uuid":"` + parts[0] + `","status":"revert"}}`))
 		default:
+			// nosemgrep: go.lang.security.injection.tainted-sql-string.tainted-sql-string -- SQL emas: test shlyuzining log satri
 			g.Misrouted = append(g.Misrouted, "DELETE "+r.URL.Path)
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"success":false,"error":{"code":"ERROR_FIELDS","details":"Касса не поддерживает частичную отмену"}}`))
@@ -170,12 +171,14 @@ func (g *Gateway) Last() (invoice, direct map[string]any) {
 
 // Sign — callback imzosi: SHA1(uuid + invoice_id + amount + secret).
 func Sign(uuid, invoiceID string, amount int64, secret string) string {
+	// nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1 -- test soxta shlyuzi Multicard imzosini takrorlaydi
 	sum := sha1.Sum([]byte(uuid + invoiceID + strconv.FormatInt(amount, 10) + secret)) //nolint:gosec
 	return hex.EncodeToString(sum[:])
 }
 
 // SignSuccess - SUCCESS callback imzosi: MD5(store_id + invoice_id + amount + secret).
 func SignSuccess(storeID, invoiceID string, amount int64, secret string) string {
+	// nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5 -- test soxta shlyuzi Multicard imzosini takrorlaydi
 	h := md5.Sum([]byte(storeID + invoiceID + strconv.FormatInt(amount, 10) + secret)) //nolint:gosec // algoritmni shlyuz belgilaydi
 	return hex.EncodeToString(h[:])
 }

@@ -156,6 +156,7 @@ func loadDotEnv() {
 // nimani bitta qatorga siqish shart emas.
 //
 //	FIREBASE_SERVICE_ACCOUNT_FILE=./secrets/fcm.json   (tavsiya)
+// nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account -- izohdagi namuna, sir emas
 //	FIREBASE_SERVICE_ACCOUNT_JSON={"type":"service_account",...}
 //
 // Ikkalasi ham berilsa INLINE ustun turadi (konteynerlarda odatda

@@ -33,6 +33,11 @@ updates:
   # shuning uchun bu ekotizim HAFTALIK tekshiriladi.
   - package-ecosystem: github-actions
     directory: /
+    # Yangi versiya chiqqach 7 kun kutiladi: buzilgan/zararli reliz odatda
+    # shu muddatda aniqlanib qaytariladi (ta'minot zanjiri hujumi). XAVFSIZLIK
+    # yangilanishlariga cooldown TA'SIR QILMAYDI - ular darhol keladi.
+    cooldown:
+      default-days: 7
     schedule:
       interval: weekly
       day: monday
@@ -53,6 +58,11 @@ updates:
   # ══════════════════════════════════════════════════════════════════
   - package-ecosystem: gomod
     directory: /
+    # Yangi versiya chiqqach 7 kun kutiladi: buzilgan/zararli reliz odatda
+    # shu muddatda aniqlanib qaytariladi (ta'minot zanjiri hujumi). XAVFSIZLIK
+    # yangilanishlariga cooldown TA'SIR QILMAYDI - ular darhol keladi.
+    cooldown:
+      default-days: 7
     schedule:
       interval: weekly
       day: monday
@@ -87,6 +97,11 @@ updates:
   # postgis/redis/mongo/caddy versiyalarini QO'LDA kuzatish kerak.
   - package-ecosystem: docker
     directory: /
+    # Yangi versiya chiqqach 7 kun kutiladi: buzilgan/zararli reliz odatda
+    # shu muddatda aniqlanib qaytariladi (ta'minot zanjiri hujumi). XAVFSIZLIK
+    # yangilanishlariga cooldown TA'SIR QILMAYDI - ular darhol keladi.
+    cooldown:
+      default-days: 7
     schedule:
       interval: weekly
       day: monday
@@ -98,6 +113,11 @@ updates:
 
   - package-ecosystem: docker
     directory: /apps/web
+    # Yangi versiya chiqqach 7 kun kutiladi: buzilgan/zararli reliz odatda
+    # shu muddatda aniqlanib qaytariladi (ta'minot zanjiri hujumi). XAVFSIZLIK
+    # yangilanishlariga cooldown TA'SIR QILMAYDI - ular darhol keladi.
+    cooldown:
+      default-days: 7
     schedule:
       interval: weekly
       day: monday
@@ -112,6 +132,11 @@ updates:
   # ══════════════════════════════════════════════════════════════════
   - package-ecosystem: npm
     directory: /apps/web
+    # Yangi versiya chiqqach 7 kun kutiladi: buzilgan/zararli reliz odatda
+    # shu muddatda aniqlanib qaytariladi (ta'minot zanjiri hujumi). XAVFSIZLIK
+    # yangilanishlariga cooldown TA'SIR QILMAYDI - ular darhol keladi.
+    cooldown:
+      default-days: 7
     schedule:
       interval: weekly
       day: monday
@@ -155,6 +180,11 @@ updates:
   # umumiy va undagi zaiflik hammasiga tegishli.
   - package-ecosystem: pub
     directory: /packages/ondex_core
+    # Yangi versiya chiqqach 7 kun kutiladi: buzilgan/zararli reliz odatda
+    # shu muddatda aniqlanib qaytariladi (ta'minot zanjiri hujumi). XAVFSIZLIK
+    # yangilanishlariga cooldown TA'SIR QILMAYDI - ular darhol keladi.
+    cooldown:
+      default-days: 7
     schedule:
       interval: monthly
       timezone: Asia/Tashkent
@@ -168,6 +198,11 @@ updates:
 
   - package-ecosystem: pub
     directory: /apps/customer_app
+    # Yangi versiya chiqqach 7 kun kutiladi: buzilgan/zararli reliz odatda
+    # shu muddatda aniqlanib qaytariladi (ta'minot zanjiri hujumi). XAVFSIZLIK
+    # yangilanishlariga cooldown TA'SIR QILMAYDI - ular darhol keladi.
+    cooldown:
+      default-days: 7
     schedule:
       interval: monthly
       timezone: Asia/Tashkent
@@ -181,6 +216,11 @@ updates:
 
   - package-ecosystem: pub
     directory: /apps/courier_app
+    # Yangi versiya chiqqach 7 kun kutiladi: buzilgan/zararli reliz odatda
+    # shu muddatda aniqlanib qaytariladi (ta'minot zanjiri hujumi). XAVFSIZLIK
+    # yangilanishlariga cooldown TA'SIR QILMAYDI - ular darhol keladi.
+    cooldown:
+      default-days: 7
     schedule:
       interval: monthly
       timezone: Asia/Tashkent
@@ -194,6 +234,11 @@ updates:
 
   - package-ecosystem: pub
     directory: /apps/restaurant_panel
+    # Yangi versiya chiqqach 7 kun kutiladi: buzilgan/zararli reliz odatda
+    # shu muddatda aniqlanib qaytariladi (ta'minot zanjiri hujumi). XAVFSIZLIK
+    # yangilanishlariga cooldown TA'SIR QILMAYDI - ular darhol keladi.
+    cooldown:
+      default-days: 7
     schedule:
       interval: monthly
       timezone: Asia/Tashkent
@@ -207,6 +252,11 @@ updates:
 
   - package-ecosystem: pub
     directory: /apps/admin_panel
+    # Yangi versiya chiqqach 7 kun kutiladi: buzilgan/zararli reliz odatda
+    # shu muddatda aniqlanib qaytariladi (ta'minot zanjiri hujumi). XAVFSIZLIK
+    # yangilanishlariga cooldown TA'SIR QILMAYDI - ular darhol keladi.
+    cooldown:
+      default-days: 7
     schedule:
       interval: monthly
       timezone: Asia/Tashkent

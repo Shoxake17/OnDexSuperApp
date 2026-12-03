@@ -137,6 +137,7 @@ func (h *HTTP) RegisterAssistantLiveRoutes(mux *http.ServeMux, allowedOrigins []
 		}
 		defer liveRelease(userID)
 
+		// nosemgrep: go.gorilla.security.audit.websocket-missing-origin-check.websocket-missing-origin-check -- upgrader = ws.NewUpgrader(allowedOrigins): CheckOrigin markaziy
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return // Upgrade o'zi javob yozgan
