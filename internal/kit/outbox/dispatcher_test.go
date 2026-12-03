@@ -144,8 +144,11 @@ func TestMemoryClaimLeaseExpires(t *testing.T) {
 func TestBackoffBounded(t *testing.T) {
 	d := NewDispatcher(NewMemoryStore(), Config{BaseBackoff: time.Second, MaxBackoff: time.Minute})
 	for a := 1; a < 40; a++ {
-		if b := d.backoff(a); b <= 0 || b > time.Minute+time.Minute/5 {
+		if b := d.backoff(a, "ev-1"); b <= 0 || b > time.Minute+time.Minute/5 {
 			t.Fatalf("attempt %d: backoff %v", a, b)
 		}
+	}
+	if d.backoff(3, "a") == d.backoff(3, "b") && d.backoff(3, "c") == d.backoff(3, "d") {
+		t.Fatal("turli hodisalar bir xil paytga to'planmasligi kerak")
 	}
 }

@@ -212,6 +212,7 @@ func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, keys ...string) {
 		return
 	}
 
+	// nosemgrep: go.gorilla.security.audit.websocket-missing-origin-check.websocket-missing-origin-check -- upgrader = NewUpgrader(allowedOrigins): CheckOrigin markaziy
 	conn, err := h.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return

@@ -81,6 +81,7 @@ func (h *HTTP) RegisterOIDCRoutes(mux *http.ServeMux) {
 			var oe *identity.OAuthError
 			if redirectable && errors.As(err, &oe) {
 				// redirect_uri ro'yxatdagi bilan ANIQ teng (ParseAuthorize) — ochiq yo'naltirgich emas.
+				// nosemgrep: go.lang.security.injection.open-redirect.open-redirect -- redirect_uri ParseAuthorize'da ro'yxat bilan aniq solishtirilgan
 				http.Redirect(w, r, h.OIDC.ErrorRedirect(req, oe), http.StatusFound) //nolint:gosec // G710: manzil oq ro'yxatdan
 				return
 			}
@@ -97,11 +98,12 @@ func (h *HTTP) RegisterOIDCRoutes(mux *http.ServeMux) {
 				httpx.Error(w, http.StatusInternalServerError, err)
 				return
 			}
+			// nosemgrep: go.lang.security.injection.open-redirect.open-redirect -- loc = IssueCode(req) - ro'yxatdagi redirect_uri
 			http.Redirect(w, r, loc, http.StatusFound) //nolint:gosec // G710: redirect_uri oq ro'yxatdan (ParseAuthorize)
 			return
 		}
 		if req.Prompt == "none" {
-			//nolint:gosec // G710: redirect_uri oq ro'yxatdan (ParseAuthorize)
+			//nolint:gosec // G710: redirect_uri oq ro'yxatdan (ParseAuthorize). nosemgrep: go.lang.security.injection.open-redirect.open-redirect
 			http.Redirect(w, r, h.OIDC.ErrorRedirect(req,
 				&identity.OAuthError{Code: "login_required", Description: "kirish talab qilinadi"}), http.StatusFound)
 			return
@@ -111,6 +113,7 @@ func (h *HTTP) RegisterOIDCRoutes(mux *http.ServeMux) {
 			httpx.Error(w, http.StatusInternalServerError, err)
 			return
 		}
+		// nosemgrep: go.lang.security.injection.open-redirect.open-redirect -- o'zgarmas ichki yo'l, req - imzolangan va escape qilingan
 		http.Redirect(w, r, "/v2/oauth/login?req="+url.QueryEscape(signed), http.StatusFound)
 	})
 
@@ -367,6 +370,7 @@ func (h *HTTP) RegisterOIDCRoutes(mux *http.ServeMux) {
 			clientID = hint.ClientID
 		}
 		if loc := h.OIDC.PostLogoutRedirect(clientID, q.Get("post_logout_redirect_uri"), q.Get("state")); loc != "" {
+			// nosemgrep: go.lang.security.injection.open-redirect.open-redirect -- PostLogoutRedirect faqat klientning ro'yxatdagi manzilini qaytaradi
 			http.Redirect(w, r, loc, http.StatusFound) //nolint:gosec // G710: faqat klientning ro'yxatdagi manzili
 			return
 		}

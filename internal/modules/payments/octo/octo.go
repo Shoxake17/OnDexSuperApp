@@ -430,6 +430,7 @@ func (c *Client) VerifyCallbackSignature(cb Callback) (ok bool, checked bool) {
 	if key == "" || cb.Signature == "" {
 		return false, false
 	}
+	// nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1 -- Octo callback imzosi protokolda SHA1; taqqoslash constant-time
 	sum := sha1.Sum([]byte(key + cb.OctoPaymentUUID + cb.Status)) //nolint:gosec // Octo protokoli talabi; taqqoslash subtle bilan
 	want := hex.EncodeToString(sum[:])
 	got := strings.ToLower(strings.TrimSpace(cb.Signature))

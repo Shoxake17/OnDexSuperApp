@@ -517,12 +517,14 @@ func verifySign(cb Callback, secret string) bool {
 	amount := strconv.FormatInt(cb.Amount.Int64(), 10)
 
 	// WEBHOOK: SHA1(uuid + invoice_id + amount + secret)
+	// nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1 -- Multicard webhook imzosi protokolda SHA1; hmac.Equal
 	sum := sha1.Sum([]byte(cb.UUID + cb.InvoiceID + amount + secret)) //nolint:gosec // algoritmni shlyuz belgilaydi
 	if hmac.Equal(got, []byte(hex.EncodeToString(sum[:]))) {
 		return true
 	}
 	// SUCCESS: MD5(store_id + invoice_id + amount + secret) - faqat store_id kelgan bo'lsa.
 	if cb.StoreID != "" {
+		// nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5 -- Multicard SUCCESS imzosi protokolda MD5; hmac.Equal
 		m := md5.Sum([]byte(string(cb.StoreID) + cb.InvoiceID + amount + secret)) //nolint:gosec // algoritmni shlyuz belgilaydi
 		return hmac.Equal(got, []byte(hex.EncodeToString(m[:])))
 	}
