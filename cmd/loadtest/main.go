@@ -41,9 +41,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
-
 	"chustapp/internal/kit/storage"
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/catalog/catalogstore"
@@ -92,16 +89,8 @@ func main() {
 		fail("postgres: " + err.Error())
 	}
 	defer pool.Close()
-	mclient, err := mongo.Connect(ctx, options.Client().ApplyURI(mustEnv("MONGODB_URI")))
-	if err != nil {
-		fail("mongo: " + err.Error())
-	}
-	defer func() { _ = mclient.Disconnect(context.Background()) }()
-	dbName := os.Getenv("MONGODB_DB")
-	if dbName == "" {
-		dbName = "chustapp"
-	}
-	cat := catalogstore.NewMongoCatalogRepo(mclient.Database(dbName))
+	// Katalog ham shu Postgres'da (catalog sxemasi, DB-1).
+	cat := catalogstore.NewPgCatalogRepo(pool)
 	manifestPath := filepath.Join(*dir, "manifest-"+*run+".json")
 	manifestFile = manifestPath
 
@@ -295,7 +284,7 @@ func cleanup(ctx context.Context, pool *pgxpool.Pool, cat catalog.Repository, m 
 	all := append(append(append([]string{m.RestaurantID}, m.ProductIDs...), m.UserIDs...), m.OrderIDs...)
 	deepDelete(ctx, pool, all)
 	if err := cat.DeleteRestaurant(ctx, m.RestaurantID); err != nil && !errors.Is(err, catalog.ErrNotFound) {
-		fmt.Println("OGOHLANTIRISH: restoran (Mongo) o'chmadi:", err)
+		fmt.Println("OGOHLANTIRISH: restoran (katalog) o'chmadi:", err)
 	}
 	for _, id := range m.ProductIDs {
 		_ = cat.DeleteProduct(ctx, id)
@@ -355,11 +344,11 @@ func verify(ctx context.Context, pool *pgxpool.Pool, cat catalog.Repository, m *
 	all := append(append(append([]string{m.RestaurantID}, m.ProductIDs...), m.UserIDs...), m.OrderIDs...)
 	left += deepScan(ctx, pool, all)
 	if _, err := cat.GetRestaurant(ctx, m.RestaurantID); err == nil {
-		fmt.Println("  mongo restaurants: 1")
+		fmt.Println("  katalog restaurants: 1")
 		left++
 	}
 	if ps, err := cat.GetProductsByIDs(ctx, m.ProductIDs); err == nil && len(ps) > 0 {
-		fmt.Printf("  mongo products: %d\n", len(ps))
+		fmt.Printf("  katalog products: %d\n", len(ps))
 		left += len(ps)
 	}
 	if left == 0 {

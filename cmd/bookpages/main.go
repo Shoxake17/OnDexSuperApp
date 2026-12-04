@@ -37,18 +37,16 @@ import (
 	"sync"
 	"time"
 
+	"chustapp/internal/kit/storage"
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/catalog/catalogstore"
 	"chustapp/internal/modules/media/images"
-
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 // popplerImage — pdftoppm shu konteynerdan ishlatiladi.
 //
 // Windows'ga poppler o'rnatish shart emas: Docker allaqachon loyihaning
-// talabi (Postgres/Mongo/Redis shu yerda ishlaydi).
+// talabi (Postgres/Redis shu yerda ishlaydi).
 const popplerImage = "minidocks/poppler"
 
 // maxPages — bitta kitobdan nechta sahifa olinadi.
@@ -72,7 +70,7 @@ func main() {
 		keep    = flag.Bool("keep", false, "vaqtinchalik rasmlarni o'chirmaslik")
 
 		// ┌─ BAZASIZ REJIM ────────────────────────────────────────────┐
-		// Production Mongo'si ATAYLAB tashqariga chiqarilmagan — u
+		// Production bazasi ATAYLAB tashqariga chiqarilmagan — u
 		// faqat Docker tarmog'i ichida ko'rinadi. Vositani ishlatish
 		// uchun o'sha portni ochish yoki baza parolini ish stoliga
 		// olib chiqish kerak bo'lardi; ikkalasi ham qilingan xavfsizlik
@@ -101,7 +99,7 @@ func main() {
 
 	// Bazasiz rejimda kitob yozuvi o'qilmaydi, shuning uchun PDF
 	// manbasi ALOHIDA ko'rsatilishi shart.
-	var repo *catalogstore.MongoCatalogRepo
+	var repo *catalogstore.PgCatalogRepo
 	var book *catalog.Book
 	if *noDB {
 		if *pdfPath == "" && *pdfURL == "" {
@@ -182,7 +180,7 @@ func main() {
 
 	// Bazasiz rejim: yozishni serverga qoldiramiz (yuqoridagi
 	// `-no-db` izohiga qarang). Manzillar JSON bo'lib chiqadi —
-	// uni to'g'ridan-to'g'ri `mongosh` ga berish mumkin.
+	// serverda `set-book-pages.sh` uni `catalog.books` ga yozadi.
 	if *noDB {
 		out, err := json.Marshal(urls)
 		if err != nil {
@@ -364,21 +362,19 @@ func download(url, dst string) error {
 	return err
 }
 
-// openCatalog — `cmd/r2upload` dagi bilan bir xil.
-func openCatalog() (*catalogstore.MongoCatalogRepo, func(), error) {
-	uri := os.Getenv("MONGODB_URI")
-	dbName := os.Getenv("MONGODB_DB")
-	if uri == "" || dbName == "" {
-		return nil, nil, fmt.Errorf("MONGODB_URI/MONGODB_DB to'ldirilmagan")
+// openCatalog — katalog ombori (PostgreSQL, `catalog` sxemasi; DB-1).
+func openCatalog() (*catalogstore.PgCatalogRepo, func(), error) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		return nil, nil, fmt.Errorf("DATABASE_URL to'ldirilmagan")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	pool, err := storage.NewPool(ctx, dsn)
 	if err != nil {
 		return nil, nil, err
 	}
-	stop := func() { _ = client.Disconnect(context.Background()) }
-	return catalogstore.NewMongoCatalogRepo(client.Database(dbName)), stop, nil
+	return catalogstore.NewPgCatalogRepo(pool), pool.Close, nil
 }
 
 func newStore() (*images.R2Store, error) {
