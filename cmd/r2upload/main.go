@@ -33,9 +33,7 @@ import (
 	"strings"
 	"time"
 
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
-
+	"chustapp/internal/kit/storage"
 	"chustapp/internal/modules/catalog/catalogstore"
 	"chustapp/internal/modules/media/images"
 )
@@ -213,24 +211,19 @@ func main() {
 		"(yoki 30 soniya kuting).")
 }
 
-// openCatalog — Mongo katalog omboriga ulanadi.
-//
-// Ulanish ikki joyda kerak (ko'rish va yozish), shuning uchun u bir
-// marta yozilgan: takrorlansa sozlama qoidalari ikki nusxada bo'lardi.
-func openCatalog() (*catalogstore.MongoCatalogRepo, func(), error) {
-	uri := os.Getenv("MONGODB_URI")
-	dbName := os.Getenv("MONGODB_DB")
-	if uri == "" || dbName == "" {
-		return nil, nil, fmt.Errorf("MONGODB_URI/MONGODB_DB to'ldirilmagan")
+// openCatalog — katalog ombori (PostgreSQL, `catalog` sxemasi; DB-1).
+func openCatalog() (*catalogstore.PgCatalogRepo, func(), error) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		return nil, nil, fmt.Errorf("DATABASE_URL to'ldirilmagan")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	pool, err := storage.NewPool(ctx, dsn)
 	if err != nil {
 		return nil, nil, err
 	}
-	stop := func() { _ = client.Disconnect(context.Background()) }
-	return catalogstore.NewMongoCatalogRepo(client.Database(dbName)), stop, nil
+	return catalogstore.NewPgCatalogRepo(pool), pool.Close, nil
 }
 
 // showScene — restoranning maket maydonlarini bosib chiqaradi.
