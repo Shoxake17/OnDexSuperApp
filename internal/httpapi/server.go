@@ -41,6 +41,8 @@ import (
 	"chustapp/internal/modules/couriers"
 	"chustapp/internal/modules/couriers/couriershttp"
 	"chustapp/internal/modules/features/featureshttp"
+	"chustapp/internal/modules/flags"
+	"chustapp/internal/modules/flags/flagshttp"
 	"chustapp/internal/modules/flow"
 	"chustapp/internal/modules/flow/flowhttp"
 	"chustapp/internal/modules/geo/geohttp"
@@ -181,6 +183,8 @@ type Deps struct {
 	ReservationSvc *reservation.Service
 	// FlowSvc — OnDexFlow (o'z OTA yangilanishi, internal/modules/flow).
 	FlowSvc *flow.Service
+	// FlagsSvc — feature flag'lar (AS-1.2, internal/modules/flags). nil = o'chiq.
+	FlagsSvc *flags.Service
 	// PickupCodeKey — olib ketish kodi kaliti (DerivePickupCodeKey(JWT_SECRET)).
 	PickupCodeKey []byte
 
@@ -547,6 +551,9 @@ func (s *Server) Routes(allowedOrigins []string) http.Handler {
 	reservationhttpH.RegisterReservationRoutes(mux)
 	flowhttpH := &flowhttp.HTTP{Auth: s.auth, AdminAction: s.adminAction, FlowSvc: s.FlowSvc}
 	flowhttpH.RegisterFlowRoutes(mux)
+	if s.FlagsSvc != nil {
+		(&flagshttp.HTTP{Auth: s.auth, AdminAction: s.adminAction, Flags: s.FlagsSvc}).RegisterFlagRoutes(mux)
+	}
 	ordershttpH.RegisterPickupRoutes(mux)
 	(&tablebill.HTTP{Auth: s.auth, OrderRepo: s.OrderRepo, Payments: s.Payments, TableBillSvc: s.TableBillSvc, TableSvc: s.TableSvc}).RegisterTablebill(mux)
 	qurthttpH := &qurthttp.HTTP{Auth: s.auth, ActiveStoreAccount: s.activeStoreAccount, CourierRepo: s.CourierRepo, Hub: s.Hub, ImageStore: s.ImageStore, Notifier: s.Notifier, ProductLookup: s.ProductLookup, QurtOrderSvc: s.QurtOrderSvc, QurtRepo: s.QurtRepo, RecordDevice: s.recordDevice, Revoked: s.Revoked, ShopSvc: s.ShopSvc, StoreCategoryOf: s.storeCategoryOf, StoreNames: s.storeNames, UploadLimiter: s.UploadLimiter, UserRepo: s.UserRepo, VerifyBearer: s.verifyBearer, WithBusiness: s.withBusiness}

@@ -38,6 +38,7 @@ import (
 	"chustapp/internal/modules/catalog/ratings"
 	"chustapp/internal/modules/couriers"
 	"chustapp/internal/modules/couriers/couriersstore"
+	"chustapp/internal/modules/flags"
 	"chustapp/internal/modules/flow"
 	"chustapp/internal/modules/geo"
 	"chustapp/internal/modules/geo/mapprovider"
@@ -1677,6 +1678,19 @@ func main() {
 	if paymentSvc != nil {
 		unpaid, _ := orderRepo.(abandonedUnpaidLister)
 		safego.Go("payments.expire", func() { runPaymentExpiry(context.Background(), paymentSvc, unpaid) })
+	}
+
+	// ── Feature flag'lar (AS-1.2, modul: internal/modules/flags) ──
+	// Yangi funksiya prod'ga O'CHIQ holda chiqadi; muammo bo'lsa flag
+	// o'chiriladi — deploy'siz, soniyalarda ishlagan holatga qaytish.
+	{
+		var flagStore flags.Store
+		if pgPool != nil {
+			flagStore = flags.NewPGStore(pgPool)
+		} else {
+			flagStore = flags.NewMemStore()
+		}
+		api.FlagsSvc = flags.New(flagStore)
 	}
 
 	// ── OnDexFlow (o'z OTA yangilanishi, modul: internal/modules/flow) ──
