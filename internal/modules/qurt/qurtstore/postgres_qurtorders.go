@@ -232,13 +232,3 @@ func (r *PgQurtOrderRepo) Update(ctx context.Context, o *qurtorders.Order) error
 	}
 	return nil
 }
-
-// importOrder — Mongo'dan ko'chirishda (mavjud bo'lsa tegilmaydi).
-func importOrder(ctx context.Context, q execer, o *qurtorders.Order) error {
-	args, err := orderArgs(o)
-	if err != nil {
-		return err
-	}
-	_, err = q.Exec(ctx, qurtOrderInsert+` ON CONFLICT (id) DO NOTHING`, args...)
-	return err
-}

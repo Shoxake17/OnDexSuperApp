@@ -8,7 +8,7 @@ ENVF=$(mktemp /tmp/lt.env.XXXXXX)
 chmod 600 "$ENVF"
 trap 'rm -f "$ENVF"' EXIT
 docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' ondex-api-1 \
-  | grep -E '^(DATABASE_URL|MONGODB_URI|MONGODB_DB|JWT_SECRET)=' > "$ENVF"
+  | grep -E '^(DATABASE_URL|JWT_SECRET)=' > "$ENVF"
 mkdir -p "$HOME/loadtest-data"
 chmod 700 "$HOME/loadtest-data"
 docker run --rm --network container:ondex-api-1 --read-only \

@@ -198,3 +198,73 @@ func TestPgPaymentMethodsCoverEveryField(t *testing.T) {
 		t.Fatalf("to'lov usuli bazaga yozilmaydi: kutilgan %+v, qaytgan %+v - pgPaymentMethods'ga qo'shing", p, *got)
 	}
 }
+
+// computedFields â€” ATAYLAB saqlanmaydigan maydonlar
+// (`Restaurant.WithOpenState` har so'rovda qaytadan hisoblaydi).
+var computedFields = map[string]bool{
+	"OpenNow": true, "ClosedReason": true, "OpenChangesAt": true,
+	// Mijozga ko'rinadigan to'lov usullari (`WithPaymentOptions`).
+	"PaymentOptions": true,
+	// Yetkazish narxi â€” `staff.DeliveryFee` dan, `internal/httpapi/
+	// scene_access.go` da har so'rovda qaytadan hisoblanadi
+	// (`catalog.go` dagi "YETKAZIB BERISH NARXI BU YERDA EMAS" izohi).
+	"DeliveryFeeTiyin": true,
+	// Stol broni belgisi â€” bron sozlamasi + stollardan (estaurant_derived.go).
+	"Reservable": true,
+}
+
+// fillRestaurant â€” har bir maydonga NOLDAN FARQLI qiymat qo'yadi.
+//
+// Nol qiymat yaramaydi: maydon tushib qolsa ham natija nol bo'lardi va
+// test o'tib ketardi.
+func fillRestaurant(t *testing.T) catalog.Restaurant {
+	t.Helper()
+	var r catalog.Restaurant
+	v := reflect.ValueOf(&r).Elem()
+	typ := v.Type()
+
+	for i := range typ.NumField() {
+		f := typ.Field(i)
+		if computedFields[f.Name] || !v.Field(i).CanSet() {
+			continue
+		}
+		fv := v.Field(i)
+		switch fv.Kind() {
+		case reflect.String:
+			fv.SetString("qiymat-" + f.Name)
+		case reflect.Bool:
+			fv.SetBool(true)
+		case reflect.Int, reflect.Int32, reflect.Int64:
+			fv.SetInt(int64(1000 + i))
+		case reflect.Float64, reflect.Float32:
+			fv.SetFloat(float64(i) + 0.5)
+		case reflect.Pointer:
+			// Ma'lum ikkita ko'rsatkich maydon â€” qo'lda.
+			switch f.Name {
+			case "WorkingHours":
+				fv.Set(reflect.ValueOf(&catalog.WorkingHours{
+					Days: []catalog.DayHours{{Day: 1, Enabled: true, Open: "09:00", Close: "23:00"}},
+				}))
+			case "PaymentMethods":
+				// Har bir bayroq YOQILGAN: yangi usul (Payme/Click/Uzum)
+				// bazaga yozilmay qolsa, nol qiymat bilan qaytib, test
+				// buni ko'rmay o'tib ketmasligi uchun.
+				fv.Set(reflect.ValueOf(&catalog.PaymentMethods{
+					Cash: true, CardTerminal: true, CardOnline: true,
+					Payme: true, Click: true, Uzum: true,
+				}))
+			case "Pickup":
+				fv.Set(reflect.ValueOf(&catalog.PickupSettings{
+					Enabled: true, PrepMinutes: 25, DiscountPercent: 10, Note: "Kassa 1-qavatda",
+				}))
+			default:
+				t.Fatalf("YANGI ko'rsatkich maydon %q â€” bu testni kengaytiring "+
+					"va `restaurantDoc`/`toDomain` da ham hisobga oling", f.Name)
+			}
+		default:
+			t.Fatalf("YANGI turdagi maydon %q (%s) â€” bu testni kengaytiring "+
+				"va `restaurantDoc`/`toDomain` da ham hisobga oling", f.Name, fv.Kind())
+		}
+	}
+	return r
+}

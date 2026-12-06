@@ -100,7 +100,7 @@ type Deps struct {
 	CourierRepo couriers.Repository
 	UserRepo    users.Repository
 	CatalogRepo catalog.Repository
-	// BookRepo — kafe kutubxonasi. IXTIYORIY: faqat Mongo rejimida
+	// BookRepo — kafe kutubxonasi. IXTIYORIY: faqat Postgres rejimida
 	// ulanadi. `nil` bo'lsa kitob endpointlari xizmat yo'qligini
 	// aytadi, qolgan API esa ishlayveradi.
 	BookRepo       catalog.BookRepository

@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"chustapp/internal/modules/qurt"
@@ -20,10 +19,6 @@ type PgQurtRepo struct {
 // NewPgQurtRepo — `newID` yangi mahsulot ID'si uchun.
 func NewPgQurtRepo(pool *pgxpool.Pool, newID func() string) *PgQurtRepo {
 	return &PgQurtRepo{pool: pool, newID: newID}
-}
-
-type execer interface {
-	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
 const qurtProductCols = `id, store_id, external_id, name, description, composition, category, price_tiyin,
@@ -181,17 +176,6 @@ func (r *PgQurtRepo) Release(ctx context.Context, items []qurt.Reservation) erro
 		}
 	}
 	return nil
-}
-
-// importProduct — Mongo'dan ko'chirishda: ID, qoldiq va band AYNAN saqlanadi.
-func importProduct(ctx context.Context, q execer, p *qurt.Product) error {
-	_, err := q.Exec(ctx, `
-		INSERT INTO qurt.products (`+qurtProductCols+`)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-		ON CONFLICT DO NOTHING`,
-		p.ID, p.StoreID, p.ExternalID, p.Name, p.Description, p.Composition, p.Category, p.PriceTiyin,
-		p.WholesaleTiyin, p.WeightGrams, p.ImageURL, p.Available, p.UpdatedAt, p.Stock, p.Reserved)
-	return err
 }
 
 func likeEscape(s string) string {

@@ -599,9 +599,6 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 20
-      mongo:
-        image: mongo:7
-        ports: [ '27017:27017' ]
 
     steps:
       - name: Checkout Code
@@ -698,8 +695,6 @@ jobs:
             -e TRUSTED_PROXIES="" \
             -e DATABASE_URL="postgres://chust:chust@localhost:5432/chustapp?sslmode=disable" \
             -e REDIS_ADDR="localhost:6379" \
-            -e MONGODB_URI="mongodb://localhost:27017" \
-            -e MONGODB_DB="chustapp" \
             -e R2_BUCKET="ci-smoke" \
             -e R2_ACCOUNT_ID="ci0000000000000000000000000000000" \
             -e R2_ACCESS_KEY_ID="ci" \

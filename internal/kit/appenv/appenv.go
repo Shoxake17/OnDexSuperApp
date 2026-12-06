@@ -155,11 +155,6 @@ var Registry = []Var{
 	{Name: "DATABASE_URL", Effect: "server ishga tushmaydi", ProdRequired: true, DeployRequired: true},
 	{Name: "REDIS_ADDR", Effect: "kesh va tezlik cheklovi o'chadi", DeployRequired: true},
 	{Name: "REDIS_PASSWORD", Effect: "Redis'ga ulanib bo'lmaydi", DeployRequired: true},
-	{Name: "MONGODB_URI", Effect: "server ishga tushmaydi (katalog faqat Mongo'da)", ProdRequired: true, DeployRequired: true},
-	{Name: "MONGODB_DB", Effect: "standart baza nomi ishlatiladi", DeployRequired: true, Default: true},
-	// Faqat cmd/migrateshop (ShoxPos Mongo -> shop, bir martalik ko'chirish).
-	{Name: "SHOXPOS_MONGO_URI", Effect: "migrateshop ishlamaydi (ShoxPos Mongo manzili)", ToolOnly: true},
-	{Name: "SHOXPOS_MONGO_DB", Effect: "migrateshop ishlamaydi (ShoxPos baza nomi)", ToolOnly: true},
 	// Faqat cmd/planesync (Plane avtomatikasi, ONDEXECOSY-505): CI va server cron.
 	{Name: "PLANE_API_KEY", Effect: "planesync ishlamaydi (Plane API kaliti)", ToolOnly: true},
 	{Name: "PLANE_API_KEY_FILE", Effect: "planesync kalitni fayldan o'qiy olmaydi", ToolOnly: true},
@@ -312,7 +307,7 @@ var Registry = []Var{
 	// dev) turibdi, `deploy/docker-compose.prod.yml`da YO'Q. Production
 	// ishga tushirilganda shu ikkovi ham compose'ga qo'shiladi va
 	// `DeployRequired: true` ga o'zgartiriladi.
-	{Name: "MEILI_HOST", Effect: "tezkor qidiruv o'chiq — eski Mongo substring skaneri ishlatiladi", DeployRequired: false},
+	{Name: "MEILI_HOST", Effect: "tezkor qidiruv o'chiq — SQL qidiruvi ishlatiladi", DeployRequired: false},
 	{Name: "MEILI_API_KEY", Effect: "MeiliSearch'ga master-key'siz so'raladi (faqat lokal, 127.0.0.1 portida xavfsiz)", DeployRequired: false, Default: true},
 
 	// ---------- Boshqaruv ----------

@@ -392,18 +392,14 @@ func main() {
 	// ---------- Katalog va qurt: PostgreSQL (DB-1) ----------
 	// Egasi qarori (2026-12-04): ekotizimda BITTA baza. Katalog (restoran, menyu,
 	// aksiya, kafe kitoblari) va qurt (mahsulot, buyurtma) `catalog` va `qurt`
-	// sxemalarida. Avval MongoDB'da edi - birinchi ishga tushishda bir marta
-	// ko'chiriladi (`importMongoOnce`), keyin Mongo kerak emas.
+	// sxemalarida. Avval MongoDB'da edi; 2026-12 da bir martalik ko'chirish
+	// (`catalog.import_log`) bilan Postgres'ga o'tkazildi va Mongo olib tashlandi.
 	//
 	// Postgres yo'q va dev -> xotira (ogohlantirish bilan). Postgres yo'q va
 	// production -> DARHOL TO'XTASH: katalogsiz "ishlayotgan, lekin bo'sh
 	// do'kon" jimgina ko'tarilmasin.
 	switch {
 	case pgPool != nil:
-		if err := importMongoOnce(pgPool); err != nil {
-			slog.Error("katalogni MongoDB'dan Postgres'ga ko'chirib bo'lmadi - hech narsa yozilmadi", "err", err)
-			os.Exit(1)
-		}
 		if devMode {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			if err := catalogstore.SeedDemoCatalogPg(ctx, pgPool); err != nil {

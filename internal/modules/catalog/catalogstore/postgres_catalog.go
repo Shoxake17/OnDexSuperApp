@@ -14,6 +14,10 @@ import (
 	"chustapp/internal/modules/catalog/search"
 )
 
+// maxSearchResults — `SearchProducts` qaytaradigan eng ko'p natija (bug.md
+// 12-band): javob hajmini va skanerlash ishini chegaralaydi - ochiq endpoint.
+const maxSearchResults = 100
+
 // PgCatalogRepo — katalog (restoranlar, menyu, kafe kitoblari) PostgreSQL'da,
 // `catalog` sxemasida (DB-1, 0087). Avval MongoDB'da edi.
 //

@@ -1,7 +1,7 @@
 // smoke — production'ni foydalanuvchi o'rniga tekshiradigan dastur
 // (Plane ONDEXECOSY-168).
 //
-// Har ishga tushishda haqiqiy so'rovlar bilan: katalog (Postgres+Mongo+Redis
+// Har ishga tushishda haqiqiy so'rovlar bilan: katalog (Postgres+Redis
 // zanjiri), JWKS (maxfiy kalit oshkor emasligi), web va ShoxPos sahifalari,
 // OnDexPro va OnDexGO xodimlarining TO'LIQ sessiya hayot sikli (test
 // akkauntlari, TEST_OTP): kod -> markaziy sessiya -> eski marshrut ->
