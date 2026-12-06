@@ -52,13 +52,44 @@ func scanRestaurant(row pgx.Row) (*catalog.Restaurant, error) {
 	if err := unmarshalOpt(wh, &x.WorkingHours); err != nil {
 		return nil, fmt.Errorf("working_hours %s: %w", x.ID, err)
 	}
-	if err := unmarshalOpt(pm, &x.PaymentMethods); err != nil {
+	var ppm *pgPaymentMethods
+	if err := unmarshalOpt(pm, &ppm); err != nil {
 		return nil, fmt.Errorf("payment_methods %s: %w", x.ID, err)
 	}
+	x.PaymentMethods = ppm.toDomain()
 	if err := unmarshalOpt(pk, &x.Pickup); err != nil {
 		return nil, fmt.Errorf("pickup %s: %w", x.ID, err)
 	}
 	return &x, nil
+}
+
+// pgPaymentMethods — to'lov usullarining BAZADAGI ko'rinishi. `OnDexWallet`
+// ATAYLAB yo'q: u platforma qoidasi (doim yoqilgan, `PaymentMethods.MarshalJSON`),
+// restoran sozlamasi emas - Mongo'da ham saqlanmasdi (`bson:"-"`). Domen
+// tipini to'g'ridan-to'g'ri JSON qilsak MarshalJSON uni `true` yozib qo'yardi.
+type pgPaymentMethods struct {
+	Cash         bool `json:"cash"`
+	CardTerminal bool `json:"card_terminal"`
+	CardOnline   bool `json:"card_online"`
+	Payme        bool `json:"payme"`
+	Click        bool `json:"click"`
+	Uzum         bool `json:"uzum"`
+}
+
+func toPgPayment(p *catalog.PaymentMethods) *pgPaymentMethods {
+	if p == nil {
+		return nil
+	}
+	return &pgPaymentMethods{Cash: p.Cash, CardTerminal: p.CardTerminal, CardOnline: p.CardOnline,
+		Payme: p.Payme, Click: p.Click, Uzum: p.Uzum}
+}
+
+func (p *pgPaymentMethods) toDomain() *catalog.PaymentMethods {
+	if p == nil {
+		return nil
+	}
+	return &catalog.PaymentMethods{Cash: p.Cash, CardTerminal: p.CardTerminal, CardOnline: p.CardOnline,
+		Payme: p.Payme, Click: p.Click, Uzum: p.Uzum}
 }
 
 // unmarshalOpt — NULL/bo'sh JSONB -> nil ko'rsatkich (Mongo'dagi "maydon yo'q").
@@ -120,7 +151,7 @@ func saveRestaurant(ctx context.Context, q execer, x *catalog.Restaurant) error 
 	if err != nil {
 		return err
 	}
-	pm, err := marshalOpt(x.PaymentMethods)
+	pm, err := marshalOpt(toPgPayment(x.PaymentMethods))
 	if err != nil {
 		return err
 	}

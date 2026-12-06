@@ -182,3 +182,19 @@ func TestPgBooks(t *testing.T) {
 		t.Fatalf("ErrNotFound kutilgan: %v", err)
 	}
 }
+
+// To'lov usullariga YANGI maydon qo'shilsa, u bazaga ham yozilishi shart
+// (`pgPaymentMethods`). `OnDexWallet` bundan mustasno - u saqlanmaydi.
+func TestPgPaymentMethodsCoverEveryField(t *testing.T) {
+	var p catalog.PaymentMethods
+	v := reflect.ValueOf(&p).Elem()
+	for i := range v.NumField() {
+		if v.Type().Field(i).Name != "OnDexWallet" {
+			v.Field(i).SetBool(true)
+		}
+	}
+	got := toPgPayment(&p).toDomain()
+	if !reflect.DeepEqual(*got, p) {
+		t.Fatalf("to'lov usuli bazaga yozilmaydi: kutilgan %+v, qaytgan %+v - pgPaymentMethods'ga qo'shing", p, *got)
+	}
+}
