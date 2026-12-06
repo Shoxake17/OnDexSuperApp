@@ -1,0 +1,40 @@
+package e2e
+
+import (
+	"testing"
+
+	"chustapp/internal/modules/{{.Name}}"
+)
+
+// {{.Name}} ({{.Plane}}): flag o'chiq — modul yo'q (404); admin flag'ni
+// faqat A biznesga yoqadi -> A yozuv yaratadi va ko'radi, B ko'rmaydi
+// (flag ham, ma'lumot ham biznes bo'yicha ajratilgan); flag o'chirilsa
+// modul darhol yana yo'qoladi. `cmd/newmodule` bilan yaratilgan.
+func TestModule{{.Exported}}(t *testing.T) {
+	w := NewWorld(t, "{{.Name}}: flag ortidagi modul")
+	path := "/v2/{{.Name}}/items"
+
+	w.Do(t, nil, "GET", path, nil).Expect(t, 401)
+	w.Do(t, w.Customer, "GET", path, nil).Expect(t, 403)
+	w.Do(t, w.Owner, "GET", path, nil).Expect(t, 404)
+	w.Do(t, w.Owner, "POST", path, map[string]any{"name": "x"}).Expect(t, 404)
+
+	w.Do(t, w.Admin.WithReason("e2e: {{.Name}} A uchun"), "PUT", "/admin/flags/"+{{.Name}}.FlagKey,
+		map[string]any{"enabled": true, "allow_businesses": []string{RestA}}).Expect(t, 200)
+
+	w.Do(t, w.Owner, "POST", path, map[string]any{"name": " "}).Expect(t, 400)
+	w.Do(t, w.Owner, "POST", path, map[string]any{"name": "birinchi", "hack": 1}).Expect(t, 400)
+	w.Do(t, w.Owner, "POST", path, map[string]any{"name": "birinchi"}).Expect(t, 201)
+	var got struct {
+		Items []{{.Name}}.Item `json:"items"`
+	}
+	w.Do(t, w.Owner, "GET", path, nil).Expect(t, 200).JSON(t, &got)
+	if len(got.Items) != 1 || got.Items[0].Name != "birinchi" || got.Items[0].BusinessID != RestA {
+		t.Fatalf("A ro'yxati noto'g'ri: %+v", got.Items)
+	}
+	w.Do(t, w.OwnerB, "GET", path, nil).Expect(t, 404)
+
+	w.Do(t, w.Admin.WithReason("e2e: {{.Name}} o'chirish"), "PUT", "/admin/flags/"+{{.Name}}.FlagKey,
+		map[string]any{"enabled": false, "allow_businesses": []string{RestA}}).Expect(t, 200)
+	w.Do(t, w.Owner, "GET", path, nil).Expect(t, 404)
+}

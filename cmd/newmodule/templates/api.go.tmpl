@@ -1,0 +1,37 @@
+// Package {{.Name}} — {{.Title}}.
+//
+// ADR-003 modul ({{.Plane}}): jadvallar o'z `{{.Name}}` sxemasida
+// ({{.Migration}}); boshqa modullar faqat shu paketning ochiq API'si orqali
+// ishlaydi. `cmd/newmodule` bilan yaratilgan.
+//
+// Modul flag ortida: `{{.Name}}.enabled` yoqilmaguncha endpointlari 404
+// qaytaradi (prod'ga O'CHIQ holda chiqadi, muammo bo'lsa flag o'chiriladi).
+package {{.Name}}
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// FlagKey — modulni yoqadigan feature flag.
+const FlagKey = "{{.Name}}.enabled"
+
+// Item — modulning asosiy yozuvi (biznesga tegishli).
+type Item struct {
+	ID         string    `json:"id"`
+	BusinessID string    `json:"business_id"`
+	Name       string    `json:"name"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// Store — ombor porti (PGStore / MemStore).
+type Store interface {
+	Create(ctx context.Context, it Item) error
+	ListByBusiness(ctx context.Context, businessID string, limit int) ([]Item, error)
+}
+
+var (
+	ErrInvalid  = errors.New("ma'lumot noto'g'ri")
+	ErrNotFound = errors.New("topilmadi")
+)

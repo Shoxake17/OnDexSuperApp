@@ -1,0 +1,42 @@
+package {{.Name}}
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func TestCreateAndListScopedByBusiness(t *testing.T) {
+	s := New(NewMemStore())
+	ctx := context.Background()
+	if _, err := s.Create(ctx, "b1", "  birinchi  "); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ctx, "b2", "begona"); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.List(ctx, "b1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Name != "birinchi" {
+		t.Fatalf("faqat o'z biznesi ko'rinishi kerak: %+v", list)
+	}
+}
+
+func TestCreateValidation(t *testing.T) {
+	s := New(NewMemStore())
+	ctx := context.Background()
+	bad := [][2]string{
+		{"", "x"},       // biznessiz
+		{"b1", "   "},   // bo'sh nom
+	}
+	for _, c := range bad {
+		if _, err := s.Create(ctx, c[0], c[1]); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("%v: %v", c, err)
+		}
+	}
+	if _, err := s.List(ctx, ""); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("bo'sh biznes: %v", err)
+	}
+}

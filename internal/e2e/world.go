@@ -26,6 +26,7 @@ import (
 	"chustapp/internal/modules/couriers"
 	"chustapp/internal/modules/couriers/couriersstore"
 	"chustapp/internal/modules/flags"
+	// newmodule:imports
 	"chustapp/internal/modules/flow"
 	"chustapp/internal/modules/geo"
 	"chustapp/internal/modules/identity"
@@ -558,6 +559,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 	api.FlowSvc = flowSvc
 	// Feature flag'lar (AS-1.2): xotira ombori.
 	api.FlagsSvc = flags.New(flags.NewMemStore())
+	// newmodule:world
 	api.PickupCodeKey = httpapi.DerivePickupCodeKey("e2e-pickup")
 	w.api = api
 	routes := api.Routes(nil)

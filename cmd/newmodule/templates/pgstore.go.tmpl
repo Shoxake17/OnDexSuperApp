@@ -1,0 +1,38 @@
+package {{.Name}}
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// PGStore — Postgres ombori (`{{.Name}}` sxemasi, {{.Migration}}).
+type PGStore struct{ pool *pgxpool.Pool }
+
+func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
+
+func (p *PGStore) Create(ctx context.Context, it Item) error {
+	_, err := p.pool.Exec(ctx, `
+		INSERT INTO {{.Name}}.items (id, business_id, name, created_at) VALUES ($1, $2, $3, $4)`,
+		it.ID, it.BusinessID, it.Name, it.CreatedAt)
+	return err
+}
+
+func (p *PGStore) ListByBusiness(ctx context.Context, businessID string, limit int) ([]Item, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT id, business_id, name, created_at FROM {{.Name}}.items
+		WHERE business_id = $1 ORDER BY created_at DESC LIMIT $2`, businessID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Item{}
+	for rows.Next() {
+		var it Item
+		if err := rows.Scan(&it.ID, &it.BusinessID, &it.Name, &it.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}

@@ -39,6 +39,7 @@ import (
 	"chustapp/internal/modules/couriers"
 	"chustapp/internal/modules/couriers/couriersstore"
 	"chustapp/internal/modules/flags"
+	// newmodule:imports
 	"chustapp/internal/modules/flow"
 	"chustapp/internal/modules/geo"
 	"chustapp/internal/modules/geo/mapprovider"
@@ -1692,6 +1693,7 @@ func main() {
 		}
 		api.FlagsSvc = flags.New(flagStore)
 	}
+	// newmodule:services
 
 	// ── OnDexFlow (o'z OTA yangilanishi, modul: internal/modules/flow) ──
 	{

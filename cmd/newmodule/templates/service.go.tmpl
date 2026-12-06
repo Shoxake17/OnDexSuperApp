@@ -1,0 +1,48 @@
+package {{.Name}}
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// Service — modulning biznes mantiqi.
+type Service struct {
+	store Store
+	now   func() time.Time
+	newID func() string
+}
+
+func New(store Store) *Service {
+	return &Service{store: store, now: time.Now, newID: randomID}
+}
+
+func randomID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// Create — biznes uchun yangi yozuv.
+func (s *Service) Create(ctx context.Context, businessID, name string) (*Item, error) {
+	name = strings.TrimSpace(name)
+	if businessID == "" || name == "" || utf8.RuneCountInString(name) > 200 {
+		return nil, ErrInvalid
+	}
+	it := Item{ID: s.newID(), BusinessID: businessID, Name: name, CreatedAt: s.now()}
+	if err := s.store.Create(ctx, it); err != nil {
+		return nil, err
+	}
+	return &it, nil
+}
+
+// List — faqat shu biznesning yozuvlari (eng yangisi birinchi).
+func (s *Service) List(ctx context.Context, businessID string) ([]Item, error) {
+	if businessID == "" {
+		return nil, ErrInvalid
+	}
+	return s.store.ListByBusiness(ctx, businessID, 200)
+}
