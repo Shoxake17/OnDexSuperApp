@@ -1,4 +1,4 @@
-﻿# IZOLYATSIYALANGAN benchmark: oldin/keyin solishtirish uchun.
+# IZOLYATSIYALANGAN benchmark: oldin/keyin solishtirish uchun.
 #
 #   .\scripts\bench.ps1 -Label before            # joriy kodni o'lchaydi
 #   (kodni o'zgartiring)
@@ -8,7 +8,7 @@
 # Nega alohida muhit: dev serveringizdagi (8080) bazalar va tashqi xizmatlar
 # (Telegram bot, SMTP, Firebase...) tegilmasligi shart - ikkinchi nusxa bir xil
 # Telegram tokeni bilan polling qilsa 409 beradi, takroriy xabarlar ketadi.
-#   * alohida Postgres/Mongo/Redis konteynerlari (portlar 15432, 27118, 16380);
+#   * alohida Postgres/Redis konteynerlari (portlar 15432, 16380);
 #   * API `.env` YO'Q bo'sh papkada ishga tushadi - tashqi kalitlar yuklanmaydi;
 #   * port 18081 (`-ldflags -X main.listenAddr`).
 #
@@ -30,7 +30,7 @@ param(
 # oladi va .env dagi qiymatlarni BOSIB KETADI: API dev bazasi o'rniga benchmark bazasiga ulanib,
 # ishga tushmay qolgan (haqiqiy hodisa). Shuning uchun boshlang'ich qiymatlar saqlanadi va
 # chiqishda (exit da ham) tiklanadi.
-$script:EnvNames = @('APP_ENV', 'DATABASE_URL', 'MONGODB_URI', 'MONGODB_DB', 'REDIS_ADDR', 'JWT_SECRET', 'PUBLIC_BASE_URL', 'TOKENS_FILE', 'ONDEX_API', 'STEPS', 'STAGE_S', 'MAX_VUS', 'SUMMARY_OUT')
+$script:EnvNames = @('APP_ENV', 'DATABASE_URL', 'REDIS_ADDR', 'JWT_SECRET', 'PUBLIC_BASE_URL', 'TOKENS_FILE', 'ONDEX_API', 'STEPS', 'STAGE_S', 'MAX_VUS', 'SUMMARY_OUT')
 $script:EnvBackup = @{}
 foreach ($n in $script:EnvNames) { $script:EnvBackup[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
 function Restore-ScriptEnv {
@@ -52,7 +52,6 @@ function Ensure-Container($name, $image, $port, $inner, $envs) {
 
 Write-Host "Benchmark muhiti ko'tarilmoqda (alohida konteynerlar)..." -ForegroundColor Cyan
 Ensure-Container 'bench-pg' 'postgis/postgis:16-3.7@sha256:16f09f89905f972ad7ad612a7990169e62461d0640ad6847e55ac8c9615f7854' 15432 5432 @('-e', 'POSTGRES_USER=chust', '-e', 'POSTGRES_PASSWORD=bench', '-e', 'POSTGRES_DB=bench')
-Ensure-Container 'bench-mongo' 'mongo:7' 27118 27017 @()
 Ensure-Container 'bench-redis' 'redis:7-alpine' 16380 6379 @()
 
 $ready = $false
@@ -74,8 +73,6 @@ New-Item -ItemType Directory -Force -Path $workDir | Out-Null   # `.env` YO'Q: t
 
 $env:APP_ENV = 'development'
 $env:DATABASE_URL = 'postgres://chust:bench@127.0.0.1:15432/bench?sslmode=disable'
-$env:MONGODB_URI = 'mongodb://127.0.0.1:27118'
-$env:MONGODB_DB = 'bench'
 $env:REDIS_ADDR = '127.0.0.1:16380'
 $env:JWT_SECRET = 'bench-secret-bench-secret-bench-secret-123456'
 $env:PUBLIC_BASE_URL = $apiAddr
@@ -147,6 +144,6 @@ for ($run = 1; $run -le $Repeat; $run++) {
     Start-Sleep -Seconds 3
 }
 
-if ($TearDown) { docker rm -f bench-pg bench-mongo bench-redis | Out-Null }
+if ($TearDown) { docker rm -f bench-pg bench-redis | Out-Null }
 exit $code
 } finally { Restore-ScriptEnv }

@@ -538,20 +538,6 @@ function Invoke-Backup {
         $ok = $false
     }
 
-    # --- MongoDB ---
-    Write-Step 'MongoDB...'
-    $mgFile = Join-Path $dir 'mongo.archive'
-    Invoke-Quiet 'docker exec chustapp-mongo-1 mongodump --db chustapp --archive=/tmp/ondex-backup.archive' | Out-Null
-    Invoke-Quiet "docker cp chustapp-mongo-1:/tmp/ondex-backup.archive `"$mgFile`"" | Out-Null
-    Invoke-Quiet 'docker exec chustapp-mongo-1 rm -f /tmp/ondex-backup.archive' | Out-Null
-    $mg = Get-Item $mgFile -ErrorAction SilentlyContinue
-    if ($mg -and $mg.Length -gt 512) {
-        Write-Ok ("mongo.archive {0} KB" -f [math]::Round($mg.Length / 1KB, 1))
-    } else {
-        Write-Bad 'MongoDB dump bo''sh — katalog yo''qolishi mumkin!'
-        $ok = $false
-    }
-
     # --- Tiklash yo'riqnomasi nusxa BILAN BIRGA saqlanadi ---
     # Sabab: zaxira kerak bo'lgan payt odam vahimada bo'ladi va
     # buyruqlarni eslay olmaydi. Yo'riqnoma nusxaning yonida tursin.
@@ -563,12 +549,7 @@ OnDex zaxira nusxasi — TIKLASH
   PostgreSQL (buyurtma, foydalanuvchi, kuryer):
     Get-Content postgres.sql | docker exec -i chustapp-db-1 psql -U chust -d chustapp
 
-  MongoDB (katalog: restoran, menyu, aksiya):
-    docker cp mongo.archive chustapp-mongo-1:/tmp/r.archive
-    docker exec chustapp-mongo-1 mongorestore --drop --archive=/tmp/r.archive
-
-  DIQQAT: `--drop` mavjud kolleksiyalarni o'chirib qayta yozadi.
-  Aralashtirmaslik kerak bo'lsa avval bo'sh bazaga tiklab tekshiring.
+  (Katalog va qurt ham shu Postgres'da - 2026-12 dan MongoDB yo'q.)
 '@
     [System.IO.File]::WriteAllText((Join-Path $dir 'TIKLASH.txt'), $readme,
         (New-Object System.Text.UTF8Encoding($true)))
@@ -1023,41 +1004,17 @@ function Invoke-Run {
                 Write-Head 'Infratuzilma'
                 if (-not (Ensure-Docker)) { Write-Bad 'Infra tashlab ketildi — API bazasiz ishga tushmasligi mumkin.'; break }
 
-                # ┌─ KATALOG MONGO'SI — DOCKER'NIKI, WINDOWS XIZMATI EMAS ──┐
-                # Kompyuterda mustaqil Windows MongoDB xizmati bor
-                # (E:\MongoDBApp) va u 27017'ni band qiladi. U boshqa
-                # loyihalarniki — to'xtatilmaydi.
-                #
-                # Konteyner shu sabab host tomonda 27018'ga chiqariladi
-                # va `.env` dagi MONGODB_URI aynan 27018'ga qaraydi.
-                # Busiz API Windows xizmatiga ulanardi va katalogdagi
-                # 4 ta restoran "yo'qolgandek" ko'rinardi (aslida ular
-                # `chustapp_mongodata` volume'ida turgan).
-                # └─────────────────────────────────────────────────────┘
-                Write-Step 'docker compose up -d db redis mongo meilisearch'
+                Write-Step 'docker compose up -d db redis meilisearch'
                 Push-Location $Root
-                try { Invoke-Loud 'docker compose up -d db redis mongo meilisearch' | Out-Null } finally { Pop-Location }
+                try { Invoke-Loud 'docker compose up -d db redis meilisearch' | Out-Null } finally { Pop-Location }
 
                 Wait-Port -Port 5432 -What 'Postgres' -TimeoutSec 90 | Out-Null
                 Wait-Port -Port 6380 -What 'Redis'    -TimeoutSec 30 | Out-Null
-                Wait-Port -Port 27018 -What 'MongoDB (katalog)' -TimeoutSec 60 | Out-Null
                 # MeiliSearch IXTIYORIY: `.env`da `MEILI_HOST` bo'sh
-                # bo'lsa ham API tinch ishga tushadi (eski Mongo
+                # bo'lsa ham API tinch ishga tushadi (SQL
                 # qidiruviga qaytadi), shuning uchun bu port kutilmaydi —
                 # faqat konteyner ko'tarilishi uchun vaqt berildi.
                 Wait-Port -Port 7700 -What 'MeiliSearch' -TimeoutSec 30 | Out-Null
-
-                # Ogohlantirish: `.env` hali eski portga qarab tursa,
-                # API jimgina BOSHQA bazaga ulanadi va katalog bo'sh
-                # ko'rinadi. Bu xato bir marta soatlab izlangan.
-                $envFile = Join-Path $Root '.env'
-                if (Test-Path $envFile) {
-                    $uri = (Get-Content $envFile | Select-String '^MONGODB_URI=').Line
-                    if ($uri -and $uri -notmatch '27018') {
-                        Write-Bad "MONGODB_URI 27018 ga qaramayapti: $uri"
-                        Write-Note 'API Windows MongoDB xizmatiga ulanadi va katalog BO''SH ko''rinadi.'
-                    }
-                }
 
                 # ┌─ ZAXIRA: BAZALAR KO'TARILGACH, DARROV ──────────────────┐
                 # Aynan shu nuqta tanlandi: konteynerlar tirik, lekin API
@@ -1244,7 +1201,6 @@ function Invoke-Status {
     $checks = @(
         @{ N = 'Postgres :5432';       P = 5432 }
         @{ N = 'Redis    :6380';       P = 6380 }
-        @{ N = 'MongoDB  :27018 (katalog)'; P = 27018 }
         @{ N = 'Go API   :8080';       P = 8080 }
         @{ N = 'Next.js  :3000';       P = 3000 }
     )
@@ -1366,7 +1322,7 @@ function Invoke-Help {
     ondex run -BackupEvery 0  har safar zaxira (standart: 6 soatda bir)
     ondex stop                hammasini to'xtatadi
     ondex status              nima ishlab turibdi
-    ondex backup              Postgres + Mongo nusxasini oladi
+    ondex backup              Postgres nusxasini oladi
     ondex backup -Keep 14     nechta oxirgi nusxa saqlansin (standart 7)
 
   QURISH — ondex build -Only <nom>
@@ -1405,7 +1361,7 @@ function Invoke-Help {
     ondex help                shu matn
 
   KOMPONENT KALITLARI
-    infra       Docker: Postgres + Redis + MeiliSearch (Mongo — Windows xizmati)
+    infra       Docker: Postgres + Redis + MeiliSearch
     api         Go API                          :8080
     web         Next.js super-app + Telegram Mini App   :3000
     tunnel      Cloudflare `ondex-local`

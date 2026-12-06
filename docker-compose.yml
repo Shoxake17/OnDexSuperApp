@@ -58,33 +58,9 @@ services:
     # └─────────────────────────────────────────────────────────────────┘
     command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
 
-  mongo:
-    image: mongo:7@sha256:444d798458e5aa40f3667230a9c631974fa169c32ae4a2d924658ac72b753122
-    ports:
-      # 27017 emas — Redis'dagi (6380) bilan AYNAN bir xil sabab:
-      # kompyuterda mustaqil Windows MongoDB xizmati bor
-      # (E:\MongoDBApp, `Get-Service MongoDB`) va u 27017'ni band qilib
-      # turadi. U boshqa loyihalarniki (ShoxPosProLocal, biohacker_ai,
-      # safora) — to'xtatib bo'lmaydi.
-      #
-      # Bu ILGARI JIMGINA MA'LUMOT YO'QOLISHIGA olib kelgan: konteyner
-      # portni ololmay qolganda `MONGODB_URI=localhost:27017` Windows
-      # xizmatiga ulanardi. U yerda faqat demo seed bor, shuning uchun
-      # katalogdagi 4 ta restoran (Avigo, Chust Burger, Feel Food,
-      # Shox Resto) va 20 ta mahsulot panelda YO'Q bo'lib ko'rinardi —
-      # aslida ular `chustapp_mongodata` volume'ida butun turgan edi.
-      - "127.0.0.1:27018:27017"
-    volumes:
-      - mongodata:/data/db
-    healthcheck:
-      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok' || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-
   # ┌─ MEILISEARCH — tezkor taom qidiruv (ixtiyoriy) ────────────────────┐
   # `internal/search`. `.env`da `MEILI_HOST` bo'sh bo'lsa API bu
-  # konteynerni umuman ishlatmaydi — eski Mongo substring skaneriga
+  # konteynerni umuman ishlatmaydi — SQL qidiruviga
   # qaytadi (R2/Redis/Telegram bilan bir xil falsafa: ixtiyoriy
   # komponent hech qachon serverni to'xtatmaydi).
   #
@@ -130,5 +106,7 @@ services:
 
 volumes:
   dbdata:
+  # Eski MongoDB katalogi (2026-12 dan ishlatilmaydi - katalog Postgres'da).
+  # Ma'lumot diskda qoladi; kerak bo'lmasa: docker volume rm chustapp_mongodata
   mongodata:
   meilidata:

@@ -14,7 +14,7 @@ import (
 // chaqiradi. Baza qisqa uzilganda API ni "nosog'lom" deb belgilash
 // foyda bermaydi (qayta ishga tushirish bazani tuzatmaydi), aksincha
 // konteyner almashtirishlari zanjirini keltirib chiqarishi mumkin.
-// Haqiqiy oqim (katalog -> Mongo/Redis, kirish -> Postgres) smoke va
+// Haqiqiy oqim (katalog -> Postgres/Redis, kirish -> Postgres) smoke va
 // blackbox tekshiruvlarida sinaladi.
 // └───────────────────────────────────────────────────────────────────┘
 func Register(mux *http.ServeMux) {

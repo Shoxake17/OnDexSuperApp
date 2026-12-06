@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# OnDex — SOATLIK zaxira (PostgreSQL + MongoDB) -> R2 `hourly/`.
+# OnDex — SOATLIK zaxira (PostgreSQL; 2026-12 dan katalog ham shu yerda) -> R2 `hourly/`.
 #
 # ┌─ NEGA KERAK ────────────────────────────────────────────────────────┐
 # Kunlik zaxira (`backup.sh`, 03:15) bilan baza yo'qolsa 24 soatgacha
@@ -56,11 +56,6 @@ docker compose exec -T db pg_dump \
     -U "${POSTGRES_USER:-chust}" -d "${POSTGRES_DB:-chustapp}" \
     --clean --if-exists | gzip > "$OUT/postgres.sql.gz"
 
-docker compose exec -T mongo mongodump \
-    -u "${MONGO_USER:-ondex}" -p "${MONGO_PASSWORD:?MONGO_PASSWORD kerak}" \
-    --authenticationDatabase admin --db "${MONGODB_DB:-chustapp}" \
-    --archive --gzip > "$OUT/mongo.archive.gz" 2>/dev/null
-
 # Tekshiruv: hajm (kesilmaganmi) va gzip yaxlitligi. Kunlik skript bilan
 # bir xil mantiq: mazmunni fayl hajmi bilan emas, yaxlitlik bilan baholaymiz.
 check() {
@@ -75,7 +70,6 @@ check() {
     fi
 }
 check "$OUT/postgres.sql.gz" 1024
-check "$OUT/mongo.archive.gz" 200
 
 # R2 ga yuklash (yopiq bucket) va QAYTA O'QIB tasdiqlash.
 if [ -n "${BACKUP_R2_BUCKET:-}" ] && command -v aws >/dev/null 2>&1; then

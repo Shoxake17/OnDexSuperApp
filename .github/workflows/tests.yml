@@ -50,9 +50,6 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U chust"
           --health-interval 5s --health-timeout 5s --health-retries 20
-      mongo:
-        image: mongo:7
-        ports: [ '27017:27017' ]
 
     steps:
       - name: Checkout
@@ -70,7 +67,7 @@ jobs:
 
       # ┌─ NEGA `APP_ENV=development` ──────────────────────────────────┐
       # Dev rejimda server demo katalogni seed qiladi
-      # (`SeedDemoCatalogMongo`) — bo'sh bazada bosh sahifa bo'sh
+      # (`SeedDemoCatalogPg`) — bo'sh bazada bosh sahifa bo'sh
       # bo'lardi va test ko'rsatadigan narsa topmasdi.
       #
       # Bu PRODUCTION sozlamasi EMAS: konteyner shu job uchun
@@ -80,8 +77,6 @@ jobs:
         env:
           APP_ENV: development
           DATABASE_URL: postgres://chust:chust@localhost:5432/chustapp?sslmode=disable
-          MONGODB_URI: mongodb://localhost:27017
-          MONGODB_DB: chustapp
           JWT_SECRET: e2e-test-secret-not-used-in-production
         run: |
           /tmp/ondex-api > /tmp/api.log 2>&1 &
