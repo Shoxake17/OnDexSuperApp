@@ -16,8 +16,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
 
 	"chustapp/internal/httpapi"
 	"chustapp/internal/kit/appenv"
@@ -38,7 +36,6 @@ import (
 	"chustapp/internal/modules/catalog/favorites"
 	"chustapp/internal/modules/catalog/promotions"
 	"chustapp/internal/modules/catalog/ratings"
-	"chustapp/internal/modules/catalog/search"
 	"chustapp/internal/modules/couriers"
 	"chustapp/internal/modules/couriers/couriersstore"
 	"chustapp/internal/modules/flow"
@@ -271,11 +268,11 @@ func main() {
 	var catalogRepo catalog.Repository
 	var bookRepo catalog.BookRepository
 	var promotionsRepo promotions.Repository
-	// Qurt do'konlari mahsulotlari: Mongo rejimida Mongo'da, aks holda xotirada.
+	// Qurt do'konlari mahsulotlari: Postgres rejimida Postgres'da, aks holda xotirada.
 	var qurtRepo qurt.Repository = qurtstore.NewMemoryQurtRepo()
 	var qurtOrderRepo qurtorders.Repository = qurtstore.NewMemoryQurtOrderRepo()
 	var favoritesRepo favorites.Repository
-	var pgPool *pgxpool.Pool // katalog Mongo'da bo'lmasa zaxira sifatida ishlatiladi
+	var pgPool *pgxpool.Pool
 
 	// ---------- Buyurtmalar, foydalanuvchilar, kuryerlar: PostgreSQL ----------
 	if dbURL := os.Getenv("DATABASE_URL"); dbURL != "" {
@@ -392,114 +389,44 @@ func main() {
 		slog.Warn("rejim: in-memory (DATABASE_URL berilmagan — ma'lumotlar server o'chsa yo'qoladi)")
 	}
 
-	// ---------- Katalog (restoranlar+menyu): MongoDB ----------
-	// Polyglot persistence: tranzaksion, munosabatli ma'lumotlar (buyurtma,
-	// to'lov, foydalanuvchi) PostgreSQL'da; hujjat-shaklidagi, tez o'zgaruvchi
-	// katalog MongoDB'da.
+	// ---------- Katalog va qurt: PostgreSQL (DB-1) ----------
+	// Egasi qarori (2026-12-04): ekotizimda BITTA baza. Katalog (restoran, menyu,
+	// aksiya, kafe kitoblari) va qurt (mahsulot, buyurtma) `catalog` va `qurt`
+	// sxemalarida. Avval MongoDB'da edi - birinchi ishga tushishda bir marta
+	// ko'chiriladi (`importMongoOnce`), keyin Mongo kerak emas.
 	//
-	// ┌─ YAGONA HAQIQAT MANBAI ────────────────────────────────────────┐
-	// Katalog uchun FAQAT MongoDB. Ilgari bu yerda PostgreSQL zaxira
-	// tarmog'i bor edi va `MONGODB_URI` berilmasa unga JIMGINA o'tardi.
-	// Bu eng yomon turdagi nosozlikni tug'dirardi: server sog'lom
-	// ko'tarilardi, hech qanday xato chiqmasdi, lekin ilova BUTUNLAY
-	// BOSHQA (va production'da BO'SH) katalogni ko'rsatardi.
-	//
-	// Endi: Mongo bor -> Mongo. Yo'q va dev -> xotira (ogohlantirish
-	// bilan). Yo'q va production -> DARHOL TO'XTASH. Postgres'dagi
-	// katalog jadvallari 0036 migratsiyasida o'chirilgan.
-	// └────────────────────────────────────────────────────────────────┘
-	if mongoURI := os.Getenv("MONGODB_URI"); mongoURI != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		client, err := mongo.Connect(ctx, options.Client().ApplyURI(mongoURI))
-		if err != nil {
-			slog.Error("MongoDB konfiguratsiya xatosi", "err", err)
+	// Postgres yo'q va dev -> xotira (ogohlantirish bilan). Postgres yo'q va
+	// production -> DARHOL TO'XTASH: katalogsiz "ishlayotgan, lekin bo'sh
+	// do'kon" jimgina ko'tarilmasin.
+	switch {
+	case pgPool != nil:
+		if err := importMongoOnce(pgPool); err != nil {
+			slog.Error("katalogni MongoDB'dan Postgres'ga ko'chirib bo'lmadi - hech narsa yozilmadi", "err", err)
 			os.Exit(1)
 		}
-		if err := client.Ping(ctx, nil); err != nil {
-			slog.Error("MongoDB'ga ulanib bo'lmadi (docker compose up -d qilinganmi?)", "err", err)
-			os.Exit(1)
-		}
-		dbName := os.Getenv("MONGODB_DB")
-		if dbName == "" {
-			dbName = "chustapp"
-		}
-		mdb := client.Database(dbName)
-		if err := catalogstore.EnsureMongoIndexes(ctx, mdb); err != nil {
-			slog.Error("mongo indeks xatosi", "err", err)
-			os.Exit(1)
-		}
-		if err := catalogstore.EnsureMongoPromotionsIndexes(ctx, mdb); err != nil {
-			slog.Error("mongo indeks xatosi (aksiyalar)", "err", err)
-			os.Exit(1)
-		}
-		// Demo katalog (r1 "Chust Osh Markazi" + p1..p3) FAQAT dev'da —
-		// `SeedDemoUsers` bilan bir xil sabab: production bazasi
-		// namunaviy ma'lumot bilan to'lmasligi kerak. Mavjud
-		// hujjatlarni O'CHIRMAYDI (`scripts/cleanup_demo_data.sql`).
 		if devMode {
-			if err := catalogstore.SeedDemoCatalogMongo(ctx, mdb); err != nil {
-				slog.Error("catalog seed xatosi (mongo)", "err", err)
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			if err := catalogstore.SeedDemoCatalogPg(ctx, pgPool); err != nil {
+				slog.Error("catalog seed xatosi", "err", err)
 				os.Exit(1)
 			}
+			cancel()
 		}
-		mongoCatalogRepo := catalogstore.NewMongoCatalogRepo(mdb)
-		catalogRepo = mongoCatalogRepo
-		// Kitob ombori faqat Mongo rejimida: katalog ham shu yerda.
-		bookRepo = catalogstore.NewMongoCatalogRepo(mdb)
-		promotionsRepo = catalogstore.NewMongoPromotionsRepo(mdb)
-		qurtRepo = qurtstore.NewMongoQurtRepo(mdb, httpapi.NewID)
-		qurtOrderRepo = qurtstore.NewMongoQurtOrderRepo(mdb)
-		if err := qurtstore.EnsureQurtOrderIndexes(ctx, mdb); err != nil {
-			slog.Error("qurt buyurtma indekslari yaratilmadi", "err", err)
-			os.Exit(1)
-		}
-		if err := qurtstore.EnsureQurtIndexes(ctx, mdb); err != nil {
-			slog.Error("qurt indekslari yaratilmadi", "err", err)
-			os.Exit(1)
-		}
-		slog.Info("rejim: MongoDB (katalog)")
-
-		// ---------- Tezkor qidiruv (MeiliSearch, ixtiyoriy) ----------
-		// MEILI_HOST bo'sh bo'lsa butunlay o'chiq: `GET /products/search`
-		// avvalgidek Mongo skaneri orqali ishlayveradi. Boshqa ixtiyoriy
-		// komponentlar (R2, Tripo, Redis) bilan bir xil falsafa: bu
-		// xizmat hech qachon serverni to'xtatmaydi.
-		if meiliHost := strings.TrimSpace(os.Getenv("MEILI_HOST")); meiliHost != "" {
-			meili := search.New(meiliHost, os.Getenv("MEILI_API_KEY"))
-			mctx, mcancel := context.WithTimeout(context.Background(), 10*time.Second)
-			if err := meili.EnsureIndex(mctx); err != nil {
-				slog.Error("MeiliSearch indeksi sozlanmadi — eski Mongo qidiruvi ishlatiladi "+
-					"(MEILI_HOST/MEILI_API_KEY to'g'rimi, konteyner ko'tarilganmi?)", "err", err)
-			} else {
-				mongoCatalogRepo.SetSearchClient(meili)
-				// Dastlabki to'liq indekslash: Meilisearch birinchi marta
-				// ulanganda bo'sh, mavjud katalog esa undan oldin
-				// allaqachon Mongo'da turgan bo'lishi mumkin.
-				rctx, rcancel := context.WithTimeout(context.Background(), 60*time.Second)
-				if err := mongoCatalogRepo.ReindexSearch(rctx); err != nil {
-					slog.Error("MeiliSearch dastlabki indekslash muvaffaqiyatsiz — eski Mongo qidiruviga qaytildi", "err", err)
-					mongoCatalogRepo.SetSearchClient(nil)
-				} else {
-					slog.Info("MeiliSearch yoqilgan (tezkor taom qidiruv)", "host", meiliHost)
-				}
-				rcancel()
-			}
-			mcancel()
-		} else {
-			slog.Info("MeiliSearch o'chiq — MEILI_HOST berilmagan, qidiruv eski Mongo skaneri orqali ishlaydi")
-		}
-	} else if devMode {
+		pgCatalog := catalogstore.NewPgCatalogRepo(pgPool)
+		catalogRepo = pgCatalog
+		bookRepo = pgCatalog
+		promotionsRepo = catalogstore.NewPgPromotionsRepo(pgPool)
+		qurtRepo = qurtstore.NewPgQurtRepo(pgPool, httpapi.NewID)
+		qurtOrderRepo = qurtstore.NewPgQurtOrderRepo(pgPool)
+		slog.Info("rejim: PostgreSQL (katalog, qurt)")
+		setupMeiliSearch(pgCatalog)
+	case devMode:
 		catalogRepo = catalogstore.NewMemoryCatalogRepo(catalogstore.DemoRestaurants(), catalogstore.DemoProducts())
 		promotionsRepo = catalogstore.NewMemoryPromotionsRepo()
-		slog.Warn("rejim: in-memory (katalog) — MONGODB_URI berilmagan; " +
+		slog.Warn("rejim: in-memory (katalog) - DATABASE_URL berilmagan; " +
 			"ma'lumot server o'chsa YO'QOLADI, faqat tez sinov uchun")
-	} else {
-		// Fail-closed: production'da katalogsiz ishga tushish — bu
-		// "ishlayotgan, lekin bo'sh do'kon" degani. Jimgina davom
-		// etgandan ko'ra to'xtagan ma'qul.
-		slog.Error("MONGODB_URI berilmagan — katalog manbai yo'q. " +
-			"Production'da bu MAJBURIY (katalog faqat MongoDB'da saqlanadi).")
+	default:
+		slog.Error("DATABASE_URL berilmagan - katalog manbai yo'q. Production'da bu MAJBURIY.")
 		os.Exit(1)
 	}
 

@@ -4,8 +4,7 @@
 //	go run ./cmd/identitymigrate            # QURUQ: faqat hisobot, bazaga yozmaydi
 //	go run ./cmd/identitymigrate --apply    # bitta tranzaksiyada yozadi
 //
-// Muhit: DATABASE_URL (majburiy), MONGODB_URI + MONGODB_DB (restoran nomlari;
-// bo'lmasa akkaunt nomi olinadi va hisobotda ogohlantirish chiqadi).
+// Muhit: DATABASE_URL (majburiy; restoran nomlari ham shu bazadagi katalogdan).
 //
 // Production tartibi: 1) to'liq zaxira (backup-others.sh) va tiklash sinovi;
 // 2) quruq ishga tushirish, hisobotni egasi ko'radi; 3) --apply.
@@ -20,8 +19,7 @@ import (
 	"os"
 	"time"
 
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"chustapp/internal/httpapi"
 	"chustapp/internal/kit/storage"
@@ -65,7 +63,7 @@ func run(apply bool) error {
 	if err := loadForeignLinks(ctx, pool, in); err != nil {
 		return fmt.Errorf("boshqa modullar bog'lanishlari: %w", err)
 	}
-	if err := loadRestaurantNames(ctx, in); err != nil {
+	if err := loadRestaurantNames(ctx, pool, in); err != nil {
 		return err
 	}
 	in.Now = time.Now().UTC()
@@ -88,23 +86,9 @@ func run(apply bool) error {
 	return nil
 }
 
-// loadRestaurantNames — katalogdan (Mongo) restoran nomlari.
-func loadRestaurantNames(ctx context.Context, in *legacymigrate.Input) error {
-	uri := os.Getenv("MONGODB_URI")
-	if uri == "" {
-		fmt.Println("DIQQAT: MONGODB_URI yo'q — restoran nomlari o'rniga akkaunt nomlari olinadi")
-		return nil
-	}
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
-	if err != nil {
-		return err
-	}
-	defer client.Disconnect(context.Background()) //nolint:errcheck // chiqishda
-	db := os.Getenv("MONGODB_DB")
-	if db == "" {
-		db = "chustapp"
-	}
-	list, err := catalogstore.NewMongoCatalogRepo(client.Database(db)).ListRestaurants(ctx)
+// loadRestaurantNames — katalogdan (Postgres `catalog` sxemasi) restoran nomlari.
+func loadRestaurantNames(ctx context.Context, pool *pgxpool.Pool, in *legacymigrate.Input) error {
+	list, err := catalogstore.NewPgCatalogRepo(pool).ListRestaurants(ctx)
 	if err != nil {
 		return fmt.Errorf("katalog: %w", err)
 	}
