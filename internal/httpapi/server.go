@@ -551,9 +551,10 @@ func (s *Server) Routes(allowedOrigins []string) http.Handler {
 	reservationhttpH.RegisterReservationRoutes(mux)
 	flowhttpH := &flowhttp.HTTP{Auth: s.auth, AdminAction: s.adminAction, FlowSvc: s.FlowSvc}
 	flowhttpH.RegisterFlowRoutes(mux)
-	if s.FlagsSvc != nil {
-		(&flagshttp.HTTP{Auth: s.auth, AdminAction: s.adminAction, Flags: s.FlagsSvc}).RegisterFlagRoutes(mux)
-	}
+	// Doim ro'yxatdan o'tadi: himoyalangan marshrut sozlamaga qarab
+	// "yo'qolmasligi" kerak (authz matritsasi 401 ni tekshiradi);
+	// xizmat ulanmagan bo'lsa kirishdan keyin 503.
+	(&flagshttp.HTTP{Auth: s.auth, AdminAction: s.adminAction, Flags: s.FlagsSvc}).RegisterFlagRoutes(mux)
 	ordershttpH.RegisterPickupRoutes(mux)
 	(&tablebill.HTTP{Auth: s.auth, OrderRepo: s.OrderRepo, Payments: s.Payments, TableBillSvc: s.TableBillSvc, TableSvc: s.TableSvc}).RegisterTablebill(mux)
 	qurthttpH := &qurthttp.HTTP{Auth: s.auth, ActiveStoreAccount: s.activeStoreAccount, CourierRepo: s.CourierRepo, Hub: s.Hub, ImageStore: s.ImageStore, Notifier: s.Notifier, ProductLookup: s.ProductLookup, QurtOrderSvc: s.QurtOrderSvc, QurtRepo: s.QurtRepo, RecordDevice: s.recordDevice, Revoked: s.Revoked, ShopSvc: s.ShopSvc, StoreCategoryOf: s.storeCategoryOf, StoreNames: s.storeNames, UploadLimiter: s.UploadLimiter, UserRepo: s.UserRepo, VerifyBearer: s.verifyBearer, WithBusiness: s.withBusiness}

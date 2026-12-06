@@ -27,16 +27,23 @@ type HTTP struct {
 	Flags       *flags.Service
 }
 
+// RegisterFlagRoutes — rollar ATAYLAB to'g'ridan-to'g'ri `h.Auth(...)` ichida
+// yozilgan: httpapi authz matritsasi himoyalangan marshrutlarni manba koddan
+// shu qolip bo'yicha topadi (o'zgaruvchi yoki o'ram marshrutni testdan yashiradi).
 func (h *HTTP) RegisterFlagRoutes(mux *http.ServeMux) {
-	adminOnly := []users.Role{users.RoleAdmin}
-
 	// GET /config/flags — ilovalar uchun: faqat `public` flag'lar, so'rov
 	// egasi (foydalanuvchi + tanlangan biznes) uchun hisoblangan.
 	mux.HandleFunc("GET /config/flags", h.Auth(nil, func(w http.ResponseWriter, r *http.Request) {
+		if h.unavailable(w) {
+			return
+		}
 		httpx.WriteJSON(w, http.StatusOK, h.Flags.EvaluatePublic(r.Context(), subjectOf(r)))
 	}))
 
-	mux.HandleFunc("GET /admin/flags", h.Auth(adminOnly, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /admin/flags", h.Auth([]users.Role{users.RoleAdmin}, func(w http.ResponseWriter, r *http.Request) {
+		if h.unavailable(w) {
+			return
+		}
 		list, err := h.Flags.List(r.Context())
 		if err != nil {
 			httpx.Error(w, http.StatusInternalServerError, errors.New("flag'larni o'qib bo'lmadi"))
@@ -48,7 +55,10 @@ func (h *HTTP) RegisterFlagRoutes(mux *http.ServeMux) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"flags": list})
 	}))
 
-	mux.HandleFunc("GET /admin/flags/audit", h.Auth(adminOnly, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /admin/flags/audit", h.Auth([]users.Role{users.RoleAdmin}, func(w http.ResponseWriter, r *http.Request) {
+		if h.unavailable(w) {
+			return
+		}
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		log, err := h.Flags.Audit(r.Context(), r.URL.Query().Get("key"), limit)
 		if err != nil {
@@ -63,8 +73,11 @@ func (h *HTTP) RegisterFlagRoutes(mux *http.ServeMux) {
 
 	// PUT /admin/flags/{key} — yaratish/o'zgartirish. Sabab + step-up 2FA
 	// majburiy; har o'zgarish flags.audit ga (oldin/keyin) yoziladi.
-	mux.HandleFunc("PUT /admin/flags/{key}", h.Auth(adminOnly, h.AdminAction("flags.set", true,
+	mux.HandleFunc("PUT /admin/flags/{key}", h.Auth([]users.Role{users.RoleAdmin}, h.AdminAction("flags.set", true,
 		func(w http.ResponseWriter, r *http.Request) {
+			if h.unavailable(w) {
+				return
+			}
 			var in struct {
 				Description     string   `json:"description"`
 				Enabled         bool     `json:"enabled"`
@@ -95,6 +108,15 @@ func (h *HTTP) RegisterFlagRoutes(mux *http.ServeMux) {
 				httpx.WriteJSON(w, http.StatusOK, f)
 			}
 		})))
+}
+
+// unavailable — xizmat ulanmagan bo'lsa (kirish tekshiruvidan KEYIN) 503.
+func (h *HTTP) unavailable(w http.ResponseWriter) bool {
+	if h.Flags == nil {
+		httpx.Error(w, http.StatusServiceUnavailable, errors.New("feature flag xizmati ulanmagan"))
+		return true
+	}
+	return false
 }
 
 func subjectOf(r *http.Request) flags.Subject {
