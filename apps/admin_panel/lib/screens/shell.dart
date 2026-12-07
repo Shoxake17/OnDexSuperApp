@@ -4,6 +4,7 @@ import '../api.dart';
 import '../live.dart';
 import '../pages/banners_page.dart';
 import '../pages/couriers_page.dart';
+import '../pages/flags_page.dart';
 import '../pages/flow_page.dart';
 import '../pages/kyc_page.dart';
 import '../pages/live_ops_page.dart';
@@ -42,6 +43,7 @@ enum _Section {
   customers,
   kyc,
   flow,
+  flags,
   settings,
 }
 
@@ -126,6 +128,9 @@ const _services = <_Service>[
           icon: Icons.verified_user_outlined, selectedIcon: Icons.verified_user),
       (id: _Section.flow, group: '', key: 'nav-flow', label: 'OnDexFlow', screen: 'Flow',
           icon: Icons.system_update_outlined, selectedIcon: Icons.system_update),
+      // AS-1.2: yangi funksiyalarni deploy'siz yoqish/o'chirish.
+      (id: _Section.flags, group: '', key: 'nav-flags', label: 'Feature flag\'lar', screen: 'Flags',
+          icon: Icons.toggle_off_outlined, selectedIcon: Icons.toggle_on),
       (id: _Section.settings, group: '', key: 'nav-settings', label: 'Sozlamalar', screen: 'Settings',
           icon: Icons.settings_outlined, selectedIcon: Icons.settings),
     ],
@@ -215,6 +220,7 @@ class _AdminShellState extends State<AdminShell> {
         // KYC (A6): faqat OnDex ID admin sessiyasida.
         _Section.kyc => const KycPage(),
         _Section.flow => const FlowPage(),
+        _Section.flags => const FlagsPage(),
         _Section.settings => const SettingsPage(),
       };
 

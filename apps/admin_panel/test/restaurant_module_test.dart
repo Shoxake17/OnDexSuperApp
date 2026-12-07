@@ -368,9 +368,11 @@ void main() {
       expect(find.text('Umumiy Kuryer'), findsOneWidget);
       expect(find.text('Anvar Kuryer'), findsNothing);
 
-      // Platforma: faqat o'z bo'limlari.
+      // Platforma: faqat o'z bo'limlari (mijozlar, KYC, OnDexFlow,
+      // feature flag'lar, sozlamalar).
       await switchTo('platform');
-      expect(navItems(), findsNWidgets(4));
+      expect(navItems(), findsNWidgets(5));
+      expect(nav('flags'), findsOneWidget);
       expect(nav('restaurants'), findsNothing);
       await tester.tap(nav('customers'));
       await tester.pumpAndSettle();
