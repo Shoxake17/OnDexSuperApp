@@ -267,7 +267,7 @@ func apply(changes []change) error {
 			if u.old == nil {
 				_ = os.Remove(u.path)
 			} else {
-				_ = os.WriteFile(u.path, u.old, 0o644)
+				_ = os.WriteFile(u.path, u.old, 0o600)
 			}
 		}
 	}
@@ -286,11 +286,11 @@ func apply(changes []change) error {
 			}
 			old = b
 		}
-		if err := os.MkdirAll(filepath.Dir(c.path), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(c.path), 0o750); err != nil {
 			rollback()
 			return err
 		}
-		if err := os.WriteFile(c.path, c.content, 0o644); err != nil {
+		if err := os.WriteFile(c.path, c.content, 0o600); err != nil {
 			rollback()
 			return err
 		}
