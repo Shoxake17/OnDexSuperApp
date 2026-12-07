@@ -1,0 +1,13 @@
+-- {{.Name}}: {{.Title}} ({{.Plane}}). `cmd/newmodule` bilan yaratilgan.
+-- Faqat QO'SHUVCHI: eski kod bu sxemani bilmaydi va ishlayveradi.
+
+CREATE SCHEMA IF NOT EXISTS {{.Name}};
+
+CREATE TABLE IF NOT EXISTS {{.Name}}.items (
+    id          TEXT        PRIMARY KEY,
+    business_id TEXT        NOT NULL,
+    name        TEXT        NOT NULL CHECK (length(name) BETWEEN 1 AND 800),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS items_business_created ON {{.Name}}.items (business_id, created_at DESC);

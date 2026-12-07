@@ -1,0 +1,88 @@
+// Package {{.Name}}http — {{.Name}} moduli endpointlari.
+package {{.Name}}http
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/modules/flags"
+	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/{{.Name}}"
+)
+
+// HTTP — shu modul endpointlari. Bog'liqliklarni kompozitsiya ildizi beradi.
+type HTTP struct {
+	Auth  users.AuthFunc
+	Flags *flags.Service
+	Svc   *{{.Name}}.Service
+}
+
+// Register — marshrutlar DOIM ro'yxatdan o'tadi va rollar ATAYLAB
+// to'g'ridan-to'g'ri `h.Auth(...)` ichida yozilgan: httpapi authz matritsasi
+// himoyalangan marshrutlarni manba koddan shu qolip bo'yicha topib, tokensiz
+// so'rov 401 olishini tekshiradi. Xizmat ulanmagan bo'lsa — kirishdan keyin 503.
+func (h *HTTP) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v2/{{.Name}}/items", h.Auth([]users.Role{users.RoleRestaurant, users.RoleMerchant, users.RoleStore}, func(w http.ResponseWriter, r *http.Request) {
+		biz, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		list, err := h.Svc.List(r.Context(), biz)
+		if err != nil {
+			httpx.Error(w, http.StatusInternalServerError, errors.New("o'qib bo'lmadi"))
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": list})
+	}))
+
+	mux.HandleFunc("POST /v2/{{.Name}}/items", h.Auth([]users.Role{users.RoleRestaurant, users.RoleMerchant, users.RoleStore}, func(w http.ResponseWriter, r *http.Request) {
+		biz, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		var in struct {
+			Name string `json:"name"`
+		}
+		dec := json.NewDecoder(io.LimitReader(r.Body, 16<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil {
+			httpx.Error(w, http.StatusBadRequest, errors.New("so'rov tanasi noto'g'ri"))
+			return
+		}
+		it, err := h.Svc.Create(r.Context(), biz, in.Name)
+		switch {
+		case errors.Is(err, {{.Name}}.ErrInvalid):
+			httpx.Error(w, http.StatusBadRequest, err)
+		case err != nil:
+			httpx.Error(w, http.StatusInternalServerError, errors.New("saqlanmadi"))
+		default:
+			httpx.WriteJSON(w, http.StatusCreated, it)
+		}
+	}))
+}
+
+// gate — xizmat yo'q: 503; biznes tanlanmagan: 403; flag o'chiq: modul
+// "yo'q" (404). O'tsa — so'rov egasining biznesi.
+func (h *HTTP) gate(w http.ResponseWriter, r *http.Request) (string, bool) {
+	if h.Svc == nil || h.Flags == nil {
+		httpx.Error(w, http.StatusServiceUnavailable, errors.New("{{.Name}} xizmati ulanmagan"))
+		return "", false
+	}
+	c := users.ClaimsFrom(r)
+	biz := c.BusinessID
+	if biz == "" {
+		biz = c.EntityID
+	}
+	if biz == "" {
+		httpx.Error(w, http.StatusForbidden, errors.New("biznes tanlanmagan"))
+		return "", false
+	}
+	if !h.Flags.Enabled(r.Context(), {{.Name}}.FlagKey, flags.Subject{UserID: c.Subject, BusinessID: biz}) {
+		http.NotFound(w, r)
+		return "", false
+	}
+	return biz, true
+}

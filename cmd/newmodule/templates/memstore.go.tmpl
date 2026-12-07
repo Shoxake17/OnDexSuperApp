@@ -1,0 +1,41 @@
+package {{.Name}}
+
+import (
+	"context"
+	"sort"
+	"sync"
+)
+
+// MemStore — xotiradagi ombor (testlar va bazasiz dev rejimi).
+type MemStore struct {
+	mu    sync.Mutex
+	items map[string]Item
+}
+
+func NewMemStore() *MemStore { return &MemStore{items: map[string]Item{}} }
+
+func (m *MemStore) Create(_ context.Context, it Item) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, dup := m.items[it.ID]; dup {
+		return ErrInvalid
+	}
+	m.items[it.ID] = it
+	return nil
+}
+
+func (m *MemStore) ListByBusiness(_ context.Context, businessID string, limit int) ([]Item, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []Item{}
+	for _, it := range m.items {
+		if it.BusinessID == businessID {
+			out = append(out, it)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
