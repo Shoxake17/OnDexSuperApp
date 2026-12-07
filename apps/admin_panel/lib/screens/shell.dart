@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ondex_core/panel_theme.dart';
 
 import '../api.dart';
 import '../live.dart';
@@ -73,7 +74,7 @@ const _services = <_Service>[
     title: 'Restoran',
     subtitle: 'Restoranlar, buyurtmalar, kuryerlar',
     icon: Icons.restaurant_rounded,
-    accent: Color(0xFFF4511E),
+    accent: OnDexColors.primary,
     sections: [
       (id: _Section.restaurants, group: '', key: 'nav-restaurants', label: 'Restoranlar', screen: 'Restaurants',
           icon: Icons.storefront_outlined, selectedIcon: Icons.storefront),
@@ -137,10 +138,10 @@ const _services = <_Service>[
   ),
 ];
 
-// Sidebar ranglari (ikkala rejimda ham bir xil — panel ish quroli).
-const _sideBg = Color(0xFF0F172A);
-const _sideFg = Color(0xFFE2E8F0);
-const _sideDim = Color(0xFF94A3B8);
+// Sidebar ranglari — Merchant panel bilan bir xil brend (ondex_core/panel_theme).
+const _sideBg = OnDexColors.sidebarBg;
+const _sideFg = OnDexColors.sidebarText;
+const _sideDim = OnDexColors.sidebarTextDim;
 
 class AdminShell extends StatefulWidget {
   const AdminShell({super.key});
@@ -303,7 +304,7 @@ class _SideBar extends StatelessWidget {
       width: compact ? 84 : 248,
       decoration: const BoxDecoration(
         color: _sideBg,
-        border: Border(right: BorderSide(color: Color(0xFF1E293B))),
+        border: Border(right: BorderSide(color: Color(0x22FFFFFF))),
       ),
       child: SafeArea(
         child: Column(
@@ -317,7 +318,7 @@ class _SideBar extends StatelessWidget {
                   service.title.toUpperCase(),
                   key: const ValueKey('service-title'),
                   style: TextStyle(
-                    color: service.accent,
+                    color: OnDexColors.primaryDark,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.4,
@@ -395,23 +396,27 @@ class _Brand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mark = Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFFFF7A45), Color(0xFFF4511E)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+    // Merchant panel bilan bir xil: HAQIQIY logotip (assets/ondex.png).
+    // Rasm yuklanmasa sidebar buzilmasin — brend rangidagi belgi.
+    final mark = ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Image.asset(
+        'assets/ondex.png',
+        width: 38,
+        height: 38,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, __, ___) => Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(color: OnDexColors.primary, borderRadius: BorderRadius.circular(10)),
+          alignment: Alignment.center,
+          child: const Icon(Icons.hub_rounded, color: Colors.white, size: 20),
         ),
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: const [BoxShadow(color: Color(0x55F4511E), blurRadius: 14, offset: Offset(0, 4))],
       ),
-      alignment: Alignment.center,
-      child: const Text('O', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
     );
     return Padding(
-      padding: EdgeInsets.fromLTRB(compact ? 0 : 18, 18, 12, 14),
+      padding: EdgeInsets.fromLTRB(compact ? 0 : 20, 22, 12, 16),
       child: compact
           ? Center(child: mark)
           : Row(children: [
@@ -419,8 +424,14 @@ class _Brand extends StatelessWidget {
               const SizedBox(width: 12),
               const Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('OnDex', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
-                  Text('Boshqaruv markazi', style: TextStyle(color: _sideDim, fontSize: 11.5)),
+                  Text('Ondex',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: _sideFg, fontSize: 17, fontWeight: FontWeight.w800, height: 1.1)),
+                  Text('Boshqaruv markazi',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: _sideDim, fontSize: 11.5, height: 1.3)),
                 ]),
               ),
             ]),
@@ -451,16 +462,16 @@ class _NavItem extends StatelessWidget {
     final icon = Badge(
       isLabelVisible: badge > 0,
       label: Text('$badge'),
-      child: Icon(selected ? spec.selectedIcon : spec.icon, size: 22, color: selected ? Colors.white : _sideDim),
+      child: Icon(selected ? spec.selectedIcon : spec.icon, size: 20, color: selected ? Colors.white : _sideDim),
     );
+    // Merchant panel bilan bir xil: tanlangan band TO'LIQ brend rangida.
     final body = AnimatedContainer(
       duration: const Duration(milliseconds: 180),
-      margin: const EdgeInsets.symmetric(vertical: 3),
-      padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12, vertical: 11),
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 14, vertical: 12),
       decoration: BoxDecoration(
-        color: selected ? accent.withValues(alpha: 0.18) : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: selected ? accent.withValues(alpha: 0.55) : Colors.transparent),
+        color: selected ? OnDexColors.primary : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
       ),
       child: compact
           ? Center(child: icon)
@@ -473,14 +484,12 @@ class _NavItem extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: selected ? Colors.white : _sideFg,
+                    color: selected ? Colors.white : _sideDim,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    fontSize: 14,
+                    fontSize: 13.5,
                   ),
                 ),
               ),
-              if (selected)
-                Container(width: 6, height: 6, decoration: BoxDecoration(color: accent, shape: BoxShape.circle)),
             ]),
     );
     return Semantics(
@@ -491,7 +500,7 @@ class _NavItem extends StatelessWidget {
         message: compact ? spec.label : '',
         child: Material(
           type: MaterialType.transparency,
-          child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(12), child: body),
+          child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(10), child: body),
         ),
       ),
     );
@@ -512,7 +521,7 @@ class _ServiceSwitcher extends StatelessWidget {
     final pos = box.localToGlobal(Offset.zero);
     final picked = await showMenu<int>(
       context: context,
-      color: const Color(0xFF111C33),
+      color: OnDexColors.sidebarBg,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       position: RelativeRect.fromLTRB(pos.dx + 8, pos.dy - 330, pos.dx + 300, pos.dy),
       items: [
@@ -534,7 +543,7 @@ class _ServiceSwitcher extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Material(
-        color: const Color(0xFF1E293B),
+        color: OnDexColors.sidebarBgActive,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           key: const ValueKey('service-switcher'),

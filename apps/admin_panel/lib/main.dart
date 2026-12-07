@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:ondex_core/panel_theme.dart';
 import 'package:ondex_support/ondex_support.dart' show PanelUpdateBanner;
 
 import 'api.dart';
@@ -84,10 +85,8 @@ class AdminApp extends StatelessWidget {
       navigatorKey: adminNavigatorKey,
       title: 'OnDex Admin',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B5D1E)),
-        useMaterial3: true,
-      ),
+      // Merchant panel bilan YAGONA brend mavzusi (ondex_core/panel_theme).
+      theme: buildOnDexTheme(),
       // FF-5: Windows'da yangi versiya chiqsa tepada taklif (web'da yo'q).
       builder: (context, child) => PanelUpdateBanner(
         channel: 'admin-win',
