@@ -39,6 +39,7 @@ import (
 	"chustapp/internal/modules/couriers"
 	"chustapp/internal/modules/couriers/couriersstore"
 	"chustapp/internal/modules/flags"
+	"chustapp/internal/modules/listings"
 	// newmodule:imports
 	"chustapp/internal/modules/flow"
 	"chustapp/internal/modules/geo"
@@ -1692,6 +1693,33 @@ func main() {
 			flagStore = flags.NewMemStore()
 		}
 		api.FlagsSvc = flags.New(flagStore)
+	}
+	// ── E'lonlar: IshJoy (keyin uy-joy, avto) (ONDEXECOSY-623, modul: internal/modules/listings) ──
+	{
+		var st listings.Store
+		if pgPool != nil {
+			st = listings.NewPGStore(pgPool)
+		} else {
+			st = listings.NewMemStore()
+		}
+		phones, notifier := api.ListingsPorts()
+		api.ListingsSvc = listings.New(listings.Deps{Store: st, Phones: phones, Notifier: notifier, NewID: httpapi.NewID})
+		// Muddati (30 kun) o'tgan e'lonlar avto-arxiv. Flag o'chiq bo'lsa ham
+		// ishlaydi: bu holatni tozalash, ommaga hech narsa ochmaydi.
+		lsSvc := api.ListingsSvc
+		safego.Go("listings.sweep", func() {
+			t := time.NewTicker(time.Hour)
+			defer t.Stop()
+			for ; ; <-t.C {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				if n, err := lsSvc.Sweep(ctx); err != nil {
+					slog.Warn("listings sweep", "err", err)
+				} else if n > 0 {
+					slog.Info("listings: muddati o'tgan e'lonlar arxivlandi", "n", n)
+				}
+				cancel()
+			}
+		})
 	}
 	// newmodule:services
 
