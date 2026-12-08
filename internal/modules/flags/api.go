@@ -85,3 +85,8 @@ func (f *Flag) Validate() error {
 	}
 	return nil
 }
+
+// FullyOn — flag hamma uchun to'liq yoqilganmi.
+func (f Flag) FullyOn() bool {
+	return f.Enabled && f.RolloutPercent == 100 && len(f.DenyBusinesses) == 0
+}
