@@ -561,7 +561,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 	// Feature flag'lar (AS-1.2): xotira ombori.
 	api.FlagsSvc = flags.New(flags.NewMemStore())
 	lsPhones, lsNotifier := api.ListingsPorts()
-	api.ListingsSvc = listings.New(listings.Deps{Store: listings.NewMemStore(), Phones: lsPhones, Notifier: lsNotifier, NewID: httpapi.NewID})
+	api.ListingsSvc = listings.New(listings.Deps{Store: listings.NewMemStore(), Phones: lsPhones, Notifier: lsNotifier, NewID: httpapi.NewID, Now: w.now})
 	// newmodule:world
 	api.PickupCodeKey = httpapi.DerivePickupCodeKey("e2e-pickup")
 	w.api = api
@@ -599,6 +599,17 @@ func (w *World) Advance(d time.Duration) {
 // SweepReservations — bron nazoratchisining bitta tsikli (muddati o'tgan
 // zaklad, kelmaganlar, eslatmalar).
 func (w *World) SweepReservations() int { return w.Rsv.Sweep(context.Background()) }
+
+// SweepListings — e'lonlar avto-arxivining bitta tsikli (prod'da har soat).
+// Muddatni sinash: w.Advance(listings.PublishTTL) keyin shu.
+func (w *World) SweepListings(t *testing.T) int {
+	t.Helper()
+	n, err := w.api.ListingsSvc.Sweep(context.Background())
+	if err != nil {
+		t.Fatalf("listings sweep: %v", err)
+	}
+	return n
+}
 
 // Sweep — kuryer qidiruvi NAZORATCHISINING bitta tsiklini ishga tushiradi
 // (production'da har 15 soniyada; birinchi tsikl darhol ishlaydi).
