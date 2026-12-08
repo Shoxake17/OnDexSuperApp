@@ -214,7 +214,7 @@ class _CartScreenState extends State<CartScreen> {
                 style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF16A34A)),
+                    color: AppPalette.success),
               ),
           ],
         ),
@@ -263,8 +263,8 @@ class _CartScreenState extends State<CartScreen> {
                         fallbackName: _cart.restaurantName)
                     : Navigator.of(context).pop(),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF171717),
-                  side: const BorderSide(color: Color(0xFFE0E0E0)),
+                  foregroundColor: AppPalette.ink,
+                  side: const BorderSide(color: AppPalette.border),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14)),
                 ),
@@ -375,7 +375,7 @@ class _CartScreenState extends State<CartScreen> {
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Ha, tozalash',
-                style: TextStyle(color: Color(0xFFDC2626))),
+                style: TextStyle(color: AppPalette.danger)),
           ),
         ],
       ),
@@ -479,7 +479,7 @@ class _TableBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFFDEDE7),
+        color: AppPalette.brandTint,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -491,7 +491,7 @@ class _TableBanner extends StatelessWidget {
                 style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFFB23A12))),
+                    color: AppPalette.brandDeep)),
           ),
         ],
       ),

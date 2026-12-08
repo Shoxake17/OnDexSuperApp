@@ -44,9 +44,9 @@ const _sortTitles = {
   _Sort.name: 'Nomi bo\'yicha',
 };
 
-const _ink = Color(0xFF111827);
-const _muted = Color(0xFF6B7280);
-const _line = Color(0xFFEDEDED);
+const _ink = AppPalette.ink;
+const _muted = AppPalette.textMuted;
+const _line = AppPalette.divider;
 
 class _QurtScreenState extends State<QurtScreen> {
   List<Map<String, dynamic>> _items = [];
@@ -276,7 +276,7 @@ class _QurtScreenState extends State<QurtScreen> {
         prefixIcon: const Icon(Icons.search),
         isDense: true,
         filled: true,
-        fillColor: const Color(0xFFF3F4F6),
+        fillColor: AppPalette.surfaceMuted,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
@@ -411,7 +411,7 @@ class _QurtScreenState extends State<QurtScreen> {
       selected: selected,
       onSelected: (_) => onTap(),
       selectedColor: kBrand,
-      backgroundColor: const Color(0xFFF3F4F6),
+      backgroundColor: AppPalette.surfaceMuted,
       side: BorderSide.none,
       shape: const StadiumBorder(),
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -493,7 +493,7 @@ Widget _image(String? url, {double? height, double radius = 14}) {
     child: Container(
       height: height,
       width: double.infinity,
-      color: const Color(0xFFF3F4F6),
+      color: AppPalette.surfaceMuted,
       child:
           full.isEmpty
               ? fallback

@@ -537,7 +537,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Widget build(BuildContext context) {
     return SheetPage(
       child: Scaffold(
-        backgroundColor: const Color(0xFFFAFAFA),
+        backgroundColor: AppPalette.pageMuted,
         appBar: const OrderPageAppBar(),
         body:
             _loadingAddress
@@ -600,20 +600,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               color: sel ? Colors.white : Colors.transparent,
               borderRadius: BorderRadius.circular(999),
               boxShadow: sel
-                  ? const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 2))]
+                  ? const [BoxShadow(color: AppPalette.shadow, blurRadius: 8, offset: Offset(0, 2))]
                   : null,
             ),
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               Text(label,
                   style: TextStyle(
                     fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
-                    color: sel ? const Color(0xFF111827) : const Color(0xFF6B7280),
+                    color: sel ? AppPalette.ink : AppPalette.textMuted,
                   )),
               if (badge != null) ...[
                 const SizedBox(width: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(color: const Color(0xFF16A34A), borderRadius: BorderRadius.circular(999)),
+                  decoration: BoxDecoration(color: AppPalette.success, borderRadius: BorderRadius.circular(999)),
                   child: Text(badge, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
                 ),
               ],
@@ -625,7 +625,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     return Container(
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: const Color(0xFFF0F0F0), borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(color: AppPalette.surfaceMuted, borderRadius: BorderRadius.circular(999)),
       child: Row(children: [
         seg(false, 'Yetkazib berish', null),
         seg(true, 'Olib ketaman', off > 0 ? '−$off%' : null),
@@ -663,7 +663,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 Text('${r['name'] ?? _cart.restaurantName ?? ''}',
                     style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
                 if (addr.isNotEmpty)
-                  Text(addr, style: const TextStyle(color: Color(0xFF6B7280), fontSize: 12.5)),
+                  Text(addr, style: const TextStyle(color: AppPalette.textMuted, fontSize: 12.5)),
               ]),
             ),
           ]),
@@ -671,7 +671,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           Text('Taxminan $prep daqiqada tayyor bo\'ladi', style: const TextStyle(fontWeight: FontWeight.w600)),
           if (note.isNotEmpty) ...[
             const SizedBox(height: 4),
-            Text(note, style: const TextStyle(color: Color(0xFF6B7280), fontSize: 12.5)),
+            Text(note, style: const TextStyle(color: AppPalette.textMuted, fontSize: 12.5)),
           ],
           const SizedBox(height: 14),
           const Text('Qachon olasiz?', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -708,7 +708,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           const Text(
             'To\'lov oldindan. Restoranga kelib ilovadagi 4 xonali OLISH KODINI ayting. '
             '2 soat ichida olinmasa buyurtma yopiladi va pul qaytmaydi.',
-            style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+            style: TextStyle(fontSize: 12, color: AppPalette.textMuted),
           ),
         ]),
       ),
@@ -738,7 +738,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             title: 'Yetkazish vaqti',
             trailing: Text(
               _eta.text,
-              style: const TextStyle(fontSize: 14.5, color: Color(0xFF757575)),
+              style: const TextStyle(fontSize: 14.5, color: AppPalette.textMuted),
             ),
           ),
         ],
@@ -908,7 +908,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 'Bu restoran hozircha to\'lov usulini qabul qilmayapti. '
                 'Keyinroq urinib ko\'ring.',
                 key: ValueKey('no-pay-methods'),
-                style: TextStyle(fontSize: 13.5, color: Color(0xFF757575)),
+                style: TextStyle(fontSize: 13.5, color: AppPalette.textMuted),
               ),
             ),
           for (var i = 0; i < _visibleMethods.length; i++) ...[
@@ -973,7 +973,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   promotionName: _promotionName,
                 ),
                 value: '− ${formatSum(disc)}',
-                color: const Color(0xFF16A34A),
+                color: AppPalette.success,
               ),
             // Yetkazish haqi FAQAT shu ekranda ko'rinadi (menyu va savatda
             // yo'q) va HAQIQIY: serverdan keladi, "Jami" ga allaqachon
@@ -984,7 +984,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 key: const ValueKey('checkout-delivery-line'),
                 label: 'Yetkazish',
                 value: _deliveryFee <= 0 ? 'Bepul' : formatSum(_deliveryFee),
-                color: _deliveryFee <= 0 ? const Color(0xFF16A34A) : null,
+                color: _deliveryFee <= 0 ? AppPalette.success : null,
               ),
             if (_mockServiceFeeTiyin > 0)
               OrderTotalLine(
@@ -1124,7 +1124,7 @@ class _CouponSheetState extends State<_CouponSheet> {
                 width: 38,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE0E0E0),
+                  color: AppPalette.border,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -1148,7 +1148,7 @@ class _CouponSheetState extends State<_CouponSheet> {
             // kiritgan mijoz chegirmani KUTIB qolmasligi kerak.
             const Row(
               children: [
-                Icon(Icons.info_outline, size: 15, color: Color(0xFF9E9E9E)),
+                Icon(Icons.info_outline, size: 15, color: AppPalette.textFaint),
                 SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -1156,7 +1156,7 @@ class _CouponSheetState extends State<_CouponSheet> {
                     'o\'zgartirmaydi. Aksiyalar avtomatik qo\'llanadi.',
                     style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF9E9E9E),
+                      color: AppPalette.textFaint,
                       height: 1.4,
                     ),
                   ),
@@ -1221,7 +1221,7 @@ enum _PayMethod {
     title: 'Bank kartasi',
     subtitle: 'Visa, Mastercard, UzCard, Humo',
     icon: Icons.credit_card,
-    tile: Color(0xFFFDE8E2),
+    tile: AppPalette.brandTint,
     iconColor: kBrand,
     trailingLogos: [_kVisa, _kMastercard, _kUzcard, _kHumo],
   ),
@@ -1229,8 +1229,8 @@ enum _PayMethod {
     title: 'Naqd pul',
     subtitle: 'Yetkazib berishda',
     icon: Icons.payments_outlined,
-    tile: Color(0xFFE8F5E9),
-    iconColor: Color(0xFF2E7D32),
+    tile: AppPalette.successTint,
+    iconColor: AppPalette.partnerCash,
   ),
 
   /// Payme, Click va Uzum uchun ikon O'RNIGA brend logotipi turadi —
@@ -1256,7 +1256,7 @@ enum _PayMethod {
     subtitle: 'Payme ilovasida',
     icon: Icons.account_balance_wallet_outlined,
     tile: Colors.white,
-    iconColor: Color(0xFF00838F),
+    iconColor: AppPalette.partnerPayme,
     logo: _kPayme,
     channel: 'payme',
   ),
@@ -1265,7 +1265,7 @@ enum _PayMethod {
     subtitle: 'Click ilovasida',
     icon: Icons.bolt,
     tile: Colors.white,
-    iconColor: Color(0xFFC62828),
+    iconColor: AppPalette.partnerClick,
     logo: _kClick,
     channel: 'click',
   ),
@@ -1274,7 +1274,7 @@ enum _PayMethod {
     subtitle: 'Uzum Bank ilovasida',
     icon: Icons.account_balance_outlined,
     tile: Colors.white,
-    iconColor: Color(0xFF7000FF),
+    iconColor: AppPalette.partnerUzum,
     logo: _kUzum,
     channel: 'uzum',
   );
@@ -1388,7 +1388,7 @@ class _PayMethodRow extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: selected ? kBrand : const Color(0xFFBDBDBD),
+                  color: selected ? kBrand : AppPalette.iconDisabled,
                   width: 2,
                 ),
               ),
@@ -1418,7 +1418,7 @@ class _PayMethodRow extends StatelessWidget {
                 // yo'qolib ketmasin.
                 border:
                     method.tile == Colors.white
-                        ? Border.all(color: const Color(0xFFEEEEEE))
+                        ? Border.all(color: AppPalette.divider)
                         : null,
               ),
               clipBehavior: Clip.antiAlias,
@@ -1457,7 +1457,7 @@ class _PayMethodRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 12.5,
-                      color: Color(0xFF9E9E9E),
+                      color: AppPalette.textFaint,
                     ),
                   ),
                 ],

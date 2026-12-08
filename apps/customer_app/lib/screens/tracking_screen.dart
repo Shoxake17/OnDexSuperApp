@@ -62,23 +62,23 @@ class _AwaitingPaymentCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF4E5),
+        color: AppPalette.warningTint,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFFFD9A8)),
+        border: Border.all(color: AppPalette.warningBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Row(
             children: [
-              Icon(Icons.credit_card, size: 20, color: Color(0xFFB26A00)),
+              Icon(Icons.credit_card, size: 20, color: AppPalette.warningInk),
               SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'To\'lov kutilmoqda',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFFB26A00),
+                    color: AppPalette.warningInk,
                   ),
                 ),
               ),
@@ -93,14 +93,14 @@ class _AwaitingPaymentCard extends StatelessWidget {
             style: TextStyle(
               fontSize: 13,
               height: 1.4,
-              color: Color(0xFF6B4A00),
+              color: AppPalette.warningInk,
             ),
           ),
           if (error != null) ...[
             const SizedBox(height: 8),
             Text(
               error!,
-              style: const TextStyle(fontSize: 12.5, color: Color(0xFFB3261E)),
+              style: const TextStyle(fontSize: 12.5, color: AppPalette.danger),
             ),
           ],
           const SizedBox(height: 12),
@@ -626,7 +626,7 @@ class _ArPromptDialog extends StatelessWidget {
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 13.5,
-              color: Color(0xFF616161),
+              color: AppPalette.textMuted,
               height: 1.45,
             ),
           ),
@@ -657,7 +657,7 @@ class _ArPromptDialog extends StatelessWidget {
             TextButton(
               onPressed: () => Navigator.pop(context),
               style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF9E9E9E),
+                foregroundColor: AppPalette.textFaint,
               ),
               child: const Text('Keyinroq'),
             ),
@@ -679,7 +679,7 @@ class _ArCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFFFF3E9),
+      color: AppPalette.brandTint,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onOpen,
@@ -708,7 +708,7 @@ class _ArCard extends StatelessWidget {
                           : '$count ta taomni kamera orqali ko\'ring',
                       style: const TextStyle(
                         fontSize: 12.5,
-                        color: Color(0xFF757575),
+                        color: AppPalette.textMuted,
                       ),
                     ),
                   ],
@@ -809,7 +809,7 @@ class _RatingCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF1A1A1A),
+                    color: AppPalette.ink,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -820,7 +820,7 @@ class _RatingCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 12,
                     height: 1.35,
-                    color: Color(0xFF8A8A8A),
+                    color: AppPalette.textFaint,
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -838,8 +838,8 @@ class _RatingCard extends StatelessWidget {
                           decoration: BoxDecoration(
                             color:
                                 i <= shown
-                                    ? const Color(0xFFFFF3DC)
-                                    : const Color(0xFFF5F5F5),
+                                    ? AppPalette.warningTint
+                                    : AppPalette.surfaceMuted,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Icon(
@@ -847,8 +847,8 @@ class _RatingCard extends StatelessWidget {
                             size: 17,
                             color:
                                 i <= shown
-                                    ? const Color(0xFFFFB800)
-                                    : const Color(0xFFCFCFCF),
+                                    ? AppPalette.rating
+                                    : AppPalette.iconDisabled,
                           ),
                         ),
                       ),
@@ -865,7 +865,7 @@ class _RatingCard extends StatelessWidget {
                         backgroundColor:
                             pendingStars > 0
                                 ? kBrand
-                                : const Color(0xFFE5E5E5),
+                                : AppPalette.border,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -892,7 +892,7 @@ class _RatingCard extends StatelessWidget {
                                     color:
                                         pendingStars > 0
                                             ? Colors.white
-                                            : const Color(0xFF9E9E9E),
+                                            : AppPalette.textFaint,
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
@@ -903,7 +903,7 @@ class _RatingCard extends StatelessWidget {
                                       color:
                                           pendingStars > 0
                                               ? Colors.white
-                                              : const Color(0xFF9E9E9E),
+                                              : AppPalette.textFaint,
                                     ),
                                   ),
                                   const SizedBox(width: 6),
@@ -913,7 +913,7 @@ class _RatingCard extends StatelessWidget {
                                     color:
                                         pendingStars > 0
                                             ? Colors.white
-                                            : const Color(0xFF9E9E9E),
+                                            : AppPalette.textFaint,
                                   ),
                                 ],
                               ),
@@ -926,7 +926,7 @@ class _RatingCard extends StatelessWidget {
                     error!,
                     style: const TextStyle(
                       fontSize: 12,
-                      color: Color(0xFFB3261E),
+                      color: AppPalette.danger,
                     ),
                   ),
                 ],
@@ -958,7 +958,7 @@ class _PlacedAt extends StatelessWidget {
     ];
     return Text(
       parts.join('  ·  '),
-      style: const TextStyle(fontSize: 13, color: Color(0xFF757575)),
+      style: const TextStyle(fontSize: 13, color: AppPalette.textMuted),
     );
   }
 }
@@ -1010,7 +1010,7 @@ class _StatusHeader extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0xFFFFF8EC),
+          color: AppPalette.warningTint,
           borderRadius: BorderRadius.circular(18),
         ),
         child: Column(
@@ -1034,7 +1034,7 @@ class _StatusHeader extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF1A1A1A),
+                          color: AppPalette.ink,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -1043,7 +1043,7 @@ class _StatusHeader extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 11.5,
                           height: 1.3,
-                          color: Color(0xFF8A8A8A),
+                          color: AppPalette.textFaint,
                         ),
                       ),
                     ],
@@ -1064,7 +1064,7 @@ class _StatusHeader extends StatelessWidget {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE7F9EF),
+                        color: AppPalette.successTint,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Row(
@@ -1073,7 +1073,7 @@ class _StatusHeader extends StatelessWidget {
                           const Icon(
                             Icons.check_circle_rounded,
                             size: 13,
-                            color: Color(0xFF16A34A),
+                            color: AppPalette.success,
                           ),
                           const SizedBox(width: 4),
                           Text(
@@ -1081,7 +1081,7 @@ class _StatusHeader extends StatelessWidget {
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF16A34A),
+                              color: AppPalette.success,
                             ),
                           ),
                         ],
@@ -1106,8 +1106,8 @@ class _StatusHeader extends StatelessWidget {
                                   size: 14,
                                   color:
                                       i <= givenStars!
-                                          ? const Color(0xFFFFB800)
-                                          : const Color(0xFFE0D3B8),
+                                          ? AppPalette.rating
+                                          : AppPalette.warningBorder,
                                 ),
                               ),
                           ],
@@ -1124,7 +1124,7 @@ class _StatusHeader extends StatelessWidget {
                   courierName.isEmpty
                       ? 'Kuryer biriktirildi'
                       : 'Kuryer: $courierName',
-                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF8A8A8A)),
+                  style: const TextStyle(fontSize: 12.5, color: AppPalette.textFaint),
                 ),
               ),
             if (isDineIn && table.isNotEmpty)
@@ -1134,7 +1134,7 @@ class _StatusHeader extends StatelessWidget {
                   partySize > 0
                       ? '${tableText(table)} · $partySize kishi'
                       : tableText(table),
-                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF8A8A8A)),
+                  style: const TextStyle(fontSize: 12.5, color: AppPalette.textFaint),
                 ),
               ),
           ],
@@ -1182,7 +1182,7 @@ class _StatusHeader extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
-                        color: const Color(0xFF1A1A1A),
+                        color: AppPalette.ink,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1191,7 +1191,7 @@ class _StatusHeader extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 11.5,
                         height: 1.3,
-                        color: Color(0xFF8A8A8A),
+                        color: AppPalette.textFaint,
                       ),
                     ),
                   ],
@@ -1209,7 +1209,7 @@ class _StatusHeader extends StatelessWidget {
                 courierName.isEmpty
                     ? 'Kuryer biriktirildi'
                     : 'Kuryer: $courierName',
-                style: const TextStyle(fontSize: 12.5, color: Color(0xFF8A8A8A)),
+                style: const TextStyle(fontSize: 12.5, color: AppPalette.textFaint),
               ),
             ),
           if (isDineIn && table.isNotEmpty)
@@ -1222,7 +1222,7 @@ class _StatusHeader extends StatelessWidget {
                 partySize > 0
                     ? '${tableText(table)} · $partySize kishi'
                     : tableText(table),
-                style: const TextStyle(fontSize: 12.5, color: Color(0xFF8A8A8A)),
+                style: const TextStyle(fontSize: 12.5, color: AppPalette.textFaint),
               ),
             ),
         ],
@@ -1394,7 +1394,7 @@ class _Step extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = done ? kBrand : const Color(0xFFD5D5D5);
+    final color = done ? kBrand : AppPalette.iconDisabled;
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1428,7 +1428,7 @@ class _Step extends StatelessWidget {
                       label,
                       style: TextStyle(
                         fontWeight: done ? FontWeight.w600 : FontWeight.normal,
-                        color: done ? null : const Color(0xFF9E9E9E),
+                        color: done ? null : AppPalette.textFaint,
                       ),
                     ),
                   ),
@@ -1437,7 +1437,7 @@ class _Step extends StatelessWidget {
                       at!,
                       style: const TextStyle(
                         fontSize: 12.5,
-                        color: Color(0xFF9E9E9E),
+                        color: AppPalette.textFaint,
                       ),
                     ),
                 ],
@@ -1545,7 +1545,7 @@ class _ItemsCard extends StatelessWidget {
                             '${formatSum((it['price_tiyin'] as num?)?.toInt() ?? 0)}',
                             style: const TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF757575),
+                              color: AppPalette.textMuted,
                             ),
                           ),
                         ],
@@ -1581,7 +1581,7 @@ class _ItemsCard extends StatelessWidget {
                   promotionName: promotionName,
                 ),
                 value: '− ${formatSum(discount)}',
-                color: const Color(0xFF16A34A),
+                color: AppPalette.success,
               ),
             // ┌─ KURYER XIZMATI ALOHIDA QATOR ──────────────────────────┐
             // Haq `total_tiyin` ichida allaqachon bor edi, lekin hech
@@ -1594,7 +1594,7 @@ class _ItemsCard extends StatelessWidget {
               _Line(
                 label: 'Yetkazib berish',
                 value: deliveryFee > 0 ? formatSum(deliveryFee) : 'Bepul',
-                color: deliveryFee > 0 ? null : const Color(0xFF16A34A),
+                color: deliveryFee > 0 ? null : AppPalette.success,
               ),
             const SizedBox(height: 6),
           ],
@@ -1633,7 +1633,7 @@ class _Line extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: Color(0xFF757575))),
+          Text(label, style: const TextStyle(color: AppPalette.textMuted)),
           Text(value, style: TextStyle(color: color)),
         ],
       ),
@@ -1688,9 +1688,9 @@ class _ItemImage extends StatelessWidget {
   const _ItemImage({required this.url});
 
   static const _placeholder = ColoredBox(
-    color: Color(0xFFF5F5F5),
+    color: AppPalette.surfaceMuted,
     child: Center(
-      child: Icon(Icons.restaurant_menu, size: 22, color: Color(0xFFBDBDBD)),
+      child: Icon(Icons.restaurant_menu, size: 22, color: AppPalette.iconDisabled),
     ),
   );
 
@@ -1714,7 +1714,7 @@ class _Panel extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xFFE5E5E5)),
+        border: Border.all(color: AppPalette.border),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -1728,7 +1728,7 @@ class _Panel extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF757575),
+                    color: AppPalette.textMuted,
                   ),
                 ),
               ),
@@ -1803,8 +1803,8 @@ class _PickupCodeCardState extends State<_PickupCodeCard> {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: ready
-              ? const [Color(0xFFFF7A45), kBrand]
-              : const [Color(0xFFFFF3EE), Color(0xFFFFE8DF)],
+              ? const [AppPalette.brandLight, kBrand]
+              : const [AppPalette.brandTint, AppPalette.brandTintStrong],
         ),
         borderRadius: BorderRadius.circular(20),
       ),
@@ -1813,7 +1813,7 @@ class _PickupCodeCardState extends State<_PickupCodeCard> {
           ready ? 'Tayyor! Restoranda shu kodni ayting' : 'Olish kodi',
           style: TextStyle(
             fontWeight: FontWeight.w800,
-            color: ready ? Colors.white : const Color(0xFF7C2D12),
+            color: ready ? Colors.white : AppPalette.warningInk,
           ),
         ),
         const SizedBox(height: 10),
@@ -1825,7 +1825,7 @@ class _PickupCodeCardState extends State<_PickupCodeCard> {
               fontSize: 44,
               fontWeight: FontWeight.w900,
               letterSpacing: 4,
-              color: ready ? Colors.white : const Color(0xFF111827),
+              color: ready ? Colors.white : AppPalette.ink,
             ),
           ),
         ),
@@ -1833,7 +1833,7 @@ class _PickupCodeCardState extends State<_PickupCodeCard> {
           const SizedBox(height: 6),
           Text(note,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: ready ? Colors.white70 : const Color(0xFF6B7280))),
+              style: TextStyle(fontSize: 12.5, color: ready ? Colors.white70 : AppPalette.textMuted)),
         ],
         const SizedBox(height: 12),
         FilledButton.icon(

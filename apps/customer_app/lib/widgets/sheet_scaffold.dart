@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 /// Native tab ekranlari (Istaklarim / Buyurtmalarim / Profil) uchun
 /// UMUMIY qobiq — `apps/web/app/(food)/mobile-sheet.tsx` bilan BIR XIL
@@ -68,7 +69,7 @@ class SheetScaffold extends StatelessWidget {
                           // Rang ATAYLAB aniq: qorong'i mavzudan
                           // qolgan oq matn yorug' kartada ko'rinmay
                           // qolgan edi.
-                          color: Color(0xFF171717),
+                          color: AppPalette.ink,
                         ),
                       ),
                     ),

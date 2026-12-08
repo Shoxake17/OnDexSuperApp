@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
+import 'package:ondex_core/ondex_core.dart';
 
 import '../map/map_backend.dart';
 import '../map/ondex_brand.dart';
@@ -74,8 +75,8 @@ class _OndexMapScreenState extends State<OndexMapScreen> {
   static const _chust = ml.LatLng(41.0030, 71.2360);
 
   /// A/B nuqtalarining ranglari — saytdagi `RoutePanel` bilan bir xil.
-  static const _dotA = Color(0xFFFF4D3A);
-  static const _dotB = Color(0xFF3F3F46);
+  static const _dotA = AppPalette.mapRouteStart;
+  static const _dotB = AppPalette.mapRouteEnd;
 
   final _api = OndexMapApi();
   final _searchCtrl = TextEditingController();
@@ -736,7 +737,7 @@ class _OndexMapScreenState extends State<OndexMapScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.cloud_off, size: 48, color: Color(0xFF71717A)),
+                const Icon(Icons.cloud_off, size: 48, color: AppPalette.textMuted),
                 const SizedBox(height: 12),
                 const Text(
                   'Xarita yuklanmadi',
@@ -746,7 +747,7 @@ class _OndexMapScreenState extends State<OndexMapScreen> {
                 const Text(
                   'Internetni tekshirib, qayta urinib ko\'ring.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Color(0xFF71717A)),
+                  style: TextStyle(color: AppPalette.textMuted),
                 ),
                 const SizedBox(height: 16),
                 FilledButton(
@@ -800,7 +801,7 @@ class _OndexMapScreenState extends State<OndexMapScreen> {
               ? Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(_searchError!,
-                      style: const TextStyle(color: Color(0xFF757575))),
+                      style: const TextStyle(color: AppPalette.textMuted)),
                 )
               : ListView.separated(
                   shrinkWrap: true,
@@ -900,7 +901,7 @@ class _OndexMapScreenState extends State<OndexMapScreen> {
                   const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
           const SizedBox(height: 3),
           const Text('Xaritani suring — nishon markazda qoladi',
-              style: TextStyle(fontSize: 13.5, color: Color(0xFF71717A))),
+              style: TextStyle(fontSize: 13.5, color: AppPalette.textMuted)),
           const SizedBox(height: 14),
           Row(
             children: [
@@ -976,14 +977,14 @@ class _OndexMapScreenState extends State<OndexMapScreen> {
                         padding: const EdgeInsets.only(top: 3),
                         child: Text(p.label,
                             style: const TextStyle(
-                                fontSize: 13.5, color: Color(0xFF71717A))),
+                                fontSize: 13.5, color: AppPalette.textMuted)),
                       ),
                   ],
                 ),
               ),
               IconButton(
                 icon: const Icon(LucideIcons.x, size: 19),
-                color: const Color(0xFF71717A),
+                color: AppPalette.textMuted,
                 onPressed: () {
                   setState(() {
                     _selected = null;
@@ -1044,7 +1045,7 @@ class _Sheet extends StatelessWidget {
             height: 4,
             margin: const EdgeInsets.only(top: 8, bottom: 10),
             decoration: BoxDecoration(
-              color: const Color(0xFFD4D4D8),
+              color: AppPalette.handle,
               borderRadius: BorderRadius.circular(2),
             ),
           ),

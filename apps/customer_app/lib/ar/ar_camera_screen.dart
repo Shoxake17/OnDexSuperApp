@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 /// Taomni ILOVA ICHIDA, kamera tasviri ustida ko'rsatadi.
@@ -200,7 +201,7 @@ class _ArCameraScreenState extends State<ArCameraScreen>
             )
           else
             Container(
-              color: const Color(0xFF1A1A1A),
+              color: AppPalette.ink,
               alignment: Alignment.center,
               child: _cameraFailed
                   ? const Padding(

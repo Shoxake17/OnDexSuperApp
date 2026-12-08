@@ -3,12 +3,13 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:ondex_core/ondex_core.dart' show apiBaseUrl, coreFullImageUrl;
+import 'package:ondex_core/ondex_core.dart';
+import 'package:ondex_core/ondex_core.dart' show apiBaseUrl, coreFullImageUrl, AppPalette;
 
 import 'product_pricing.dart' show categoryOf;
 
 /// Menyu brend rangi — mijoz ilovasidagi `kBrand` bilan AYNAN bir xil.
-const kMenuBrand = Color(0xFFF4511E);
+const kMenuBrand = AppPalette.brand;
 
 // ═══════════════════════════════════════════════════════════════════
 // RANG USLUBI (yorug' / qorong'i)
@@ -72,30 +73,30 @@ class MenuPalette extends ThemeExtension<MenuPalette> {
   static const light = MenuPalette(
     brand: kMenuBrand,
     text: null,
-    mutedText: Color(0xFF757575),
-    imageBackground: Color(0xFFF5F5F5),
-    placeholderIcon: Color(0xFFBDBDBD),
+    mutedText: AppPalette.textMuted,
+    imageBackground: AppPalette.surfaceMuted,
+    placeholderIcon: AppPalette.iconDisabled,
     controlBackground: Colors.white,
     controlForeground: Colors.black,
-    controlDisabled: Color(0xFFBDBDBD),
-    chipBorder: Color(0xFFE0E0E0),
-    chipText: Color(0xFF262626),
-    discountPrice: Color(0xFFE53935),
+    controlDisabled: AppPalette.iconDisabled,
+    chipBorder: AppPalette.border,
+    chipText: AppPalette.ink,
+    discountPrice: AppPalette.danger,
   );
 
   /// Qorong'i ilovalar uchun tayyor to'plam (affitsiant ilovasi).
   static const dark = MenuPalette(
-    brand: Color(0xFFF64E03),
-    text: Color(0xFFF5F0E9),
-    mutedText: Color(0x8AFFFFFF),
-    imageBackground: Color(0xFF242424),
-    placeholderIcon: Color(0x3DFFFFFF),
-    controlBackground: Color(0xFF2C2C2C),
-    controlForeground: Color(0xFFF5F0E9),
-    controlDisabled: Color(0x3DFFFFFF),
-    chipBorder: Color(0xFF2A2A2A),
-    chipText: Color(0xB3FFFFFF),
-    discountPrice: Color(0xFFFF6B6B),
+    brand: AppPalette.brand,
+    text: AppPalette.darkText,
+    mutedText: Colors.white54,
+    imageBackground: AppPalette.darkSurface,
+    placeholderIcon: Colors.white24,
+    controlBackground: AppPalette.darkSurfaceRaised,
+    controlForeground: AppPalette.darkText,
+    controlDisabled: Colors.white24,
+    chipBorder: AppPalette.darkBorder,
+    chipText: Colors.white70,
+    discountPrice: AppPalette.darkDanger,
   );
 
   /// Joriy mavzudagi uslub (berilmagan bo'lsa — yorug').

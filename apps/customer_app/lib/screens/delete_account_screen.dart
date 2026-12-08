@@ -94,20 +94,20 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
+                color: AppPalette.dangerTint,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Icon(Icons.warning_amber_rounded,
-                      color: Color(0xFFDC2626), size: 20),
+                      color: AppPalette.danger, size: 20),
                   const SizedBox(width: 10),
                   Expanded(
                     child: RichText(
                       text: const TextSpan(
                         style: TextStyle(
-                            fontSize: 13, height: 1.5, color: Color(0xFFB91C1C)),
+                            fontSize: 13, height: 1.5, color: AppPalette.danger),
                         children: [
                           TextSpan(
                               text: 'Akkaunt o\'chirilgach:\n',
@@ -179,7 +179,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             ],
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: Color(0xFFDC2626))),
+              Text(_error!, style: const TextStyle(color: AppPalette.danger)),
             ],
             const SizedBox(height: 20),
             SizedBox(
@@ -196,7 +196,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                     : const Icon(Icons.delete_outline, size: 18),
                 label: const Text('Ha, akkauntni o\'chirish'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFDC2626),
+                  backgroundColor: AppPalette.danger,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14)),
                 ),

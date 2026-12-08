@@ -99,7 +99,7 @@ class _QurtCartScreenState extends State<QurtCartScreen> {
                 onPressed: () => Navigator.pop(ctx, true),
                 child: const Text(
                   'Ha, tozalash',
-                  style: TextStyle(color: Color(0xFFDC2626)),
+                  style: TextStyle(color: AppPalette.danger),
                 ),
               ),
             ],
@@ -150,7 +150,7 @@ class _QurtCartScreenState extends State<QurtCartScreen> {
                 style: const TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF16A34A),
+                  color: AppPalette.success,
                 ),
               ),
             ],
@@ -187,8 +187,8 @@ class _QurtCartScreenState extends State<QurtCartScreen> {
                   key: const ValueKey('qurt-cart-continue'),
                   onPressed: () => Navigator.of(context).pop(),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF171717),
-                    side: const BorderSide(color: Color(0xFFE0E0E0)),
+                    foregroundColor: AppPalette.ink,
+                    side: const BorderSide(color: AppPalette.border),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),

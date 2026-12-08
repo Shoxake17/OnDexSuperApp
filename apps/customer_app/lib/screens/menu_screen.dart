@@ -158,14 +158,14 @@ class _GameBanner extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF171717),
+                              color: AppPalette.ink,
                             ),
                           ),
                           Text(
                             busy ? 'Yuklanmoqda...' : subtitle,
                             style: const TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF6B6B6B),
+                              color: AppPalette.textMuted,
                             ),
                           ),
                         ],
@@ -211,8 +211,8 @@ class _ClosedBanner extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF7E6),
-        border: Border.all(color: const Color(0xFFF5C26B)),
+        color: AppPalette.warningTint,
+        border: Border.all(color: AppPalette.warningBorder),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -220,11 +220,11 @@ class _ClosedBanner extends StatelessWidget {
         children: [
           Text(message,
               style: const TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF92400E))),
+                  fontSize: 14, fontWeight: FontWeight.w700, color: AppPalette.warningInk)),
           const SizedBox(height: 2),
           const Text(
             'Menyuni ko\'rishingiz mumkin — buyurtma restoran ochilgach qabul qilinadi.',
-            style: TextStyle(fontSize: 13, color: Color(0xFF78350F)),
+            style: TextStyle(fontSize: 13, color: AppPalette.warningInk),
           ),
         ],
       ),
@@ -1302,7 +1302,7 @@ class _MenuSearchScreenState extends State<_MenuSearchScreen> {
                 padding: const EdgeInsets.all(32),
                 child: Text(
                   q.isEmpty ? 'Taom nomini yozing' : 'Mos taom topilmadi',
-                  style: const TextStyle(color: Color(0xFF757575)),
+                  style: const TextStyle(color: AppPalette.textMuted),
                 ),
               ),
             )
@@ -1339,7 +1339,7 @@ class _View3DToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: active ? kBrand : const Color(0xCCFFFFFF),
+      color: active ? kBrand : AppPalette.onDarkStrong,
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         onTap: onTap,
@@ -1352,7 +1352,7 @@ class _View3DToggle extends StatelessWidget {
               Icon(
                 active ? Icons.photo_outlined : Icons.view_in_ar_rounded,
                 size: 16,
-                color: active ? Colors.white : const Color(0xFF424242),
+                color: active ? Colors.white : AppPalette.textStrong,
               ),
               const SizedBox(width: 5),
               Text(
@@ -1360,7 +1360,7 @@ class _View3DToggle extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: active ? Colors.white : const Color(0xFF424242),
+                  color: active ? Colors.white : AppPalette.textStrong,
                 ),
               ),
             ],
@@ -1460,17 +1460,17 @@ class _ProductSheetState extends State<_ProductSheet> {
                       ? Model3DView(modelUrl: model3D)
                       : image.isEmpty
                           ? Container(
-                              color: const Color(0xFFF5F5F5),
+                              color: AppPalette.surfaceMuted,
                               child: const Icon(Icons.restaurant_menu,
-                                  size: 56, color: Color(0xFFBDBDBD)),
+                                  size: 56, color: AppPalette.iconDisabled),
                             )
                           : RemoteImage(
                               url: image,
                               fit: BoxFit.contain,
                               placeholder: Container(
-                                color: const Color(0xFFF5F5F5),
+                                color: AppPalette.surfaceMuted,
                                 child: const Icon(Icons.restaurant_menu,
-                                    size: 56, color: Color(0xFFBDBDBD)),
+                                    size: 56, color: AppPalette.iconDisabled),
                               ),
                             ),
                 ),
@@ -1495,7 +1495,7 @@ class _ProductSheetState extends State<_ProductSheet> {
                       width: 38,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: const Color(0x66000000),
+                        color: AppPalette.scrim,
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),
@@ -1554,7 +1554,7 @@ class _ProductSheetState extends State<_ProductSheet> {
                             style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.normal,
-                                color: Color(0xFF757575)),
+                                color: AppPalette.textMuted),
                           ),
                       ],
                     ),
@@ -1570,14 +1570,14 @@ class _ProductSheetState extends State<_ProductSheet> {
                             style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFFE53935)),
+                                color: AppPalette.danger),
                           ),
                           const SizedBox(width: 8),
                           Text(
                             formatSum(price),
                             style: const TextStyle(
                               fontSize: 13.5,
-                              color: Color(0xFF757575),
+                              color: AppPalette.textMuted,
                               decoration: TextDecoration.lineThrough,
                             ),
                           ),
@@ -1591,7 +1591,7 @@ class _ProductSheetState extends State<_ProductSheet> {
                       style: TextStyle(
                         fontSize: 15,
                         height: 1.5,
-                        color: const Color(0xFF616161),
+                        color: AppPalette.textMuted,
                         fontStyle:
                             desc.isEmpty ? FontStyle.italic : FontStyle.normal,
                       ),
@@ -1609,7 +1609,7 @@ class _ProductSheetState extends State<_ProductSheet> {
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
               decoration: const BoxDecoration(
                 border: Border(
-                    top: BorderSide(color: Color(0xFFEEEEEE), width: 1)),
+                    top: BorderSide(color: AppPalette.divider, width: 1)),
               ),
               child: available
                   ? Row(
@@ -1618,7 +1618,7 @@ class _ProductSheetState extends State<_ProductSheet> {
                           height: 52,
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF5F5F5),
+                            color: AppPalette.surfaceMuted,
                             borderRadius: BorderRadius.circular(16),
                           ),
                           child: Row(
@@ -1676,7 +1676,7 @@ class _ProductSheetState extends State<_ProductSheet> {
                   : const Padding(
                       padding: EdgeInsets.symmetric(vertical: 14),
                       child: Text('Hozircha mavjud emas',
-                          style: TextStyle(color: Color(0xFF757575))),
+                          style: TextStyle(color: AppPalette.textMuted)),
                     ),
             ),
           ),
@@ -1702,7 +1702,7 @@ class _StepButton extends StatelessWidget {
         child: Icon(
           icon,
           size: 19,
-          color: onTap == null ? const Color(0xFFBDBDBD) : Colors.black,
+          color: onTap == null ? AppPalette.iconDisabled : Colors.black,
         ),
       ),
     );

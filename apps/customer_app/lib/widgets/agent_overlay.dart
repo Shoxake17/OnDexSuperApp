@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 import '../data/agent_driver.dart';
 
@@ -23,7 +24,7 @@ class AgentOverlay extends StatelessWidget {
 
   final Widget child;
 
-  static const _brand = Color(0xFF5B5BF6);
+  static const _brand = AppPalette.shaddiy;
 
   @override
   Widget build(BuildContext context) {
@@ -190,7 +191,7 @@ class _StatusBar extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
         decoration: BoxDecoration(
-          color: const Color(0xFF111827).withValues(alpha: 0.92),
+          color: AppPalette.ink.withValues(alpha: 0.92),
           borderRadius: BorderRadius.circular(14),
           boxShadow: [
             BoxShadow(
@@ -226,7 +227,7 @@ class _StatusBar extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFFD1D5DB),
+                        color: AppPalette.iconDisabled,
                         fontSize: 11.5,
                         height: 1.25,
                       ),
@@ -238,7 +239,7 @@ class _StatusBar extends StatelessWidget {
               onPressed: onStop,
               style: TextButton.styleFrom(
                 foregroundColor: Colors.white,
-                backgroundColor: const Color(0xFFEF4444),
+                backgroundColor: AppPalette.danger,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 minimumSize: const Size(0, 32),
                 shape: RoundedRectangleBorder(

@@ -5,9 +5,9 @@ import '../live.dart';
 import '../widgets/sheet_page.dart';
 import 'catalog_screen.dart' show kBrand;
 
-const _ink = Color(0xFF111827);
-const _muted = Color(0xFF6B7280);
-const _line = Color(0xFFEDEDED);
+const _ink = AppPalette.ink;
+const _muted = AppPalette.textMuted;
+const _line = AppPalette.divider;
 
 // ── Umumiy yordamchilar (savat ekrani ham ishlatadi) ─────────────────────
 
@@ -57,12 +57,12 @@ String qurtStatusLabel(String status) => switch (status) {
 };
 
 Color qurtStatusColor(String status) => switch (status) {
-  'new' => const Color(0xFFF59E0B),
-  'confirmed' || 'packed' => const Color(0xFF3B82F6),
+  'new' => AppPalette.warning,
+  'confirmed' || 'packed' => AppPalette.info,
   'collected' || 'out_for_delivery' => kBrand,
-  'delivered' => const Color(0xFF16A34A),
-  'failed' => const Color(0xFFDC2626),
-  _ => const Color(0xFF6B7280), // rejected, cancelled
+  'delivered' => AppPalette.success,
+  'failed' => AppPalette.danger,
+  _ => AppPalette.textMuted, // rejected, cancelled
 };
 
 Widget qurtStatusChip(String status) {
@@ -400,7 +400,7 @@ class _QurtOrderDetailScreenState extends State<QurtOrderDetailScreen> {
                 onPressed: () => Navigator.pop(c, true),
                 child: const Text(
                   'Ha, bekor qilish',
-                  style: TextStyle(color: Color(0xFFDC2626)),
+                  style: TextStyle(color: AppPalette.danger),
                 ),
               ),
             ],
@@ -573,8 +573,8 @@ class _QurtOrderDetailScreenState extends State<QurtOrderDetailScreen> {
               _busy ? 'Bekor qilinmoqda...' : 'Buyurtmani bekor qilish',
             ),
             style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFFDC2626),
-              side: const BorderSide(color: Color(0xFFDC2626)),
+              foregroundColor: AppPalette.danger,
+              side: const BorderSide(color: AppPalette.danger),
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
@@ -632,11 +632,11 @@ class QurtOrderPlacedScreen extends StatelessWidget {
                 const Spacer(),
                 const CircleAvatar(
                   radius: 38,
-                  backgroundColor: Color(0xFFDCFCE7),
+                  backgroundColor: AppPalette.successTint,
                   child: Icon(
                     Icons.check_rounded,
                     size: 46,
-                    color: Color(0xFF16A34A),
+                    color: AppPalette.success,
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -661,7 +661,7 @@ class QurtOrderPlacedScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFF4EE),
+                    color: AppPalette.brandTint,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Column(

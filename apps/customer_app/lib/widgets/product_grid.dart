@@ -13,6 +13,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 import '../data/favorites_store.dart';
 
@@ -97,7 +98,7 @@ class _FavoriteButtonState extends State<FavoriteButton> {
               padding: const EdgeInsets.all(8),
               child: Icon(
                 favorited ? Icons.favorite : Icons.favorite_border,
-                color: favorited ? const Color(0xFFE53935) : Colors.black,
+                color: favorited ? AppPalette.danger : Colors.black,
                 size: widget.size,
               ),
             ),

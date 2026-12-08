@@ -62,12 +62,12 @@ class SuperHomeScreen extends StatefulWidget {
 }
 
 // ── Maket ranglari (`image/main.png`) ──
-const _pageBg = Color(0xFFFFFFFF);
-const _titleDark = Color(0xFF111827);
-const _muted = Color(0xFF6B7280);
-const _tileBg = Color(0xFFF5F5F6);
-const _bannerBg = Color(0xFFFDF1E7);
-const _fieldBorder = Color(0xFFE5E7EB);
+const _pageBg = AppPalette.surface;
+const _titleDark = AppPalette.ink;
+const _muted = AppPalette.textMuted;
+const _tileBg = AppPalette.surfaceMuted;
+const _bannerBg = AppPalette.brandTint;
+const _fieldBorder = AppPalette.border;
 
 class _Service {
   final String title;
@@ -108,19 +108,19 @@ const _services = <_Service>[
   _Service(
     title: 'Do\'kon',
     icon: Icons.storefront,
-    color: Color(0xFF1E6BF1),
+    color: AppPalette.info,
     image: 'assets/services/dokon.png',
   ),
   _Service(
     title: 'Computer Club',
     icon: Icons.sports_esports,
-    color: Color(0xFF7C3AED),
+    color: AppPalette.accentPurple,
     image: 'assets/services/club.png',
   ),
   _Service(
     title: 'Uy Joy',
     icon: Icons.home_work,
-    color: Color(0xFF0EA5A5),
+    color: AppPalette.accentTeal,
     image: 'assets/services/uyjoy.png',
   ),
 ];
@@ -129,7 +129,7 @@ const _tiles = <_Service>[
   _Service(
     title: 'Moshina\nbozori',
     icon: Icons.directions_car,
-    color: Color(0xFF334155),
+    color: AppPalette.accentSlate,
     image: 'assets/services/moshina.png',
   ),
   _Service(
@@ -141,13 +141,13 @@ const _tiles = <_Service>[
   _Service(
     title: 'Ish joy\ne\'lonlari',
     icon: Icons.work,
-    color: Color(0xFF92400E),
+    color: AppPalette.warningInk,
     image: 'assets/services/ishjoy.png',
   ),
   _Service(
     title: 'OnDex Taxi\nxizmati',
     icon: Icons.local_taxi,
-    color: Color(0xFFF59E0B),
+    color: AppPalette.warning,
     image: 'assets/services/taxi.png',
   ),
 ];
@@ -900,7 +900,7 @@ class _RestaurantCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: _tileBg,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
+                  border: Border.all(color: AppPalette.border),
                 ),
                 child: Stack(
                   fit: StackFit.expand,
@@ -929,7 +929,7 @@ class _RestaurantCard extends StatelessWidget {
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(20),
                           // Oq muqovada oq yorliq ko'rinmay qolmasin.
-                          border: Border.all(color: const Color(0xFFE5E7EB)),
+                          border: Border.all(color: AppPalette.border),
                         ),
                         child: Text(
                           open ? 'Ochiq' : 'Yopiq',
@@ -938,8 +938,8 @@ class _RestaurantCard extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                             color:
                                 open
-                                    ? const Color(0xFF16A34A)
-                                    : const Color(0xFF9CA3AF),
+                                    ? AppPalette.success
+                                    : AppPalette.textFaint,
                           ),
                         ),
                       ),

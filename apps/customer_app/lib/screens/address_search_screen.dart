@@ -195,14 +195,14 @@ class _AddressSearchScreenState extends State<AddressSearchScreen> {
   Widget _buildBody() {
     if (_error != null) {
       return Center(
-          child: Text(_error!, style: const TextStyle(color: Colors.grey)));
+          child: Text(_error!, style: const TextStyle(color: AppPalette.textFaint)));
     }
     if (_results.isEmpty) {
       if (_loading) return const SizedBox.shrink();
       if (_ctrl.text.trim().isEmpty) return const SizedBox.shrink();
       return const Center(
           child: Text('Hech narsa topilmadi',
-              style: TextStyle(color: Colors.grey)));
+              style: TextStyle(color: AppPalette.textFaint)));
     }
     return ListView.separated(
       padding: EdgeInsets.zero,

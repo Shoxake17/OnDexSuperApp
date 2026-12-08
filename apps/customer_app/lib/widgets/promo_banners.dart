@@ -1,8 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
-import 'package:ondex_core/ondex_core.dart' show Repository;
+import 'package:ondex_core/ondex_core.dart' show Repository, AppPalette;
 
 import '../api.dart' show fullImageUrl;
 import '../data/catalog_repository.dart';
@@ -37,9 +38,9 @@ class PromoBannerCard extends StatelessWidget {
   final void Function(String action)? onAction;
   final double radius;
 
-  static const _ink = Color(0xFF111827);
-  static const _muted = Color(0xFF6B7280);
-  static const _brand = Color(0xFFF4511E);
+  static const _ink = AppPalette.ink;
+  static const _muted = AppPalette.textMuted;
+  static const _brand = AppPalette.brand;
 
   /// "OnDex" so'zi brend rangida ("On" to'q, "Dex" to'q sariq) — ilovadagi
   /// logotip yozuvi bilan bir xil.
@@ -77,7 +78,7 @@ class PromoBannerCard extends StatelessWidget {
           RemoteImage(
             url: image,
             fit: fit,
-            placeholder: Container(color: const Color(0xFFFDF1E7)),
+            placeholder: Container(color: AppPalette.brandTint),
           ),
           if (hasText)
             LayoutBuilder(
@@ -392,7 +393,7 @@ class _PromoBannersState extends State<PromoBanners> {
                         color:
                             i == _index
                                 ? PromoBannerCard._brand
-                                : const Color(0xFFD1D5DB),
+                                : AppPalette.iconDisabled,
                         borderRadius: BorderRadius.circular(3),
                       ),
                     ),

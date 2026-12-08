@@ -13,9 +13,9 @@ import '../map/map_backend.dart';
 import '../map/track_map.dart';
 import '../screens/catalog_screen.dart' show kBrand;
 
-const _ink = Color(0xFF111827);
-const _muted = Color(0xFF757575);
-const _plannedLine = Color(0xFFB0B7C3);
+const _ink = AppPalette.ink;
+const _muted = AppPalette.textMuted;
+const _plannedLine = AppPalette.mapPlannedLine;
 
 /// Kuryer mashinasi — yuqoridan ko'rinish, old tomoni TEPAGA qaragan
 /// (harakat yo'nalishiga `rotation` bilan buriladi).
@@ -374,7 +374,7 @@ class _CourierTrackingMapState extends State<CourierTrackingMap> {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xFFE5E5E5)),
+        border: Border.all(color: AppPalette.border),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -421,15 +421,15 @@ class _CourierTrackingMapState extends State<CourierTrackingMap> {
   Widget _buildMap() {
     if (_mapsFailed) {
       return const ColoredBox(
-        color: Color(0xFFF5F5F5),
+        color: AppPalette.surfaceMuted,
         child: Center(
-          child: Text('Xarita yuklanmadi', style: TextStyle(color: Color(0xFF9E9E9E))),
+          child: Text('Xarita yuklanmadi', style: TextStyle(color: AppPalette.textFaint)),
         ),
       );
     }
     if (!_mapsReady) {
       return const ColoredBox(
-        color: Color(0xFFF5F5F5),
+        color: AppPalette.surfaceMuted,
         child: Center(child: CircularProgressIndicator(color: kBrand)),
       );
     }

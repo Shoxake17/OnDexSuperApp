@@ -11,14 +11,14 @@ import 'reservation_screen.dart' show hhmm, toTashkent;
 
 /// Holat nomi va rangi (mijoz uchun).
 (String, Color) customerReservationStatus(String s) => switch (s) {
-      'held' => ('Zaklad to\'lanishi kutilmoqda', Colors.orange),
-      'confirmed' => ('Tasdiqlangan', Colors.green),
-      'seated' => ('Restoranda', Colors.blue),
-      'completed' => ('Yakunlangan', Colors.grey),
-      'cancelled' => ('Bekor qilingan', Colors.red),
-      'no_show' => ('Kelmadingiz', Colors.red),
-      'expired' => ('To\'lanmagani uchun bekor', Colors.grey),
-      _ => (s, Colors.grey),
+      'held' => ('Zaklad to\'lanishi kutilmoqda', AppPalette.warning),
+      'confirmed' => ('Tasdiqlangan', AppPalette.success),
+      'seated' => ('Restoranda', AppPalette.info),
+      'completed' => ('Yakunlangan', AppPalette.textFaint),
+      'cancelled' => ('Bekor qilingan', AppPalette.danger),
+      'no_show' => ('Kelmadingiz', AppPalette.danger),
+      'expired' => ('To\'lanmagani uchun bekor', AppPalette.textFaint),
+      _ => (s, AppPalette.textFaint),
     };
 
 /// Zaklad bo'yicha mijozga tushunarli matn.
@@ -105,7 +105,7 @@ class _MyReservationsScreenState extends State<MyReservationsScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Yo\'q')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(backgroundColor: AppPalette.danger),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Bekor qilish'),
           ),
@@ -151,7 +151,7 @@ class _MyReservationsScreenState extends State<MyReservationsScreen> {
                   ? ListView(children: [
                       const SizedBox(height: 120),
                       Center(
-                        child: Text(_error ?? 'Hozircha bron yo\'q', style: const TextStyle(color: Colors.grey)),
+                        child: Text(_error ?? 'Hozircha bron yo\'q', style: const TextStyle(color: AppPalette.textFaint)),
                       ),
                     ])
                   : ListView.separated(
@@ -191,7 +191,7 @@ class _MyReservationsScreenState extends State<MyReservationsScreen> {
             '${r['party_size']} kishi · ${r['table_label']}'),
         if (dep.isNotEmpty) Text(dep, style: const TextStyle(color: Colors.black54, fontSize: 13)),
         if (status == 'cancelled' && reason.isNotEmpty)
-          Text('Sabab: $reason', style: const TextStyle(color: Colors.red, fontSize: 13)),
+          Text('Sabab: $reason', style: const TextStyle(color: AppPalette.danger, fontSize: 13)),
         if (status == 'held' || status == 'confirmed')
           Padding(
             padding: const EdgeInsets.only(top: 8),

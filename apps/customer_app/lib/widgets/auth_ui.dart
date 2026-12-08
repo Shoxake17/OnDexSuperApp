@@ -13,18 +13,19 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:ondex_core/ondex_core.dart';
 import 'package:posthog_flutter/posthog_flutter.dart';
 
 import 'brand_icons.dart';
 
 // ---------- Ranglar (bitta manba) ----------
-const authBrand = Color(0xFFF64E03);
-const authBg = Color(0xFFFDFBFA);
+const authBrand = AppPalette.brand;
+const authBg = AppPalette.pageMuted;
 const authSurface = Colors.white;
-const authBorder = Color(0xFFEDE5DF);
-const authHint = Color(0xFFA8A29D);
-const authText = Color(0xFF1A1A1A);
-const authMuted = Color(0xFF7C7671);
+const authBorder = AppPalette.border;
+const authHint = AppPalette.textFaint;
+const authText = AppPalette.ink;
+const authMuted = AppPalette.textMuted;
 
 /// Kirish usuli — telefon yoki email.
 enum AuthMethod { phone, email }

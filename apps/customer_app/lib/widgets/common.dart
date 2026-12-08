@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 import '../screens/catalog_screen.dart' show kBrand;
 import 'auth_flow.dart' show authSnack;
@@ -60,18 +61,18 @@ class OfflineNotice extends StatelessWidget {
       margin: margin,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF4E5),
+        color: AppPalette.warningTint,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFFFD9A8)),
+        border: Border.all(color: AppPalette.warningBorder),
       ),
       child: Row(
         children: [
-          const Icon(Icons.cloud_off, size: 16, color: Color(0xFF9A5B00)),
+          const Icon(Icons.cloud_off, size: 16, color: AppPalette.warningInk),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(fontSize: 12.5, color: Color(0xFF9A5B00)),
+              style: const TextStyle(fontSize: 12.5, color: AppPalette.warningInk),
             ),
           ),
         ],
@@ -115,12 +116,12 @@ class ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 40, color: const Color(0xFF9E9E9E)),
+            Icon(icon, size: 40, color: AppPalette.textFaint),
             const SizedBox(height: 12),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Color(0xFF757575)),
+              style: const TextStyle(color: AppPalette.textMuted),
             ),
             if (onRetry != null) ...[
               const SizedBox(height: 16),
@@ -198,7 +199,7 @@ class AppCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: const Color(0xFFE5E5E5)),
+        border: Border.all(color: AppPalette.border),
       ),
       clipBehavior: padding == null ? Clip.antiAlias : Clip.none,
       child: child,

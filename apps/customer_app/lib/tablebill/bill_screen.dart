@@ -165,16 +165,16 @@ class _BillScreenState extends State<BillScreen> {
       Text('${(b['bill'] as Map)['table_label'] ?? 'Stol'}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       const SizedBox(height: 10),
       _row('Buyurtmalar', ((b['total_tiyin'] as num?) ?? 0).toInt()),
-      if (deposit > 0) _row('Bron zakladi', -deposit, color: Colors.green),
+      if (deposit > 0) _row('Bron zakladi', -deposit, color: AppPalette.success),
       _row('To\'langan', ((b['paid_tiyin'] as num?) ?? 0).toInt()),
-      if (((b['pending_tiyin'] as num?) ?? 0) > 0) _row('To\'lanmoqda', ((b['pending_tiyin'] as num?) ?? 0).toInt(), color: Colors.orange),
+      if (((b['pending_tiyin'] as num?) ?? 0) > 0) _row('To\'lanmoqda', ((b['pending_tiyin'] as num?) ?? 0).toInt(), color: AppPalette.warning),
       _row('Qoldi', _remaining, bold: true),
       const Divider(height: 24),
       if (closed)
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 24),
           child: Text('Hisob to\'liq to\'langan. Rahmat!', textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.green)),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppPalette.success)),
         )
       else ...[
         SegmentedButton<bool>(
@@ -242,7 +242,7 @@ class _BillScreenState extends State<BillScreen> {
       title: Text('${l['name']}'),
       subtitle: Text(free <= 0 ? 'To\'langan' : '$free ta to\'lanmagan · ${formatSum((l['unit_tiyin'] as num).toInt())} dan'),
       trailing: free <= 0
-          ? const Icon(Icons.check_circle, color: Colors.green)
+          ? const Icon(Icons.check_circle, color: AppPalette.success)
           : Row(mainAxisSize: MainAxisSize.min, children: [
               IconButton(
                   tooltip: 'Kamaytirish',
