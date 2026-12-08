@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 /// Sarlavhadagi dumaloq ikon tugmasi — bildirishnoma, hamyon va shu
 /// kabilar.
@@ -57,13 +58,13 @@ class HeaderActionButton extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: filled ? BoxShape.rectangle : BoxShape.circle,
                 borderRadius: filled ? BorderRadius.circular(20) : null,
-                border: filled ? null : Border.all(color: const Color(0xFFE5E5E5)),
-                color: filled ? const Color(0xFFF4511E) : Colors.white,
+                border: filled ? null : Border.all(color: AppPalette.border),
+                color: filled ? AppPalette.brand : Colors.white,
               ),
               child: Icon(
                 icon,
                 size: 20,
-                color: filled ? Colors.white : const Color(0xFF666666),
+                color: filled ? Colors.white : AppPalette.textMuted,
               ),
             ),
             if (badge > 0)
@@ -76,7 +77,7 @@ class HeaderActionButton extends StatelessWidget {
                   height: 18,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444),
+                    color: AppPalette.danger,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   // Maketdagi qizil nuqta — lekin raqam bilan:

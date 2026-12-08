@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 /// Taomning 3D modelini (GLB) ko'rsatuvchi vidjet.
@@ -22,7 +23,7 @@ class Model3DView extends StatefulWidget {
   const Model3DView({
     super.key,
     required this.modelUrl,
-    this.backgroundColor = const Color(0xFFF5F5F5),
+    this.backgroundColor = AppPalette.surfaceMuted,
   });
 
   /// R2 dagi GLB havolasi (`product.model_3d_url`).
@@ -123,10 +124,10 @@ class _Model3DViewState extends State<Model3DView> {
         child: const Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.view_in_ar_outlined, size: 40, color: Color(0xFFBDBDBD)),
+            Icon(Icons.view_in_ar_outlined, size: 40, color: AppPalette.iconDisabled),
             SizedBox(height: 8),
             Text('3D ko\'rinish yuklanmadi',
-                style: TextStyle(fontSize: 12.5, color: Color(0xFF9E9E9E))),
+                style: TextStyle(fontSize: 12.5, color: AppPalette.textFaint)),
           ],
         ),
       );

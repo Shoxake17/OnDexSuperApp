@@ -297,7 +297,7 @@ class _ErrorBanner extends StatelessWidget {
           margin: const EdgeInsets.fromLTRB(16, 16, 16, 112),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: Colors.red.shade700,
+            color: AppPalette.danger,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(text,

@@ -102,15 +102,15 @@ class AssistantScreen extends StatefulWidget {
 //
 // Qiymatlar QO'LDA ko'chirilgan, chunki ikki loyiha bir-biridan
 // mustaqil. O'sha faylda rang o'zgarsa bu yer ham yangilanishi kerak.
-const _shBg = Color(0xFFF3F4F6); // --bg
-const _shSurface = Color(0xFFFFFFFF); // --surface
-const _shBorder2 = Color(0xFFE5E7EB); // --border-2
-const _shText = Color(0xFF111827); // --text
-const _shTextSub = Color(0xFF9CA3AF); // --text-sub
-const _shTextMuted = Color(0xFF6B7280); // --text-muted
-const _shBrand = Color(0xFF5B5BF6); // --brand
-const _shAccent = Color(0xFF818CF8); // .agent__title-accent
-const _shRingEnd = Color(0xFF9B8AFB); // avatar halqasining oxiri
+const _shBg = AppPalette.surfaceMuted; // --bg
+const _shSurface = AppPalette.surface; // --surface
+const _shBorder2 = AppPalette.border; // --border-2
+const _shText = AppPalette.ink; // --text
+const _shTextSub = AppPalette.textFaint; // --text-sub
+const _shTextMuted = AppPalette.textMuted; // --text-muted
+const _shBrand = AppPalette.shaddiy; // --brand
+const _shAccent = AppPalette.shaddiyAccent; // .agent__title-accent
+const _shRingEnd = AppPalette.shaddiyLight; // avatar halqasining oxiri
 
 /// Avatar kadrlari. `pubspec.yaml` dagi `assets/shaddiy/` ga qarang.
 const _faceIdle = 'assets/shaddiy/face_idle.jpg';
@@ -810,24 +810,24 @@ class _AssistantScreenState extends State<AssistantScreen> {
   Widget _voiceBanner(String message) {
     return Container(
       width: double.infinity,
-      color: const Color(0xFFFEF3C7),
+      color: AppPalette.warningTint,
       padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.mic_off, size: 18, color: Color(0xFF92400E)),
+          const Icon(Icons.mic_off, size: 18, color: AppPalette.warningInk),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
               style: const TextStyle(
-                  fontSize: 12.5, height: 1.35, color: Color(0xFF92400E)),
+                  fontSize: 12.5, height: 1.35, color: AppPalette.warningInk),
             ),
           ),
           IconButton(
             tooltip: 'Yopish',
             visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.close, size: 16, color: Color(0xFF92400E)),
+            icon: const Icon(Icons.close, size: 16, color: AppPalette.warningInk),
             onPressed: () => setState(() => _voiceError = null),
           ),
         ],
@@ -1127,13 +1127,13 @@ class _Bubble extends StatelessWidget {
                       color: isUser
                           ? _shBrand
                           : line.error
-                              ? const Color(0x26EF4444)
+                              ? AppPalette.dangerGlow
                               : _shSurface,
                       border: isUser
                           ? null
                           : Border.all(
                               color: line.error
-                                  ? const Color(0x4DEF4444)
+                                  ? AppPalette.dangerGlowStrong
                                   : _shBorder2),
                       borderRadius: BorderRadius.only(
                         topLeft: const Radius.circular(16),
@@ -1150,7 +1150,7 @@ class _Bubble extends StatelessWidget {
                         color: isUser
                             ? Colors.white
                             : line.error
-                                ? const Color(0xFFB91C1C)
+                                ? AppPalette.danger
                                 : _shText,
                       ),
                     ),
@@ -1341,7 +1341,7 @@ class _ProposalCard extends StatelessWidget {
           if (discount > 0) ...[
             const SizedBox(height: 4),
             Text('Chegirma: −${formatSum(discount)} so\'m',
-                style: const TextStyle(fontSize: 12.5, color: Colors.green)),
+                style: const TextStyle(fontSize: 12.5, color: AppPalette.success)),
           ],
           const Divider(height: 18, color: _shBorder2),
           Row(
@@ -1372,7 +1372,7 @@ class _ProposalCard extends StatelessWidget {
           Row(
             children: [
               Icon(hasAddress ? Icons.place_outlined : Icons.error_outline,
-                  size: 15, color: hasAddress ? _shTextSub : Colors.orange),
+                  size: 15, color: hasAddress ? _shTextSub : AppPalette.warning),
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
@@ -1382,7 +1382,7 @@ class _ProposalCard extends StatelessWidget {
                   style: TextStyle(
                       fontSize: 12,
                       color:
-                          hasAddress ? _shTextMuted : Colors.orange.shade800),
+                          hasAddress ? _shTextMuted : AppPalette.warningInk),
                 ),
               ),
             ],
@@ -1505,7 +1505,7 @@ class _VoiceMode extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 13,
                           height: 1.4,
-                          color: Color(0xFF92400E),
+                          color: AppPalette.warningInk,
                         ),
                       ),
                     ),
@@ -1527,11 +1527,11 @@ class _VoiceMode extends StatelessWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color:
-                          active ? const Color(0xFFEF4444) : const Color(0xFF9CA3AF),
+                          active ? AppPalette.danger : AppPalette.textFaint,
                       boxShadow: active
                           ? [
                               BoxShadow(
-                                color: const Color(0xFFEF4444)
+                                color: AppPalette.danger
                                     .withValues(alpha: 0.4),
                                 blurRadius: 24,
                                 offset: const Offset(0, 8),

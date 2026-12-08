@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 /// Ijtimoiy tarmoq brendlarining ORIGINAL belgilari.
 ///
@@ -37,10 +38,10 @@ class GoogleIcon extends StatelessWidget {
 }
 
 class _GooglePainter extends CustomPainter {
-  static const _blue = Color(0xFF4285F4);
-  static const _green = Color(0xFF34A853);
-  static const _yellow = Color(0xFFFBBC05);
-  static const _red = Color(0xFFEA4335);
+  static const _blue = AppPalette.partnerGoogleBlue;
+  static const _green = AppPalette.partnerGoogleGreen;
+  static const _yellow = AppPalette.partnerGoogleYellow;
+  static const _red = AppPalette.partnerGoogleRed;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -100,7 +101,7 @@ class _TelegramPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF37BBFE), Color(0xFF007DBB)],
+          colors: [AppPalette.partnerTelegramLight, AppPalette.partnerTelegram],
         ).createShader(Rect.fromLTWH(0, 0, w, w)),
     );
 
@@ -121,7 +122,7 @@ class _TelegramPainter extends CustomPainter {
       ..lineTo(w * 0.70, w * 0.35)
       ..lineTo(w * 0.50, w * 0.60)
       ..close();
-    canvas.drawPath(fold, Paint()..color = const Color(0xFFD6EEF9));
+    canvas.drawPath(fold, Paint()..color = AppPalette.partnerTelegramFold);
   }
 
   @override
@@ -150,9 +151,9 @@ class UzFlag extends StatelessWidget {
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => const Column(
             children: [
-              Expanded(child: ColoredBox(color: Color(0xFF0099B5), child: SizedBox.expand())),
+              Expanded(child: ColoredBox(color: AppPalette.flagUzBlue, child: SizedBox.expand())),
               Expanded(child: ColoredBox(color: Colors.white, child: SizedBox.expand())),
-              Expanded(child: ColoredBox(color: Color(0xFF1EB53A), child: SizedBox.expand())),
+              Expanded(child: ColoredBox(color: AppPalette.flagUzGreen, child: SizedBox.expand())),
             ],
           ),
         ),

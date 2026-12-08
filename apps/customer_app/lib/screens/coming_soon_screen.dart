@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 import '../widgets/page_sheet.dart';
 import '../widgets/sheet_page.dart';
@@ -81,7 +82,7 @@ class ComingSoonScreen extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF111827),
+                          color: AppPalette.ink,
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -93,7 +94,7 @@ class ComingSoonScreen extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 14,
                           height: 1.45,
-                          color: Color(0xFF6B7280),
+                          color: AppPalette.textMuted,
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -120,7 +121,7 @@ class _ComingSoonCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFFDF1E7),
+        color: AppPalette.brandTint,
         borderRadius: BorderRadius.circular(18),
       ),
       // `center` — ikonalar matn blokining O'RTASIGA tortiladi. `start`
@@ -152,7 +153,7 @@ class _ComingSoonCard extends StatelessWidget {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14.5,
-                    color: Color(0xFF111827),
+                    color: AppPalette.ink,
                   ),
                 ),
                 SizedBox(height: 4),
@@ -166,7 +167,7 @@ class _ComingSoonCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12.5,
-                    color: Color(0xFF6B7280),
+                    color: AppPalette.textMuted,
                     height: 1.4,
                   ),
                 ),

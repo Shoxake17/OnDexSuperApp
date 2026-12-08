@@ -47,7 +47,7 @@ String authErrorText(Object e) {
 void authSnack(BuildContext context, String msg, {bool error = false}) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: Text(msg),
-    backgroundColor: error ? const Color(0xFFC62828) : null,
+    backgroundColor: error ? AppPalette.danger : null,
     behavior: SnackBarBehavior.floating,
   ));
 }

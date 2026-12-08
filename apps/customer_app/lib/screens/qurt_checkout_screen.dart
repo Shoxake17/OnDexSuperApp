@@ -8,7 +8,7 @@ import '../widgets/sheet_page.dart';
 import 'address_screen.dart';
 import 'qurt_orders_screen.dart' show formatQurtDate;
 
-const _green = Color(0xFF16A34A);
+const _green = AppPalette.success;
 
 /// Qurt buyurtmasini rasmiylashtirish — restoran rasmiylashtirishi
 /// (`checkout_screen.dart`) bilan BIR XIL ko'rinish: yuqori panel
@@ -178,7 +178,7 @@ class _QurtCheckoutScreenState extends State<QurtCheckoutScreen> {
     final ready = !_submitting && !_loading && !_cart.isEmpty;
     return SheetPage(
       child: Scaffold(
-        backgroundColor: const Color(0xFFFAFAFA),
+        backgroundColor: AppPalette.pageMuted,
         appBar: const OrderPageAppBar(),
         body:
             _loading

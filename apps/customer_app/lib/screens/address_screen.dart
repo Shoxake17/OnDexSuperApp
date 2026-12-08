@@ -633,7 +633,7 @@ class _ZoomBlock extends StatelessWidget {
                 child: Icon(Icons.add, size: 20),
               ),
             ),
-            Container(width: 22, height: 1, color: Colors.grey.shade400),
+            Container(width: 22, height: 1, color: AppPalette.iconDisabled),
             InkWell(
               borderRadius: const BorderRadius.vertical(
                 bottom: Radius.circular(22),

@@ -205,7 +205,7 @@ class _ReservationScreenState extends State<ReservationScreen> {
                       ? 'Restoran hali bron uchun stollarni sozlamagan. Keyinroq urinib ko\'ring yoki restoranga qo\'ng\'iroq qiling.'
                       : 'Bu kunga bo\'sh joy yo\'q — boshqa kunni tanlang.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.grey)),
+                  style: const TextStyle(color: AppPalette.textFaint)),
             )
           else if (a != null) ...[
             Text('Vaqt (stol $slotMin daqiqaga band qilinadi)', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
@@ -266,7 +266,7 @@ class _ReservationScreenState extends State<ReservationScreen> {
           ],
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(color: Colors.red)),
+            Text(_error!, style: const TextStyle(color: AppPalette.danger)),
           ],
           const SizedBox(height: 16),
           FilledButton(

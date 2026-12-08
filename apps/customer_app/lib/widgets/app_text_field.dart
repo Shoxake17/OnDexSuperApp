@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 /// Ilovadagi matn kiritish maydonlarining YAGONA ko'rinishi.
 ///
@@ -116,14 +117,14 @@ class _AppTextFieldState extends State<AppTextField> {
       height: 42,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF7F7F7),
+        color: AppPalette.surfaceMuted,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE0E0E0)),
+        border: Border.all(color: AppPalette.border),
       ),
       child: Row(
         children: [
           if (widget.icon != null) ...[
-            Icon(widget.icon, size: 20, color: const Color(0xFF9E9E9E)),
+            Icon(widget.icon, size: 20, color: AppPalette.textFaint),
             const SizedBox(width: 8),
           ],
           Expanded(
@@ -138,13 +139,13 @@ class _AppTextFieldState extends State<AppTextField> {
               keyboardType: widget.keyboardType,
               textInputAction: widget.textInputAction,
               textCapitalization: widget.textCapitalization,
-              style: const TextStyle(fontSize: 15, color: Color(0xFF1A1A1A)),
+              style: const TextStyle(fontSize: 15, color: AppPalette.ink),
               decoration: InputDecoration(
                 isDense: true,
                 border: InputBorder.none,
                 hintText: widget.hint,
                 hintStyle: const TextStyle(
-                    fontSize: 15, color: Color(0xFF9E9E9E)),
+                    fontSize: 15, color: AppPalette.textFaint),
               ),
             ),
           ),
@@ -157,7 +158,7 @@ class _AppTextFieldState extends State<AppTextField> {
               behavior: HitTestBehavior.opaque,
               child: const Padding(
                 padding: EdgeInsets.only(left: 6),
-                child: Icon(Icons.close, size: 18, color: Color(0xFF9E9E9E)),
+                child: Icon(Icons.close, size: 18, color: AppPalette.textFaint),
               ),
             ),
         ],

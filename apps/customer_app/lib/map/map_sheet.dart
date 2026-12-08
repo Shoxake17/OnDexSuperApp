@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 /// XARITA PASTKI PANELI (bottom sheet).
 ///
@@ -83,7 +84,7 @@ class MapSearchSheet extends StatelessWidget {
             height: 4,
             margin: const EdgeInsets.only(top: 8, bottom: 10),
             decoration: BoxDecoration(
-              color: const Color(0xFFD4D4D8),
+              color: AppPalette.handle,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -154,13 +155,13 @@ class _SearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFF4F4F5),
+        color: AppPalette.surfaceMuted,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
           const SizedBox(width: 14),
-          const Icon(LucideIcons.search, size: 19, color: Color(0xFF71717A)),
+          const Icon(LucideIcons.search, size: 19, color: AppPalette.textMuted),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
@@ -172,7 +173,7 @@ class _SearchField extends StatelessWidget {
               style: const TextStyle(fontSize: 16),
               decoration: const InputDecoration(
                 hintText: 'Joy va manzil qidirish',
-                hintStyle: TextStyle(color: Color(0xFF9E9E9E)),
+                hintStyle: TextStyle(color: AppPalette.textFaint),
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: EdgeInsets.symmetric(vertical: 14),
@@ -199,7 +200,7 @@ class _SearchField extends StatelessWidget {
                   ? const SizedBox(width: 14)
                   : IconButton(
                       icon: const Icon(LucideIcons.x, size: 18),
-                      color: const Color(0xFF71717A),
+                      color: AppPalette.textMuted,
                       onPressed: onClear,
                       tooltip: 'Tozalash',
                     ),
@@ -227,8 +228,8 @@ class _Chip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fon = primary ? const Color(0xFFFFF1E7) : const Color(0xFFF4F4F5);
-    final matn = primary ? const Color(0xFFEA580C) : const Color(0xFF18181B);
+    final fon = primary ? AppPalette.brandTint : AppPalette.surfaceMuted;
+    final matn = primary ? AppPalette.brand : AppPalette.ink;
     return Material(
       color: fon,
       borderRadius: BorderRadius.circular(18),

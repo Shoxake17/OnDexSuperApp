@@ -10,7 +10,8 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:ondex_core/ondex_core.dart' show formatSum, formatWeightUnit;
+import 'package:ondex_core/ondex_core.dart';
+import 'package:ondex_core/ondex_core.dart' show formatSum, formatWeightUnit, AppPalette;
 
 import 'menu_widgets.dart';
 import 'product_pricing.dart';
@@ -143,7 +144,7 @@ class ProductCard extends StatelessWidget {
                     bottom: 8,
                     child: _Badge(
                       text: 'Tugadi',
-                      background: Color(0xD9000000),
+                      background: AppPalette.overlayStrong,
                       foreground: Colors.white,
                     ),
                   ),
@@ -174,7 +175,7 @@ class ProductCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(20),
                             boxShadow: const [
                               BoxShadow(
-                                color: Color(0x33000000),
+                                color: AppPalette.overlaySoft,
                                 blurRadius: 4,
                                 offset: Offset(0, 2),
                               ),
@@ -351,7 +352,7 @@ class ProductCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFEDEDED)),
+          border: Border.all(color: AppPalette.divider),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -389,7 +390,7 @@ class ProductCard extends StatelessWidget {
                     const Positioned(
                       left: 6,
                       bottom: 6,
-                      child: _Badge(text: 'Tugadi', background: Color(0xD9000000), foreground: Colors.white),
+                      child: _Badge(text: 'Tugadi', background: AppPalette.overlayStrong, foreground: Colors.white),
                     ),
                 ],
               ),

@@ -193,7 +193,7 @@ class _PinResetScreenState extends State<PinResetScreen>
               if (_loadError != null) ...[
                 Text(_loadError!,
                     style: const TextStyle(
-                        color: Color(0xFFC62828), fontSize: 13.5)),
+                        color: AppPalette.danger, fontSize: 13.5)),
                 const SizedBox(height: 16),
                 AuthButton(
                   label: 'Orqaga',

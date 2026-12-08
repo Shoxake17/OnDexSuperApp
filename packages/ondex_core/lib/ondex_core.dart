@@ -13,6 +13,9 @@
 library ondex_core;
 
 export 'src/analytics.dart';
+// Super ilova ranglari — YAGONA manba (ONDEXECOSY-640). Ekranlarda
+// `Color(0xFF...)` yozilmaydi, faqat `AppPalette.<token>`.
+export 'src/app_palette.dart';
 export 'src/api_client.dart';
 // Kesh qatlami — "avval keshdan chiz, keyin tarmoqdan yangila".
 // Ekranlar yuklanish mantig'ini O'ZI yozmaydi, faqat shu ikkitasini

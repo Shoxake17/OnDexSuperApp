@@ -95,7 +95,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         itemBuilder: (_, _) => Container(
           height: 104,
           decoration: BoxDecoration(
-            color: const Color(0xFFF5F5F5),
+            color: AppPalette.surfaceMuted,
             borderRadius: BorderRadius.circular(16),
           ),
         ),
@@ -143,7 +143,7 @@ class _NotificationCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE5E5E5)),
+        border: Border.all(color: AppPalette.border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,7 +176,7 @@ class _NotificationCard extends StatelessWidget {
                       child: Text(
                         _relativeTime((n['created_at'] as String?) ?? ''),
                         style: const TextStyle(
-                            fontSize: 12, color: Color(0xFF9E9E9E)),
+                            fontSize: 12, color: AppPalette.textFaint),
                       ),
                     ),
                   ],
@@ -193,7 +193,7 @@ class _NotificationCard extends StatelessWidget {
                             style: const TextStyle(
                                 fontSize: 13.5,
                                 height: 1.45,
-                                color: Color(0xFF757575)),
+                                color: AppPalette.textMuted),
                           ),
                         ),
                         // O'qilmaganlik belgisi. Ro'yxat ochilganda
@@ -263,25 +263,25 @@ class _Look {
 // Ranglar YOPIQ jadvalda. Server qiymati (`kind`, `status`) hech qachon
 // rangni O'ZI belgilamaydi — noma'lum qiymat neytral ko'rinishga
 // tushadi va ekran buzilmaydi.
-const _lookNew = _Look(Icons.shopping_bag_outlined, Color(0xFFFFF3E0), kBrand);
+const _lookNew = _Look(Icons.shopping_bag_outlined, AppPalette.brandTint, kBrand);
 const _lookCooking =
-    _Look(Icons.soup_kitchen_outlined, Color(0xFFFFF8E1), Color(0xFFD97706));
+    _Look(Icons.soup_kitchen_outlined, AppPalette.warningTint, AppPalette.warning);
 const _lookReady =
-    _Look(Icons.restaurant, Color(0xFFE8F5E9), Color(0xFF059669));
+    _Look(Icons.restaurant, AppPalette.successTint, AppPalette.success);
 const _lookOnWay =
-    _Look(Icons.delivery_dining, Color(0xFFE8F5E9), Color(0xFF16A34A));
+    _Look(Icons.delivery_dining, AppPalette.successTint, AppPalette.success);
 const _lookDone =
-    _Look(Icons.inventory_2_outlined, Color(0xFFE3F2FD), Color(0xFF2563EB));
+    _Look(Icons.inventory_2_outlined, AppPalette.infoTint, AppPalette.info);
 const _lookFailed =
-    _Look(Icons.cancel_outlined, Color(0xFFFFEBEE), Color(0xFFDC2626));
+    _Look(Icons.cancel_outlined, AppPalette.dangerTint, AppPalette.danger);
 const _lookPromo =
-    _Look(Icons.local_activity_outlined, Color(0xFFFFFDE7), Color(0xFFCA8A04));
+    _Look(Icons.local_activity_outlined, AppPalette.warningTint, AppPalette.warning);
 const _lookWallet = _Look(Icons.account_balance_wallet_outlined,
-    Color(0xFFF3E5F5), Color(0xFF9333EA));
+    AppPalette.accentPurpleTint, AppPalette.accentPurple);
 const _lookWaiting =
-    _Look(Icons.schedule, Color(0xFFF5F5F5), Color(0xFF757575));
+    _Look(Icons.schedule, AppPalette.surfaceMuted, AppPalette.textMuted);
 const _lookSystem =
-    _Look(Icons.notifications_none, Color(0xFFF5F5F5), Color(0xFF757575));
+    _Look(Icons.notifications_none, AppPalette.surfaceMuted, AppPalette.textMuted);
 
 _Look _lookFor(Map<String, dynamic> n) {
   final kind = (n['kind'] as String?) ?? '';

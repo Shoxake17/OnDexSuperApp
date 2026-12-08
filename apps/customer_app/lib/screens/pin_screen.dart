@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 import '../services/app_pin.dart';
 import '../widgets/auth_ui.dart';
@@ -146,7 +147,7 @@ class _PinDots extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = error ? const Color(0xFFC62828) : authBrand;
+    final color = error ? AppPalette.danger : authBrand;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -177,7 +178,7 @@ class _PinDots extends StatelessWidget {
               shape: BoxShape.circle,
               color: on ? color : Colors.transparent,
               border: Border.all(
-                color: error ? const Color(0xFFC62828) : authBorder,
+                color: error ? AppPalette.danger : authBorder,
                 width: 1.6,
               ),
             ),
@@ -316,7 +317,7 @@ class _PinEntryScreenState extends State<PinEntryScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13.5,
-                  color: _error ? const Color(0xFFC62828) : authMuted,
+                  color: _error ? AppPalette.danger : authMuted,
                 ),
               ),
             ),
@@ -481,7 +482,7 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13.5,
-                  color: _error ? const Color(0xFFC62828) : authMuted,
+                  color: _error ? AppPalette.danger : authMuted,
                 ),
               ),
             ),

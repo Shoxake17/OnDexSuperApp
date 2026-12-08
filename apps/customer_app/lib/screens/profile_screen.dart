@@ -22,7 +22,7 @@ import 'pin_screen.dart';
 final _cardDecoration = BoxDecoration(
   color: Colors.white,
   borderRadius: BorderRadius.circular(16),
-  border: Border.all(color: const Color(0xFFE5E5E5)),
+  border: Border.all(color: AppPalette.border),
 );
 
 /// Ikon + kichik yorliq + qiymat qatori. `onTap` berilsa o'ngda
@@ -65,7 +65,7 @@ class _InfoRow extends StatelessWidget {
               ),
             )
           else
-            Icon(icon, size: 19, color: const Color(0xFF9E9E9E)),
+            Icon(icon, size: 19, color: AppPalette.textFaint),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -75,7 +75,7 @@ class _InfoRow extends StatelessWidget {
                   label,
                   style: const TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF757575),
+                    color: AppPalette.textMuted,
                   ),
                 ),
                 Text(
@@ -88,7 +88,7 @@ class _InfoRow extends StatelessWidget {
             ),
           ),
           if (onTap != null)
-            const Icon(Icons.chevron_right, size: 18, color: Color(0xFF9E9E9E)),
+            const Icon(Icons.chevron_right, size: 18, color: AppPalette.textFaint),
         ],
       ),
     );
@@ -327,7 +327,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 13.5,
-                                color: Color(0xFF757575),
+                                color: AppPalette.textMuted,
                               ),
                             ),
                           ],
@@ -434,7 +434,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         const Icon(
                           Icons.fingerprint,
                           size: 19,
-                          color: Color(0xFF9E9E9E),
+                          color: AppPalette.textFaint,
                         ),
                         const SizedBox(width: 12),
                         const Expanded(
@@ -445,7 +445,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 'Ilova qulfi',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF757575),
+                                  color: AppPalette.textMuted,
                                 ),
                               ),
                               Text(
@@ -485,7 +485,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   decoration: _cardDecoration,
                   clipBehavior: Clip.antiAlias,
                   child: LegalSection(
-                    iconColor: const Color(0xFF9E9E9E),
+                    iconColor: AppPalette.textFaint,
                     onOpen:
                         (context, title, url) => Navigator.of(context).push(
                           MaterialPageRoute(
@@ -520,8 +520,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFDC2626),
-                      side: const BorderSide(color: Color(0xFFE5E5E5)),
+                      foregroundColor: AppPalette.danger,
+                      side: const BorderSide(color: AppPalette.border),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -544,7 +544,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       'Akkauntni o\'chirish',
                       style: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF9E9E9E),
+                        color: AppPalette.textFaint,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -577,7 +577,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     key: const ValueKey('customer-app-version'),
                     style: const TextStyle(
                       fontSize: 12.5,
-                      color: Color(0xFF9CA3AF),
+                      color: AppPalette.textFaint,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -589,7 +589,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: Text(
                         kFlowPatchLabel,
                         key: const ValueKey('customer-flow-patch'),
-                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF16A34A), fontWeight: FontWeight.w600),
+                        style: const TextStyle(fontSize: 12.5, color: AppPalette.success, fontWeight: FontWeight.w600),
                       ),
                     ),
                   ),

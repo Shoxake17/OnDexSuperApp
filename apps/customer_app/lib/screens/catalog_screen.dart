@@ -356,9 +356,9 @@ class _ModeTabs extends StatelessWidget {
         height: 48,
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          color: const Color(0xFFF5F5F4),
+          color: AppPalette.surfaceMuted,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: const Color(0xFFECEAE8)),
+          border: Border.all(color: AppPalette.border),
         ),
         child: Stack(children: [
           // Suriladigan brend "tabletka".
@@ -375,7 +375,7 @@ class _ModeTabs extends StatelessWidget {
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFFFF7A45), kBrand],
+                    colors: [AppPalette.brandLight, kBrand],
                   ),
                   boxShadow: [
                     BoxShadow(color: kBrand.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4)),
@@ -410,7 +410,7 @@ class _ModeTabs extends StatelessWidget {
                               fontSize: 13.5,
                               letterSpacing: -0.1,
                               fontWeight: m == mode ? FontWeight.w800 : FontWeight.w600,
-                              color: m == mode ? Colors.white : const Color(0xFF57534E),
+                              color: m == mode ? Colors.white : AppPalette.textStrong,
                             ),
                             child: Text(_labels[m]!, maxLines: 1),
                           ),
@@ -479,7 +479,7 @@ class _StickyHeader extends StatelessWidget {
 }
 
 /// Brend rangi — `main.dart` dagi `kBrand` bilan bir xil.
-const kBrand = Color(0xFFF4511E);
+const kBrand = AppPalette.brand;
 
 // ═══════════════════════════════════════════════════════════════════
 // SARLAVHA
@@ -599,7 +599,7 @@ class _HeaderState extends State<_Header> {
                           fontWeight: FontWeight.w800,
                           height: 1,
                           letterSpacing: -0.6,
-                          color: Color(0xFF171717),
+                          color: AppPalette.ink,
                         ),
                         children: [
                           TextSpan(text: 'On'),
@@ -663,7 +663,7 @@ class _HeaderState extends State<_Header> {
                   const Icon(
                     Icons.keyboard_arrow_down,
                     size: 16,
-                    color: Color(0xFF757575),
+                    color: AppPalette.textMuted,
                   ),
                 ],
               ),
@@ -771,7 +771,7 @@ class _RestaurantSearchScreenState extends State<_RestaurantSearchScreen> {
                 child: Center(
                   child: Text(
                     'Restoran yoki taom nomini yozing',
-                    style: TextStyle(color: Color(0xFF757575)),
+                    style: TextStyle(color: AppPalette.textMuted),
                   ),
                 ),
               )
@@ -793,7 +793,7 @@ class _RestaurantSearchScreenState extends State<_RestaurantSearchScreen> {
                   child: Center(
                     child: Text(
                       'Mos restoran topilmadi',
-                      style: TextStyle(color: Color(0xFF757575)),
+                      style: TextStyle(color: AppPalette.textMuted),
                     ),
                   ),
                 )
@@ -823,7 +823,7 @@ class _ProductSearchPrompt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFF7F7F7),
+      color: AppPalette.surfaceMuted,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -839,7 +839,7 @@ class _ProductSearchPrompt extends StatelessWidget {
                   text: TextSpan(
                     style: const TextStyle(
                       fontSize: 14,
-                      color: Color(0xFF1A1A1A),
+                      color: AppPalette.ink,
                     ),
                     children: [
                       const TextSpan(text: '"'),
@@ -855,7 +855,7 @@ class _ProductSearchPrompt extends StatelessWidget {
               const Icon(
                 Icons.chevron_right,
                 size: 20,
-                color: Color(0xFF9E9E9E),
+                color: AppPalette.textFaint,
               ),
             ],
           ),
@@ -962,7 +962,7 @@ class _CategoryTile extends StatelessWidget {
               padding: const EdgeInsets.all(4),
               decoration: const BoxDecoration(
                 shape: BoxShape.circle,
-                color: Color(0xFFF5F5F5),
+                color: AppPalette.surfaceMuted,
               ),
               clipBehavior: Clip.antiAlias,
               child:
@@ -970,7 +970,7 @@ class _CategoryTile extends StatelessWidget {
                       ? const Icon(
                         Icons.restaurant,
                         size: 20,
-                        color: Color(0xFF9E9E9E),
+                        color: AppPalette.textFaint,
                       )
                       : Image.asset(
                         asset,
@@ -984,7 +984,7 @@ class _CategoryTile extends StatelessWidget {
                             (_, _, _) => const Icon(
                               Icons.restaurant,
                               size: 20,
-                              color: Color(0xFF9E9E9E),
+                              color: AppPalette.textFaint,
                             ),
                       ),
             ),
@@ -1147,7 +1147,7 @@ class _PromoBannerCard extends StatelessWidget {
       child: RemoteImage(
         url: image,
         fit: BoxFit.cover,
-        placeholder: Container(color: const Color(0xFFFDF1E7)),
+        placeholder: Container(color: AppPalette.brandTint),
       ),
     );
     final r = restaurant;
@@ -1247,7 +1247,7 @@ class _RestaurantCard extends StatelessWidget {
           // └────────────────────────────────────────────────────────────┘
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0xFFE5E7EB)),
+            border: Border.all(color: AppPalette.border),
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(19),
@@ -1257,18 +1257,18 @@ class _RestaurantCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   image.isEmpty
-                      ? Container(color: const Color(0xFFF3F4F6))
+                      ? Container(color: AppPalette.surfaceMuted)
                       : RemoteImage(
                         url: image,
                         fit: BoxFit.cover,
                         placeholder: Container(
-                          color: const Color(0xFFF3F4F6),
+                          color: AppPalette.surfaceMuted,
                         ),
                       ),
                 // Yopiq bo'lsa surat qoraytiriladi — mijoz oldindan
                 // bilib, bosmaydi. Holat yorlig'ining o'zi endi doim
                 // o'ng yuqori burchakda (pastda emas).
-                if (!open) Container(color: const Color(0x66000000)),
+                if (!open) Container(color: AppPalette.scrim),
                 Positioned(
                   top: 8,
                   right: 8,
@@ -1301,7 +1301,7 @@ class _RestaurantCard extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF111827),
+                      color: AppPalette.ink,
                     ),
                   ),
                   if (deliveryFeeTiyin != null)
@@ -1338,7 +1338,7 @@ class _RestaurantCard extends StatelessWidget {
                           const Icon(
                             Icons.place_outlined,
                             size: 14,
-                            color: Color(0xFF9CA3AF),
+                            color: AppPalette.textFaint,
                           ),
                           const SizedBox(width: 3),
                           Expanded(
@@ -1348,7 +1348,7 @@ class _RestaurantCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 12,
-                                color: Color(0xFF6B7280),
+                                color: AppPalette.textMuted,
                               ),
                             ),
                           ),
@@ -1392,7 +1392,7 @@ class _RestaurantCard extends StatelessWidget {
                           style: const TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF111827),
+                            color: AppPalette.ink,
                           ),
                         ),
                       ],
@@ -1405,14 +1405,14 @@ class _RestaurantCard extends StatelessWidget {
                         const Icon(
                           Icons.directions_walk,
                           size: 14,
-                          color: Color(0xFF9CA3AF),
+                          color: AppPalette.textFaint,
                         ),
                         const SizedBox(width: 3),
                         Text(
                           '$etaMin–$etaMax daq',
                           style: const TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF6B7280),
+                            color: AppPalette.textMuted,
                           ),
                         ),
                       ],
@@ -1489,11 +1489,11 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = open ? const Color(0xFF16A34A) : const Color(0xFF6B7280);
+    final color = open ? AppPalette.success : AppPalette.textMuted;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: open ? const Color(0xFFECFDF5) : const Color(0xFFF3F4F6),
+        color: open ? AppPalette.successTint : AppPalette.surfaceMuted,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
@@ -1532,7 +1532,7 @@ class _DeliveryFeeChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: free ? const Color(0xFFECFDF5) : const Color(0xFFF3F4F6),
+        color: free ? AppPalette.successTint : AppPalette.surfaceMuted,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
@@ -1541,7 +1541,7 @@ class _DeliveryFeeChip extends StatelessWidget {
           Icon(
             Icons.moped_outlined,
             size: 13,
-            color: free ? const Color(0xFF16A34A) : const Color(0xFF6B7280),
+            color: free ? AppPalette.success : AppPalette.textMuted,
           ),
           const SizedBox(width: 4),
           Text(
@@ -1549,7 +1549,7 @@ class _DeliveryFeeChip extends StatelessWidget {
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
-              color: free ? const Color(0xFF16A34A) : const Color(0xFF6B7280),
+              color: free ? AppPalette.success : AppPalette.textMuted,
             ),
           ),
         ],

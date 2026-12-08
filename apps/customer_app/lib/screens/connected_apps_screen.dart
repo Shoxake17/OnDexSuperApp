@@ -120,7 +120,7 @@ class _ConnectedAppsScreenState extends State<ConnectedAppsScreen> {
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Bekor')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(backgroundColor: AppPalette.danger),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Uzish'),
           ),
@@ -341,7 +341,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE0E0E0),
+                  color: AppPalette.border,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -356,7 +356,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
             const Text(
               'Bu ilova sizning OnDex akkauntingizdan quyidagilarni '
               'so\'rayapti:',
-              style: TextStyle(fontSize: 13, color: Color(0xFF757575)),
+              style: TextStyle(fontSize: 13, color: AppPalette.textMuted),
             ),
             if (isTest) ...[
               const SizedBox(height: 10),
@@ -389,7 +389,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
             const SizedBox(height: 2),
             const Text(
               'Chegaradan oshgan buyurtma sizga tasdiqlash uchun keladi.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF757575)),
+              style: TextStyle(fontSize: 12, color: AppPalette.textMuted),
             ),
             const SizedBox(height: 6),
             // `RadioListTile` ATAYLAB ishlatilmadi: uning
@@ -485,7 +485,7 @@ class _LimitOption extends StatelessWidget {
                     ? Icons.radio_button_checked
                     : Icons.radio_button_unchecked,
                 size: 20,
-                color: selected ? kBrand : const Color(0xFFBDBDBD),
+                color: selected ? kBrand : AppPalette.iconDisabled,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -496,7 +496,7 @@ class _LimitOption extends StatelessWidget {
                     if (sub != null)
                       Text(sub!,
                           style: const TextStyle(
-                              fontSize: 12, color: Color(0xFF9E9E9E))),
+                              fontSize: 12, color: AppPalette.textFaint)),
                   ],
                 ),
               ),
@@ -571,7 +571,7 @@ class _AiToolsSectionState extends State<_AiToolsSection> {
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
               _tools.error!,
-              style: const TextStyle(fontSize: 12.5, color: Color(0xFFB3261E)),
+              style: const TextStyle(fontSize: 12.5, color: AppPalette.danger),
             ),
           ),
         for (final g in groups) ...[
@@ -589,21 +589,21 @@ class _AiToolsSectionState extends State<_AiToolsSection> {
                 Text(
                   g.key.subtitle,
                   style: const TextStyle(
-                      fontSize: 12, color: Color(0xFF9E9E9E)),
+                      fontSize: 12, color: AppPalette.textFaint),
                 ),
               ],
             ),
           ),
           Container(
             decoration: BoxDecoration(
-              border: Border.all(color: const Color(0xFFE5E5E5)),
+              border: Border.all(color: AppPalette.border),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Column(
               children: [
                 for (var i = 0; i < g.value.length; i++) ...[
                   if (i > 0)
-                    const Divider(height: 1, color: Color(0xFFEEEEEE)),
+                    const Divider(height: 1, color: AppPalette.divider),
                   _AiToolRow(
                     name: g.value[i],
                     enabled: _tools.state[g.value[i]] ?? true,
@@ -648,7 +648,7 @@ class _AiToolRow extends StatelessWidget {
         child: Text(
           info.subtitle,
           style: const TextStyle(
-              fontSize: 12.5, height: 1.35, color: Color(0xFF757575)),
+              fontSize: 12.5, height: 1.35, color: AppPalette.textMuted),
         ),
       ),
     );
@@ -677,11 +677,11 @@ class _Hint extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: const Color(0xFFF7F7F7),
+          color: AppPalette.surfaceMuted,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Text(text,
-            style: const TextStyle(fontSize: 12.5, color: Color(0xFF616161))),
+            style: const TextStyle(fontSize: 12.5, color: AppPalette.textMuted)),
       );
 }
 
@@ -701,11 +701,11 @@ class _GrantCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE5E5E5)),
+        border: Border.all(color: AppPalette.border),
       ),
       child: Row(
         children: [
-          const Icon(Icons.smart_toy_outlined, color: Color(0xFF9E9E9E)),
+          const Icon(Icons.smart_toy_outlined, color: AppPalette.textFaint),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -720,14 +720,14 @@ class _GrantCard extends StatelessWidget {
                       ? '$scopes ta ruxsat · har buyurtma tasdiqlanadi'
                       : '$scopes ta ruxsat · ${formatSum(limit)}gacha',
                   style: const TextStyle(
-                      fontSize: 12, color: Color(0xFF757575)),
+                      fontSize: 12, color: AppPalette.textMuted),
                 ),
               ],
             ),
           ),
           TextButton(
             onPressed: onRevoke,
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(foregroundColor: AppPalette.danger),
             child: const Text('Uzish'),
           ),
         ],
@@ -751,9 +751,9 @@ class _DraftCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF8E1),
+        color: AppPalette.warningTint,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFFFE082)),
+        border: Border.all(color: AppPalette.warningBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -844,7 +844,7 @@ class _ActivityRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(ok ? Icons.check_circle_outline : Icons.error_outline,
-              size: 16, color: ok ? const Color(0xFF9E9E9E) : Colors.red),
+              size: 16, color: ok ? AppPalette.textFaint : AppPalette.danger),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -855,13 +855,13 @@ class _ActivityRow extends StatelessWidget {
                 if ((entry['partner'] ?? '').toString().isNotEmpty)
                   Text(entry['partner'].toString(),
                       style: const TextStyle(
-                          fontSize: 11.5, color: Color(0xFF9E9E9E))),
+                          fontSize: 11.5, color: AppPalette.textFaint)),
               ],
             ),
           ),
           Text(when,
               style:
-                  const TextStyle(fontSize: 11.5, color: Color(0xFF9E9E9E))),
+                  const TextStyle(fontSize: 11.5, color: AppPalette.textFaint)),
         ],
       ),
     );

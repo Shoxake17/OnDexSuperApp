@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 import '../ar/ar_camera_screen.dart';
 
@@ -76,7 +77,7 @@ class _Hint extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF3E9),
+        color: AppPalette.brandTint,
         borderRadius: BorderRadius.circular(14),
       ),
       child: const Row(
@@ -105,7 +106,7 @@ class _DishTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFFAFAFA),
+      color: AppPalette.pageMuted,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: () => Navigator.of(context).push(MaterialPageRoute(
@@ -119,7 +120,7 @@ class _DishTile extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE5E5E5)),
+            border: Border.all(color: AppPalette.border),
           ),
           child: Row(
             children: [
@@ -146,7 +147,7 @@ class _DishTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     const Text('Kamerada ko\'rish',
                         style: TextStyle(
-                            fontSize: 12.5, color: Color(0xFF757575))),
+                            fontSize: 12.5, color: AppPalette.textMuted)),
                   ],
                 ),
               ),
@@ -155,9 +156,9 @@ class _DishTile extends StatelessWidget {
                   padding: const EdgeInsets.only(right: 8),
                   child: Text('${dish.qty}×',
                       style: const TextStyle(
-                          fontSize: 13, color: Color(0xFF9E9E9E))),
+                          fontSize: 13, color: AppPalette.textFaint)),
                 ),
-              const Icon(Icons.chevron_right, color: Color(0xFFBDBDBD)),
+              const Icon(Icons.chevron_right, color: AppPalette.iconDisabled),
             ],
           ),
         ),
@@ -167,4 +168,4 @@ class _DishTile extends StatelessWidget {
 }
 
 /// Brend rangi — mijoz ilovasidagi bilan bir xil.
-const kArBrand = Color(0xFFF4511E);
+const kArBrand = AppPalette.brand;

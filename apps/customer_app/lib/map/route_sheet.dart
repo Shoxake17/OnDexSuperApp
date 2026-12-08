@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 /// MARSHRUT PANELI (bottom sheet).
 ///
@@ -24,8 +25,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 /// └────────────────────────────────────────────────────────────────────┘
 
 /// A va B belgilarining ranglari — saytdagi `RoutePanel` bilan bir xil.
-const Color kRouteDotA = Color(0xFFFF4D3A);
-const Color kRouteDotB = Color(0xFF3F3F46);
+const Color kRouteDotA = AppPalette.mapRouteStart;
+const Color kRouteDotB = AppPalette.mapRouteEnd;
 
 /// Transport turi.
 enum RouteMode { car, bus, taxi, walk, bike, scooter, carshare }
@@ -105,7 +106,7 @@ class RouteSheet extends StatelessWidget {
             height: 4,
             margin: const EdgeInsets.only(top: 8, bottom: 6),
             decoration: BoxDecoration(
-              color: const Color(0xFFD4D4D8),
+              color: AppPalette.handle,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -190,7 +191,7 @@ class RouteSheet extends StatelessWidget {
                 ),
                 IconButton(
                   icon: const Icon(LucideIcons.arrowUpDown, size: 20),
-                  color: const Color(0xFF71717A),
+                  color: AppPalette.textMuted,
                   onPressed: (labelA != null || labelB != null) ? onSwap : null,
                   tooltip: 'Almashtirish',
                 ),
@@ -210,7 +211,7 @@ class RouteSheet extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2)),
                   SizedBox(width: 10),
                   Text('Marshrut hisoblanmoqda…',
-                      style: TextStyle(color: Color(0xFF71717A))),
+                      style: TextStyle(color: AppPalette.textMuted)),
                 ],
               ),
             )
@@ -228,7 +229,7 @@ class RouteSheet extends StatelessWidget {
                   if (arrival != null)
                     Text(arrival!,
                         style: const TextStyle(
-                            fontSize: 13.5, color: Color(0xFF71717A))),
+                            fontSize: 13.5, color: AppPalette.textMuted)),
                 ],
               ),
             ),
@@ -253,7 +254,7 @@ class _ModeButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? const Color(0xFF2563EB) : const Color(0xFFF4F4F5),
+      color: selected ? AppPalette.info : AppPalette.surfaceMuted,
       borderRadius: BorderRadius.circular(13),
       child: InkWell(
         borderRadius: BorderRadius.circular(13),
@@ -268,7 +269,7 @@ class _ModeButton extends StatelessWidget {
                 ? Colors.white
                 // Ishlamaydigan turlar OCHIQ kulrang: ular bor,
                 // lekin hozir tanlanmaydi.
-                : const Color(0xFFA1A1AA),
+                : AppPalette.textFaint,
           ),
         ),
       ),
@@ -326,7 +327,7 @@ class _Field extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 16,
-                  color: bor ? const Color(0xFF111827) : const Color(0xFF9E9E9E),
+                  color: bor ? AppPalette.ink : AppPalette.textFaint,
                   fontWeight: bor ? FontWeight.w600 : FontWeight.w400,
                 ),
               ),
