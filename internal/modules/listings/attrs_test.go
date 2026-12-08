@@ -98,6 +98,24 @@ func TestValidateAttrs(t *testing.T) {
 			raw:     json.RawMessage(`[1,2]`),
 			wantErr: true,
 		},
+		{
+			name:    "vakansiya trailing data",
+			cat:     CatJobVacancy,
+			raw:     json.RawMessage(`{"employment":"full","experience":"none"}{}`),
+			wantErr: true,
+		},
+		{
+			name:    "vakansiya trailing garbage",
+			cat:     CatJobVacancy,
+			raw:     json.RawMessage(`{"employment":"full","experience":"none"} garbage`),
+			wantErr: true,
+		},
+		{
+			name:    "job.resume null",
+			cat:     CatJobResume,
+			raw:     json.RawMessage(`null`),
+			wantErr: true,
+		},
 	}
 
 	for _, tt := range tests {

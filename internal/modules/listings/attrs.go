@@ -3,6 +3,7 @@ package listings
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"strings"
 	"unicode/utf8"
 )
@@ -55,6 +56,9 @@ func ValidateAttrs(cat Category, raw json.RawMessage) (json.RawMessage, error) {
 		if err := json.Unmarshal(raw, &obj); err != nil {
 			return nil, ErrInvalid
 		}
+		if obj == nil {
+			return nil, ErrInvalid
+		}
 		return raw, nil
 	default:
 		return nil, ErrInvalid
@@ -66,6 +70,10 @@ func validateVacancyAttrs(raw json.RawMessage) (json.RawMessage, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&v); err != nil {
+		return nil, ErrInvalid
+	}
+	// Qo'shimcha ma'lumot (trailing data) rad etiladi: faqat bitta JSON obyekt bo'lishi kerak.
+	if err := dec.Decode(&json.RawMessage{}); err != io.EOF {
 		return nil, ErrInvalid
 	}
 
