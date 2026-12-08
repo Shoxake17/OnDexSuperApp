@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 /// ┌─ SAHIFA QOBIG'I: QORA TIZIM PANELI + DUMALOQ KARTA ────────────────┐
 /// Ilovaning barcha sahifalari bir xil ko'rinadi: eng tepada tizimning
@@ -105,7 +106,7 @@ class PageSheet extends StatelessWidget {
 ///
 ///   backgroundColor: Colors.white,
 ///   surfaceTintColor: Colors.transparent,   // Material 3 ko'k tusi
-///   foregroundColor: Color(0xFF171717),
+///   foregroundColor: AppPalette.ink,
 ///   elevation: 0,
 ///
 /// Biri o'zgarsa qolganlari ortda qolardi — masalan savatda matn rangi
@@ -154,7 +155,7 @@ class PageAppBar extends StatelessWidget implements PreferredSizeWidget {
     return AppBar(
       backgroundColor: backgroundColor,
       surfaceTintColor: Colors.transparent,
-      foregroundColor: const Color(0xFF171717),
+      foregroundColor: AppPalette.ink,
       elevation: 0,
       scrolledUnderElevation: scrolledUnderElevation,
       centerTitle: centerTitle,

@@ -106,7 +106,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             SizedBox(height: 120),
                             Center(
                               child: Text('Hozircha buyurtma yo\'q',
-                                  style: TextStyle(color: Colors.grey)),
+                                  style: TextStyle(color: AppPalette.textFaint)),
                             ),
                           ],
                         )
@@ -148,7 +148,7 @@ class _OrderCard extends StatelessWidget {
     // chegara (`bg-white border-neutral-200`). Avval bu yerda
     // `surfaceContainerHighest` ishlatilardi — u mavzuga bog'liq
     // kulrang berib, veb kartochkasidan sezilarli farq qilardi.
-    const surface = Color(0xFFF5F5F5);
+    const surface = AppPalette.surfaceMuted;
     final stage = stageOf(status, dineIn: isDineIn);
 
     return Card(
@@ -157,7 +157,7 @@ class _OrderCard extends StatelessWidget {
       color: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE5E5E5)),
+        side: const BorderSide(color: AppPalette.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -186,7 +186,7 @@ class _OrderCard extends StatelessWidget {
                         placeholder: Container(
                             color: surface,
                             child: const Icon(Icons.storefront,
-                                color: Colors.grey, size: 20)),
+                                color: AppPalette.textFaint, size: 20)),
                       ),
                     ),
                   ),
@@ -203,13 +203,13 @@ class _OrderCard extends StatelessWidget {
                                   style: TextStyle(
                                       fontSize: 12,
                                       letterSpacing: 0.5,
-                                      color: Colors.grey.shade500)),
+                                      color: AppPalette.textFaint)),
                             ),
                             if (createdAt != null)
                               Text(_formatTime(createdAt),
                                   style: TextStyle(
                                       fontSize: 12,
-                                      color: Colors.grey.shade500)),
+                                      color: AppPalette.textFaint)),
                           ],
                         ),
                         const SizedBox(height: 3),
@@ -236,7 +236,7 @@ class _OrderCard extends StatelessWidget {
                         // ikkala ilovada bir narsa ikki xil atalmasin.
                         Text('$itemCount ta taom',
                             style: TextStyle(
-                                fontSize: 13, color: Colors.grey.shade500)),
+                                fontSize: 13, color: AppPalette.textFaint)),
                         const SizedBox(height: 8),
                         Row(
                           children: [
@@ -262,7 +262,7 @@ class _OrderCard extends StatelessWidget {
                             ),
                             const Spacer(),
                             Icon(Icons.chevron_right,
-                                size: 18, color: Colors.grey.shade600),
+                                size: 18, color: AppPalette.textMuted),
                           ],
                         ),
                       ],

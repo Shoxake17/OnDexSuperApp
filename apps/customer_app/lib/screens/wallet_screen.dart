@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 import '../widgets/page_sheet.dart';
 import '../widgets/sheet_page.dart';
@@ -42,10 +43,10 @@ class WalletScreen extends StatelessWidget {
                 height: 80,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Color(0xFFF5F5F5),
+                  color: AppPalette.surfaceMuted,
                 ),
                 child: const Icon(Icons.account_balance_wallet_outlined,
-                    size: 36, color: Color(0xFF9E9E9E)),
+                    size: 36, color: AppPalette.textFaint),
               ),
               const SizedBox(height: 20),
               const Text('Tayyorlanmoqda',
@@ -59,7 +60,7 @@ class WalletScreen extends StatelessWidget {
                 'karta bilan amalga oshiriladi.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    fontSize: 13.5, height: 1.55, color: Color(0xFF757575)),
+                    fontSize: 13.5, height: 1.55, color: AppPalette.textMuted),
               ),
             ],
           ),

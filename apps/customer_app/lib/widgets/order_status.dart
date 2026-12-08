@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 /// Buyurtma holati uchun umumiy rang/ikon/bosqich mantiq — "Buyurtmalarim"
 /// ro'yxati va "Buyurtma holati" sahifasi AYNAN bir xil ranglar va
@@ -10,12 +11,12 @@ import 'package:flutter/material.dart';
 /// YASHIL (`tracking_screen.dart`dagi yangi "Yetkazildi!" bloki bilan
 /// bir xil belgi rangi — ro'yxat va batafsil sahifa endi izchil).
 const Color kStatusNew =
-    Color(0xFF90A4AE); // kulrang-ko'k — hali qabul qilinmagan
-const Color kStatusAccepted = Color(0xFF81C784); // och yashil
+    AppPalette.statusPending; // kulrang-ko'k — hali qabul qilinmagan
+const Color kStatusAccepted = AppPalette.statusAccepted; // och yashil
 const Color kStatusCarrot =
-    Color(0xFFFF9800); // sabzi rang — tayyorlanmoqda/yo'lda
-const Color kStatusDelivered = Color(0xFF16A34A); // to'q yashil
-const Color kStatusCancelled = Color(0xFFE57373); // och qizil
+    AppPalette.statusInProgress; // sabzi rang — tayyorlanmoqda/yo'lda
+const Color kStatusDelivered = AppPalette.success; // to'q yashil
+const Color kStatusCancelled = AppPalette.statusCancelled; // och qizil
 
 const statusStyles = {
   'created': ('Yangi', Icons.receipt_long, kStatusNew),
@@ -90,7 +91,7 @@ const pickupTimelineLabels = [
     final override = dineInStatusStyles[status];
     if (override != null) return override;
   }
-  return statusStyles[status] ?? (status, Icons.help_outline, Colors.grey);
+  return statusStyles[status] ?? (status, Icons.help_outline, AppPalette.textFaint);
 }
 
 const stageLabels = [
@@ -233,7 +234,7 @@ class OrderProgressStepper extends StatelessWidget {
                       : (i == last ? TextAlign.end : TextAlign.center),
                   style: TextStyle(
                     fontSize: 10,
-                    color: i <= stage ? color : Colors.grey.shade600,
+                    color: i <= stage ? color : AppPalette.textMuted,
                     fontWeight:
                         i == stage ? FontWeight.bold : FontWeight.normal,
                   ),
@@ -329,7 +330,7 @@ class DetailedOrderProgress extends StatelessWidget {
                           : (i == last ? TextAlign.end : TextAlign.center),
                       style: TextStyle(
                         fontSize: 11,
-                        color: i <= stage ? color : Colors.grey.shade600,
+                        color: i <= stage ? color : AppPalette.textMuted,
                         fontWeight:
                             i == stage ? FontWeight.bold : FontWeight.normal,
                       ),
@@ -337,7 +338,7 @@ class DetailedOrderProgress extends StatelessWidget {
                     if (stageTimes[i] != null)
                       Text(_fmtTime(stageTimes[i]!),
                           style: TextStyle(
-                              fontSize: 10, color: Colors.grey.shade600)),
+                              fontSize: 10, color: AppPalette.textMuted)),
                   ],
                 ),
               ),
@@ -379,12 +380,12 @@ class _IconDot extends StatelessWidget {
         color: passed ? color.withValues(alpha: current ? 1 : 0.25) : surface,
         border: passed && !current
             ? null
-            : Border.all(color: passed ? color : Colors.grey.shade700),
+            : Border.all(color: passed ? color : AppPalette.textStrong),
       ),
       child: Icon(icon,
           size: 18,
           color:
-              passed ? (current ? Colors.black : color) : Colors.grey.shade500),
+              passed ? (current ? Colors.black : color) : AppPalette.textFaint),
     );
   }
 }
@@ -404,7 +405,7 @@ class _Dot extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: passed ? color : surface,
-        border: passed ? null : Border.all(color: Colors.grey.shade700),
+        border: passed ? null : Border.all(color: AppPalette.textStrong),
       ),
       child: passed
           ? const Icon(Icons.check, size: 11, color: Colors.black)

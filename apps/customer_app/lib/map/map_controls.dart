@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 /// XARITA BOSHQARUVLARI — yagona ko'rinish.
 ///
@@ -19,7 +20,7 @@ const double kMapButtonSize = 46;
 const double kMapButtonRadius = 15;
 
 /// Belgi rangi — deyarli qora (brend ranglari bilan raqobatlashmasin).
-const Color kMapIconColor = Color(0xFF27272A);
+const Color kMapIconColor = AppPalette.ink;
 
 /// Bitta kvadrat-dumaloq tugma.
 class MapSquareButton extends StatelessWidget {
@@ -41,7 +42,7 @@ class MapSquareButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tugma = Material(
-      color: active ? const Color(0xFF27272A) : Colors.white,
+      color: active ? AppPalette.ink : Colors.white,
       borderRadius: BorderRadius.circular(kMapButtonRadius),
       elevation: 3,
       shadowColor: Colors.black26,

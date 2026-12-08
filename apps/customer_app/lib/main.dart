@@ -175,10 +175,10 @@ void main() async {
   );
 }
 
-/// OnDex brend rangi — logotipdagi "Dex", faol menyu elementi va QR
-/// tugmasi. `apps/web/tailwind.config.ts` dagi `brand.DEFAULT` va
-/// `screens/home_shell.dart` dagi `_kBrand` bilan AYNAN bir xil.
-const kBrand = Color(0xFFF4511E);
+/// OnDex brend rangi — eski nom, endi FAQAT `AppPalette.brand` ga havola.
+/// Rangni bu yerda emas, `packages/ondex_core/lib/src/app_palette.dart` da
+/// o'zgartiring: barcha xizmat modullari o'sha yerdan oladi.
+const kBrand = AppPalette.brand;
 
 // ┌─ YORUG' MAVZU (2026-08-17) ────────────────────────────────────────┐
 // Avval ilova qorong'i edi (`#121212` fon, `#1B873F` yashil urg'u).
@@ -242,7 +242,7 @@ class ChustApp extends StatelessWidget {
         useMaterial3: true,
         appBarTheme: const AppBarTheme(
           backgroundColor: Colors.white,
-          foregroundColor: Color(0xFF171717),
+          foregroundColor: AppPalette.ink,
           elevation: 0,
           scrolledUnderElevation: 0,
         ),
@@ -254,7 +254,7 @@ class ChustApp extends StatelessWidget {
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: Color(0xFFE5E5E5)),
+            side: const BorderSide(color: AppPalette.border),
           ),
         ),
         // Pastki navigatsiya paneli ixchamlashtirildi: Material 3'ning

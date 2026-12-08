@@ -166,7 +166,7 @@ class _CategoryCard extends StatelessWidget {
                 open ? name : '$name (yopiq)',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: Colors.grey),
+                style: const TextStyle(fontSize: 11, color: AppPalette.textFaint),
               ),
             ),
           ],

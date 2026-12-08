@@ -13,6 +13,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 import '../api.dart';
 import '../screens/catalog_screen.dart' show kBrand;
@@ -24,8 +25,8 @@ import 'qty_stepper.dart';
 /// Cho'zinchoq (taxminan 2.4 : 1) mahsulot rasmi uchun kichik ko'rinish (Qurt).
 const kWideThumbSize = Size(100, 42);
 
-const _kPlaceholderBg = Color(0xFFF5F5F5);
-const _kPlaceholderIcon = Color(0xFFBDBDBD);
+const _kPlaceholderBg = AppPalette.surfaceMuted;
+const _kPlaceholderIcon = AppPalette.iconDisabled;
 
 /// Mahsulot rasmi: bo'sh bo'lsa joy egallovchi belgi.
 Widget _orderImage(
@@ -113,7 +114,7 @@ class CartLineTile extends StatelessWidget {
                           text: '  $weightLabel',
                           style: const TextStyle(
                             fontWeight: FontWeight.normal,
-                            color: Color(0xFF9E9E9E),
+                            color: AppPalette.textFaint,
                           ),
                         ),
                     ],
@@ -131,7 +132,7 @@ class CartLineTile extends StatelessWidget {
                         formatSum(lineTotalTiyin),
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFFE53935),
+                          color: AppPalette.danger,
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -142,7 +143,7 @@ class CartLineTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF757575),
+                            color: AppPalette.textMuted,
                             decoration: TextDecoration.lineThrough,
                           ),
                         ),
@@ -246,7 +247,7 @@ class CartBottomBar extends StatelessWidget {
       child: Container(
         decoration: const BoxDecoration(
           color: Colors.white,
-          border: Border(top: BorderSide(color: Color(0xFFE5E5E5))),
+          border: Border(top: BorderSide(color: AppPalette.border)),
         ),
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
         child: Column(
@@ -260,7 +261,7 @@ class CartBottomBar extends StatelessWidget {
                     const Icon(
                       Icons.error_outline,
                       size: 16,
-                      color: Color(0xFFB3261E),
+                      color: AppPalette.danger,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -268,7 +269,7 @@ class CartBottomBar extends StatelessWidget {
                         error!,
                         style: const TextStyle(
                           fontSize: 12.5,
-                          color: Color(0xFFB3261E),
+                          color: AppPalette.danger,
                         ),
                       ),
                     ),
@@ -303,7 +304,7 @@ class OrderCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFEEEEEE)),
+        border: Border.all(color: AppPalette.divider),
       ),
       clipBehavior: Clip.antiAlias,
       child: child,
@@ -357,7 +358,7 @@ class OrderCardRow extends StatelessWidget {
                       subtitle!,
                       style: const TextStyle(
                         fontSize: 14.5,
-                        color: Color(0xFF424242),
+                        color: AppPalette.textStrong,
                       ),
                     ),
                   ),
@@ -368,7 +369,7 @@ class OrderCardRow extends StatelessWidget {
                       note!,
                       style: const TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF9E9E9E),
+                        color: AppPalette.textFaint,
                       ),
                     ),
                   ),
@@ -382,7 +383,7 @@ class OrderCardRow extends StatelessWidget {
               child: Icon(
                 Icons.chevron_right,
                 size: 20,
-                color: Color(0xFF9E9E9E),
+                color: AppPalette.textFaint,
               ),
             ),
         ],
@@ -479,7 +480,7 @@ class OrderItemTile extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 13,
                         height: 1.35,
-                        color: Color(0xFF9E9E9E),
+                        color: AppPalette.textFaint,
                       ),
                     ),
                   ),
@@ -506,7 +507,7 @@ class OrderItemTile extends StatelessWidget {
                   formatSum(strikeTotalTiyin!),
                   style: const TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF9E9E9E),
+                    color: AppPalette.textFaint,
                     decoration: TextDecoration.lineThrough,
                   ),
                 ),
@@ -542,7 +543,7 @@ class OrderTotalLine extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 14.5, color: Color(0xFF757575)),
+              style: const TextStyle(fontSize: 14.5, color: AppPalette.textMuted),
             ),
           ),
           const SizedBox(width: 12),
@@ -550,7 +551,7 @@ class OrderTotalLine extends StatelessWidget {
             value,
             style: TextStyle(
               fontSize: 14.5,
-              color: color ?? const Color(0xFF424242),
+              color: color ?? AppPalette.textStrong,
             ),
           ),
         ],
@@ -613,7 +614,7 @@ class _DashedPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint =
         Paint()
-          ..color = const Color(0xFFE0E0E0)
+          ..color = AppPalette.border
           ..strokeWidth = 1;
     const dash = 4.0;
     const gap = 4.0;
@@ -637,17 +638,17 @@ class OrderErrorBox extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFFBEAE9),
+        color: AppPalette.dangerTint,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [
-          const Icon(Icons.error_outline, size: 18, color: Color(0xFFB3261E)),
+          const Icon(Icons.error_outline, size: 18, color: AppPalette.danger),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(color: Color(0xFFB3261E), fontSize: 13.5),
+              style: const TextStyle(color: AppPalette.danger, fontSize: 13.5),
             ),
           ),
         ],
@@ -935,7 +936,7 @@ class OrderPageAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return PageAppBar(
-      backgroundColor: const Color(0xFFFAFAFA),
+      backgroundColor: AppPalette.pageMuted,
       centerTitle: true,
       titleSpacing: 0,
       leadingWidth: 64,

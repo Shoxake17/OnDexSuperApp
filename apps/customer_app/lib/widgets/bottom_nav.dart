@@ -13,15 +13,16 @@
 // boshlardi.
 // └───────────────────────────────────────────────────────────────────┘
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 /// Brend rangi — tanlangan bo'lim ikonasi va yozuvi shu rangda.
-const kNavBrand = Color(0xFFF4511E);
+const kNavBrand = AppPalette.brand;
 
 /// Shaddiy brendi — binafsha. Qolgan ilova to'q sariq bo'lgani uchun
 /// bu ATAYLAB farq qiladi: markazdagi tugma "boshqa olam" ga olib
 /// kirishini ko'rsatadi.
-const kShaddiyBrand = Color(0xFF5B5BF6);
-const _kShaddiyRingEnd = Color(0xFF9B8AFB);
+const kShaddiyBrand = AppPalette.shaddiy;
+const _kShaddiyRingEnd = AppPalette.shaddiyLight;
 
 /// Pastki menyuning bitta bo'limi.
 class NavSpec {
@@ -291,7 +292,7 @@ class QrFab extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFFFF7043), kNavBrand],
+                colors: [AppPalette.brandLight, kNavBrand],
               ),
             ),
             child: const Icon(Icons.qr_code_2, color: Colors.white, size: 30),

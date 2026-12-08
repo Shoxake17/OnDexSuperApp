@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ondex_core/ondex_core.dart';
 
 /// Bo'sh ekranlarning YAGONA ko'rinishi: rasm + sarlavha + izoh.
 ///
@@ -60,7 +61,7 @@ class EmptyState extends StatelessWidget {
               fontSize: 21,
               fontWeight: FontWeight.w800,
               height: 1.25,
-              color: Color(0xFF1A1A1A),
+              color: AppPalette.ink,
             ),
           ),
           if (subtitle != null) ...[
@@ -71,7 +72,7 @@ class EmptyState extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 15,
                 height: 1.45,
-                color: Color(0xFF757575),
+                color: AppPalette.textMuted,
               ),
             ),
           ],
