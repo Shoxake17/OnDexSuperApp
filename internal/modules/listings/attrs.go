@@ -18,6 +18,16 @@ type VacancyAttrs struct {
 	Benefits     []string `json:"benefits,omitempty"`
 }
 
+// ResumeAttrs — job.resume kategoriyasiga xos maydonlar.
+type ResumeAttrs struct {
+	Employment []string `json:"employment"`
+	Experience string   `json:"experience"`
+	Position   string   `json:"position,omitempty"`
+	Skills     []string `json:"skills,omitempty"`
+	Education  string   `json:"education,omitempty"`
+	Languages  []string `json:"languages,omitempty"`
+}
+
 var (
 	validEmployment = map[string]struct{}{
 		"full":    {},
@@ -32,6 +42,13 @@ var (
 		"3-6":  {},
 		"6+":   {},
 	}
+	validEducation = map[string]struct{}{
+		"secondary":  {},
+		"vocational": {},
+		"bachelor":   {},
+		"master":     {},
+		"other":      {},
+	}
 )
 
 const (
@@ -39,6 +56,13 @@ const (
 	maxSchedule    = 60
 	maxListItems   = 20
 	maxListItemLen = 200
+
+	maxResumeEmployment  = 5
+	maxResumeSkills      = 30
+	maxResumeSkillLen    = 60
+	maxResumeLanguages   = 10
+	maxResumeLanguageLen = 40
+	maxResumePosition    = 120
 )
 
 // ValidateAttrs — kategoriyaga xos maydonlarni tekshiradi va KANONIK JSON qaytaradi
@@ -52,14 +76,7 @@ func ValidateAttrs(cat Category, raw json.RawMessage) (json.RawMessage, error) {
 	case CatJobVacancy:
 		return validateVacancyAttrs(raw)
 	case CatJobResume:
-		var obj map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &obj); err != nil {
-			return nil, ErrInvalid
-		}
-		if obj == nil {
-			return nil, ErrInvalid
-		}
-		return raw, nil
+		return validateResumeAttrs(raw)
 	default:
 		return nil, ErrInvalid
 	}
@@ -118,6 +135,79 @@ func validateVacancyAttrs(raw json.RawMessage) (json.RawMessage, error) {
 	}
 
 	out, err := json.Marshal(v)
+	if err != nil {
+		return nil, ErrInvalid
+	}
+	return out, nil
+}
+
+func validateResumeAttrs(raw json.RawMessage) (json.RawMessage, error) {
+	var r ResumeAttrs
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&r); err != nil {
+		return nil, ErrInvalid
+	}
+	if err := dec.Decode(&json.RawMessage{}); err != io.EOF {
+		return nil, ErrInvalid
+	}
+
+	if len(r.Employment) < 1 || len(r.Employment) > maxResumeEmployment {
+		return nil, ErrInvalid
+	}
+	seen := make(map[string]struct{}, len(r.Employment))
+	for i, e := range r.Employment {
+		r.Employment[i] = strings.TrimSpace(e)
+		if r.Employment[i] == "" {
+			return nil, ErrInvalid
+		}
+		if _, ok := validEmployment[r.Employment[i]]; !ok {
+			return nil, ErrInvalid
+		}
+		if _, dup := seen[r.Employment[i]]; dup {
+			return nil, ErrInvalid
+		}
+		seen[r.Employment[i]] = struct{}{}
+	}
+
+	r.Experience = strings.TrimSpace(r.Experience)
+	if _, ok := validExperience[r.Experience]; !ok {
+		return nil, ErrInvalid
+	}
+
+	r.Position = strings.TrimSpace(r.Position)
+	if r.Position != "" && utf8.RuneCountInString(r.Position) > maxResumePosition {
+		return nil, ErrInvalid
+	}
+
+	if len(r.Skills) > maxResumeSkills {
+		return nil, ErrInvalid
+	}
+	for i, s := range r.Skills {
+		r.Skills[i] = strings.TrimSpace(s)
+		if r.Skills[i] == "" || utf8.RuneCountInString(r.Skills[i]) > maxResumeSkillLen {
+			return nil, ErrInvalid
+		}
+	}
+
+	r.Education = strings.TrimSpace(r.Education)
+	if r.Education != "" {
+		if _, ok := validEducation[r.Education]; !ok {
+			return nil, ErrInvalid
+		}
+	}
+
+	if len(r.Languages) > maxResumeLanguages {
+		return nil, ErrInvalid
+	}
+	for i, l := range r.Languages {
+		r.Languages[i] = strings.TrimSpace(l)
+		if r.Languages[i] == "" || utf8.RuneCountInString(r.Languages[i]) > maxResumeLanguageLen {
+			return nil, ErrInvalid
+		}
+	}
+
+	out, err := json.Marshal(r)
 	if err != nil {
 		return nil, ErrInvalid
 	}
