@@ -1730,7 +1730,7 @@ func main() {
 		} else {
 			st = kassa.NewMemStore()
 		}
-		deps := kassa.Deps{Store: st, Menu: api.KassaMenu(), PosterBaseURL: os.Getenv("POSTER_API_URL")}
+		deps := kassa.Deps{Store: st, Menu: api.KassaMenu()}
 		if secrets != nil { // nil *Box interfeysga tushsa nil emas bo'lib qoladi
 			deps.Secrets = secrets
 		}
