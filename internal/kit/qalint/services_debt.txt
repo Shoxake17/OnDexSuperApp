@@ -1,0 +1,83 @@
+# Xizmat chegaralari qarzi (ARX-1). Faqat KAMAYADI - qo'lda qo'shmang.
+# R7 = taqiqlangan yo'nalish, R8 = boshqa modulning ichki paketi.
+R7: assistant (core) -> catalog (restoran)
+R7: geo (core) -> catalog (restoran)
+R7: geo (core) -> couriers (logistika)
+R7: identity (core) -> catalog (restoran)
+R7: media (core) -> books (restoran)
+R7: media (core) -> catalog (restoran)
+R7: merchant (core) -> catalog (restoran)
+R7: merchant (core) -> couriers (logistika)
+R7: notify (core) -> catalog (restoran)
+R7: notify (core) -> couriers (logistika)
+R7: orders (core) -> catalog (restoran)
+R7: orders (core) -> couriers (logistika)
+R7: orders (core) -> tables (restoran)
+R7: payments (core) -> catalog (restoran)
+R7: support (core) -> catalog (restoran)
+R8: assistant -> identity/users
+R8: assistant -> realtime/ws
+R8: books -> identity/users
+R8: catalog -> identity/users
+R8: catalog -> media/mediaurl
+R8: catalog -> orders/orderaccess
+R8: catalog -> payments/mcconnect
+R8: couriers -> identity/revoke
+R8: couriers -> identity/users
+R8: couriers -> orders/delivery
+R8: couriers -> orders/orderaccess
+R8: couriers -> realtime/ws
+R8: features -> assistant/voice
+R8: features -> identity/users
+R8: features -> media/model3d
+R8: features -> partner/agentapi
+R8: flags -> identity/users
+R8: flow -> identity/users
+R8: flow -> media/images
+R8: geo -> assistant/voice
+R8: geo -> identity/users
+R8: geo -> orders/orderaccess
+R8: geo -> orders/tracking
+R8: identity -> media/images
+R8: identity -> notify/telegram
+R8: identity -> orders/delivery
+R8: identity -> orders/orderaccess
+R8: listings -> identity/users
+R8: media -> identity/users
+R8: merchant -> identity/revoke
+R8: merchant -> identity/users
+R8: notify -> identity/users
+R8: notify -> merchant/staff
+R8: notify -> realtime/ws
+R8: orders -> catalog/promotions
+R8: orders -> geo/geohttp
+R8: orders -> identity/users
+R8: orders -> merchant/stats
+R8: partner -> identity/users
+R8: partner -> orders/delivery
+R8: partner -> orders/orderaccess
+R8: payments -> identity/users
+R8: platform -> catalog/promotions
+R8: platform -> identity/authz
+R8: platform -> identity/revoke
+R8: platform -> identity/users
+R8: platform -> media/mediaurl
+R8: platform -> merchant/stats
+R8: platform -> orders/delivery
+R8: platform -> realtime/ws
+R8: qurt -> identity/revoke
+R8: qurt -> identity/users
+R8: qurt -> media/images
+R8: qurt -> orders/delivery
+R8: qurt -> orders/orderaccess
+R8: qurt -> realtime/ws
+R8: realtime -> identity/users
+R8: reservation -> identity/users
+R8: support -> identity/users
+R8: support -> media/images
+R8: support -> realtime/ws
+R8: tablebill -> identity/users
+R8: tables -> identity/users
+R8: tables -> notify/telegram
+R8: tables -> realtime/ws
+R8: wallet -> identity/users
