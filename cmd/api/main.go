@@ -39,6 +39,7 @@ import (
 	"chustapp/internal/modules/couriers"
 	"chustapp/internal/modules/couriers/couriersstore"
 	"chustapp/internal/modules/flags"
+	"chustapp/internal/modules/kassa"
 	"chustapp/internal/modules/listings"
 	// newmodule:imports
 	"chustapp/internal/modules/flow"
@@ -1720,6 +1721,20 @@ func main() {
 				cancel()
 			}
 		})
+	}
+	// ── Kassa integratsiyalari: Poster va iiko (ONDEXECOSY-232, modul: internal/modules/kassa) ──
+	{
+		var st kassa.Store
+		if pgPool != nil {
+			st = kassa.NewPGStore(pgPool)
+		} else {
+			st = kassa.NewMemStore()
+		}
+		deps := kassa.Deps{Store: st, Menu: api.KassaMenu(), PosterBaseURL: os.Getenv("POSTER_API_URL")}
+		if secrets != nil { // nil *Box interfeysga tushsa nil emas bo'lib qoladi
+			deps.Secrets = secrets
+		}
+		api.KassaSvc = kassa.New(deps)
 	}
 	// newmodule:services
 

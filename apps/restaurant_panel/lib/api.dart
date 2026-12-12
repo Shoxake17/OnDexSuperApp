@@ -71,6 +71,26 @@ class RestaurantApi extends ApiClient {
         'store_id': storeId,
       }) as Map);
 
+  /// "Integratsiyalar" — Poster kassasi (`internal/modules/kassa`).
+  /// Merchant sessiyasida tanlangan restoran bo'yicha ishlaydi; flag
+  /// o'chiq bo'lsa 404 (sahifa "hali yoqilmagan" deydi).
+  Future<Map<String, dynamic>> posterStatus() async =>
+      Map<String, dynamic>.from(await send('GET', '/v2/kassa/poster') as Map);
+
+  /// ⚠️ [token] server tomonda Poster'da tekshirilib SHIFRLANIB saqlanadi
+  /// va hech qachon qaytarilmaydi.
+  Future<Map<String, dynamic>> posterConnect({required String token, String spotId = ''}) async =>
+      Map<String, dynamic>.from(await send('POST', '/v2/kassa/poster/connect', {
+        'token': token,
+        if (spotId.isNotEmpty) 'spot_id': spotId,
+      }) as Map);
+
+  Future<void> posterDisconnect() => send('DELETE', '/v2/kassa/poster/connect');
+
+  /// Poster menyusini OnDex menyusiga import qiladi.
+  Future<Map<String, dynamic>> posterSync() async =>
+      Map<String, dynamic>.from(await send('POST', '/v2/kassa/poster/sync') as Map);
+
   /// Ulanishni uzish — kalitlar bazadan butunlay o'chadi.
   Future<void> disconnectFinance() =>
       send('DELETE', '/restaurants/$rid/finance/connect');

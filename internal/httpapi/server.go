@@ -43,6 +43,8 @@ import (
 	"chustapp/internal/modules/features/featureshttp"
 	"chustapp/internal/modules/flags"
 	"chustapp/internal/modules/flags/flagshttp"
+	"chustapp/internal/modules/kassa"
+	"chustapp/internal/modules/kassa/kassahttp"
 	"chustapp/internal/modules/listings"
 	"chustapp/internal/modules/listings/listingshttp"
 	// newmodule:imports
@@ -190,6 +192,8 @@ type Deps struct {
 	FlagsSvc *flags.Service
 	// ListingsSvc — E'lonlar: IshJoy (keyin uy-joy, avto) (ONDEXECOSY-623). nil = o'chiq.
 	ListingsSvc *listings.Service
+	// KassaSvc — Kassa integratsiyalari: Poster va iiko (ONDEXECOSY-232). nil = o'chiq.
+	KassaSvc *kassa.Service
 	// newmodule:fields
 	// PickupCodeKey — olib ketish kodi kaliti (DerivePickupCodeKey(JWT_SECRET)).
 	PickupCodeKey []byte
@@ -562,6 +566,7 @@ func (s *Server) Routes(allowedOrigins []string) http.Handler {
 	// xizmat ulanmagan bo'lsa kirishdan keyin 503.
 	(&flagshttp.HTTP{Auth: s.auth, AdminAction: s.adminAction, Flags: s.FlagsSvc}).RegisterFlagRoutes(mux)
 	(&listingshttp.HTTP{Auth: s.auth, AdminAction: s.adminAction, Flags: s.FlagsSvc, Svc: s.ListingsSvc}).Register(mux)
+	(&kassahttp.HTTP{Auth: s.auth, Flags: s.FlagsSvc, Svc: s.KassaSvc}).Register(mux)
 	// newmodule:routes
 	ordershttpH.RegisterPickupRoutes(mux)
 	(&tablebill.HTTP{Auth: s.auth, OrderRepo: s.OrderRepo, Payments: s.Payments, TableBillSvc: s.TableBillSvc, TableSvc: s.TableSvc}).RegisterTablebill(mux)

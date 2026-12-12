@@ -10,6 +10,7 @@ import '../notification_center.dart';
 import '../pages/dashboard_page.dart';
 import '../pages/finance_page.dart';
 import '../pages/help_page.dart';
+import '../pages/integrations_page.dart';
 import '../pages/menu_page.dart';
 import '../pages/notifications_page.dart';
 import '../pages/orders_page.dart';
@@ -39,6 +40,8 @@ const _iTables = 4;
 const _iReservations = 5;
 const _iHelp = 11;
 const _iChat = 12;
+// Kassa integratsiyasi (Poster) - sidebar ro'yxatining oxirida.
+const _iIntegrations = 13;
 
 class RestaurantShell extends StatefulWidget {
   const RestaurantShell({super.key});
@@ -248,6 +251,7 @@ class _RestaurantShellState extends State<RestaurantShell> {
     _iNotifications: 'Bildirishnomalar',
     _iHelp: 'Yordam',
     _iChat: 'Chat',
+    _iIntegrations: 'Integratsiyalar',
   };
 
   /// Buyurtmalar → "Tarix": to'liq tarix Statistika ichidagi "Barcha
@@ -369,6 +373,8 @@ class _RestaurantShellState extends State<RestaurantShell> {
         );
       case _iChat:
         return const SupportChatPage();
+      case _iIntegrations:
+        return const IntegrationsPage();
       default:
         return const SizedBox.shrink();
     }
