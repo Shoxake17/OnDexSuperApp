@@ -11,14 +11,14 @@ import (
 
 	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/flags"
-	"chustapp/internal/modules/identity/users"
+	"chustapp/internal/modules/identity"
 	"chustapp/internal/modules/kassa"
 	"chustapp/internal/modules/kassa/poster"
 )
 
 // HTTP — shu modul endpointlari. Bog'liqliklarni kompozitsiya ildizi beradi.
 type HTTP struct {
-	Auth  users.AuthFunc
+	Auth  identity.AuthFunc
 	Flags *flags.Service
 	Svc   *kassa.Service
 }
@@ -46,7 +46,7 @@ type ConnectResponse struct {
 //
 // Affitsiant va admin ATAYLAB yo'q: kassa tokeni - restoran egasining siri.
 func (h *HTTP) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v2/kassa/poster", h.Auth([]users.Role{users.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /v2/kassa/poster", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
 		rid, ok := h.gate(w, r)
 		if !ok {
 			return
@@ -59,7 +59,7 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 		httpx.WriteJSON(w, http.StatusOK, StatusResponse{Available: h.Svc.Available(), Connected: c != nil, Connection: c})
 	}))
 
-	mux.HandleFunc("POST /v2/kassa/poster/connect", h.Auth([]users.Role{users.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /v2/kassa/poster/connect", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
 		rid, ok := h.gate(w, r)
 		if !ok {
 			return
@@ -79,14 +79,14 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 			writeErr(w, err)
 			return
 		}
-		claims := users.ClaimsFrom(r)
+		claims := identity.ClaimsFrom(r)
 		// AUDIT: token YOZILMAYDI, faqat akkaunt va kim uladi.
 		slog.Warn("kassa: Poster ulandi", "restaurant", rid, "account", c.Account, "spot", c.SpotID,
 			"by", claims.Subject)
 		httpx.WriteJSON(w, http.StatusOK, ConnectResponse{Connection: c, Spots: spots})
 	}))
 
-	mux.HandleFunc("DELETE /v2/kassa/poster/connect", h.Auth([]users.Role{users.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("DELETE /v2/kassa/poster/connect", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
 		rid, ok := h.gate(w, r)
 		if !ok {
 			return
@@ -95,11 +95,11 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 			httpx.Error(w, http.StatusInternalServerError, errors.New("uzib bo'lmadi"))
 			return
 		}
-		slog.Warn("kassa: Poster uzildi", "restaurant", rid, "by", users.ClaimsFrom(r).Subject)
+		slog.Warn("kassa: Poster uzildi", "restaurant", rid, "by", identity.ClaimsFrom(r).Subject)
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
-	mux.HandleFunc("POST /v2/kassa/poster/sync", h.Auth([]users.Role{users.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /v2/kassa/poster/sync", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
 		rid, ok := h.gate(w, r)
 		if !ok {
 			return
@@ -138,9 +138,9 @@ func (h *HTTP) gate(w http.ResponseWriter, r *http.Request) (string, bool) {
 		httpx.Error(w, http.StatusServiceUnavailable, errors.New("kassa xizmati ulanmagan"))
 		return "", false
 	}
-	c := users.ClaimsFrom(r)
+	c := identity.ClaimsFrom(r)
 	rid := c.EntityID
-	if c.Role != users.RoleRestaurant || rid == "" {
+	if c.Role != identity.RoleRestaurant || rid == "" {
 		httpx.Error(w, http.StatusForbidden, errors.New("restoran tanlanmagan"))
 		return "", false
 	}
