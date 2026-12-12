@@ -60,12 +60,15 @@ var serviceOf = map[string]string{
 
 // mayUse - src xizmat dst xizmatni import qila oladimi.
 func mayUse(src, dst string) bool {
-	switch {
-	case src == dst, src == svcPlatforma:
+	if src == dst {
 		return true
-	case src == svcCore:
+	}
+	switch src {
+	case svcPlatforma:
+		return true
+	case svcCore:
 		return false
-	case src == svcLogistika:
+	case svcLogistika:
 		return dst == svcCore
 	default: // biznes xizmatlar
 		return dst == svcCore || dst == svcLogistika
