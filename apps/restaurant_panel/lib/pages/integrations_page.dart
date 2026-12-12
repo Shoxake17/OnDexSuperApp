@@ -1,0 +1,320 @@
+import 'package:flutter/material.dart';
+
+import '../api.dart';
+import '../widgets/page_header.dart';
+
+/// "Integratsiyalar" — restoranning o'z kassa tizimi (Poster, keyin iiko).
+///
+/// Oqim: token kiritiladi -> server uni Poster'da TEKSHIRADI va shifrlab
+/// saqlaydi (token hech qachon qaytarilmaydi, faqat oxirgi 4 belgi) ->
+/// "Menyuni import qilish" Poster menyusini OnDex menyusiga ko'chiradi.
+/// Poster - manba: narx, nom, turkum va ko'rinish undan olinadi.
+class IntegrationsPage extends StatefulWidget {
+  const IntegrationsPage({super.key});
+
+  @override
+  State<IntegrationsPage> createState() => _IntegrationsPageState();
+}
+
+class _IntegrationsPageState extends State<IntegrationsPage> {
+  Map<String, dynamic>? _status;
+  List<Map<String, dynamic>> _spots = [];
+  String? _error;
+  bool _loading = true;
+  bool _busy = false;
+  bool _disabled = false; // flag o'chiq (404)
+  final _token = TextEditingController();
+  String _spotId = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _token.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final s = await api.posterStatus();
+      if (!mounted) return;
+      setState(() {
+        _status = s;
+        _spotId = (s['connection'] as Map?)?['spot_id'] as String? ?? '';
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _disabled = e.statusCode == 404;
+        _error = _disabled ? null : e.message;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _connect() async {
+    final token = _token.text.trim();
+    if (token.isEmpty) {
+      _snack('Poster tokenini kiriting');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final r = await api.posterConnect(token: token, spotId: _spotId);
+      _token.clear();
+      _spots = ((r['spots'] as List?) ?? const [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      _snack('Poster ulandi');
+      await _load();
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _sync() async {
+    setState(() => _busy = true);
+    try {
+      final r = await api.posterSync();
+      _snack('Import tugadi: ${r['created'] ?? 0} ta yangi, '
+          '${r['updated'] ?? 0} ta yangilandi, '
+          '${r['unavailable'] ?? 0} ta mavjud emas qilindi');
+      await _load();
+    } on ApiException catch (e) {
+      _snack(e.message);
+      await _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _disconnect() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Poster ulanishini uzish'),
+        content: const Text(
+            'Token OnDex\'dan o\'chiriladi. Import qilingan taomlar menyuda qoladi.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Bekor')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Uzish')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _busy = true);
+    try {
+      await api.posterDisconnect();
+      _spots = [];
+      await _load();
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _snack(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        const PageHeader(
+          title: 'Integratsiyalar',
+          subtitle: 'Kassa tizimingizni OnDex bilan ulang',
+        ),
+        const SizedBox(height: 16),
+        if (_loading)
+          const Center(
+              child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: CircularProgressIndicator()))
+        else if (_disabled)
+          _info(Icons.lock_clock_rounded,
+              'Kassa integratsiyasi hali siz uchun yoqilmagan. OnDex bilan bog\'laning.')
+        else if (_error != null)
+          _info(Icons.error_outline_rounded, _error!)
+        else
+          _posterCard(context),
+      ],
+    );
+  }
+
+  Widget _info(IconData icon, String text) => Card(
+        child: ListTile(leading: Icon(icon), title: Text(text)),
+      );
+
+  Widget _posterCard(BuildContext context) {
+    final s = _status ?? const {};
+    final available = s['available'] == true;
+    final connected = s['connected'] == true;
+    final c = Map<String, dynamic>.from((s['connection'] as Map?) ?? const {});
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              const Icon(Icons.point_of_sale_rounded, size: 28),
+              const SizedBox(width: 12),
+              Text('Poster', style: theme.textTheme.titleLarge),
+              const SizedBox(width: 12),
+              Chip(
+                label: Text(connected ? 'Ulangan' : 'Ulanmagan'),
+                avatar: Icon(
+                    connected ? Icons.check_circle : Icons.radio_button_unchecked,
+                    size: 18),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            if (!available)
+              const Text(
+                  'Kassa integratsiyasi OnDex tomonida hali sozlanmagan — OnDex bilan bog\'laning.')
+            else if (!connected)
+              _connectForm(theme)
+            else
+              _connectedView(theme, c),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _connectForm(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+            'Poster > Access > Integrations bo\'limidagi "Personal integration" tokenini nusxalab qo\'ying.'),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _token,
+          obscureText: true,
+          enableSuggestions: false,
+          autocorrect: false,
+          decoration: const InputDecoration(
+            labelText: 'Poster tokeni',
+            hintText: '123456:abcdef...',
+            border: OutlineInputBorder(),
+          ),
+          onSubmitted: (_) => _busy ? null : _connect(),
+        ),
+        if (_spots.length > 1) ...[
+          const SizedBox(height: 12),
+          _spotPicker(),
+        ],
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _busy ? null : _connect,
+          icon: const Icon(Icons.link_rounded),
+          label: const Text('Ulash'),
+        ),
+      ],
+    );
+  }
+
+  Widget _spotPicker() => DropdownButtonFormField<String>(
+        initialValue: _spots.any((s) => s['spot_id'] == _spotId) ? _spotId : null,
+        decoration: const InputDecoration(
+            labelText: 'Filial', border: OutlineInputBorder()),
+        items: [
+          for (final s in _spots)
+            DropdownMenuItem(
+                value: s['spot_id'] as String,
+                child: Text((s['spot_name'] as String?) ?? s['spot_id'] as String)),
+        ],
+        onChanged: (v) => setState(() => _spotId = v ?? ''),
+      );
+
+  Widget _connectedView(ThemeData theme, Map<String, dynamic> c) {
+    final last = Map<String, dynamic>.from((c['last_sync'] as Map?) ?? const {});
+    final lastAt = DateTime.tryParse(c['last_sync_at'] as String? ?? '')?.toLocal();
+    final err = (c['last_error'] as String?) ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _row('Akkaunt', c['account'] as String? ?? ''),
+        _row('Filial', (c['spot_name'] as String?)?.isNotEmpty == true
+            ? c['spot_name'] as String
+            : c['spot_id'] as String? ?? ''),
+        _row('Token', c['token_masked'] as String? ?? ''),
+        _row(
+            'Oxirgi import',
+            lastAt == null
+                ? 'hali bo\'lmagan'
+                : '${_fmt(lastAt)} — ${last['created'] ?? 0} yangi, '
+                    '${last['updated'] ?? 0} yangilangan, '
+                    '${last['unchanged'] ?? 0} o\'zgarishsiz, '
+                    '${last['unavailable'] ?? 0} mavjud emas'),
+        if (err.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('Oxirgi xato: $err',
+              style: TextStyle(color: theme.colorScheme.error)),
+        ],
+        const SizedBox(height: 16),
+        Wrap(spacing: 12, runSpacing: 12, children: [
+          FilledButton.icon(
+            onPressed: _busy ? null : _sync,
+            icon: _busy
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.sync_rounded),
+            label: const Text('Menyuni import qilish'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _disconnect,
+            icon: const Icon(Icons.link_off_rounded),
+            label: const Text('Uzish'),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        Text(
+          'Import Poster menyusini OnDex menyusiga ko\'chiradi: narx, nom, turkum va '
+          'ko\'rinish Poster\'dan olinadi. Poster\'dan o\'chirilgan taom OnDex\'da '
+          '"mavjud emas" bo\'ladi. O\'zingiz qo\'ygan rasmlar saqlanadi.',
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+
+  Widget _row(String k, String v) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 140, child: Text(k)),
+          Expanded(
+              child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600))),
+        ]),
+      );
+
+  static String _fmt(DateTime d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(d.day)}.${two(d.month)}.${d.year} ${two(d.hour)}:${two(d.minute)}';
+  }
+}

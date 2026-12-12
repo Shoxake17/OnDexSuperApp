@@ -1,0 +1,156 @@
+// Package kassahttp — kassa integratsiyasi endpointlari (Merchant panel
+// "Integratsiyalar" bo'limi).
+package kassahttp
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+
+	"chustapp/internal/kit/httpx"
+	"chustapp/internal/modules/flags"
+	"chustapp/internal/modules/identity"
+	"chustapp/internal/modules/kassa"
+	"chustapp/internal/modules/kassa/poster"
+)
+
+// HTTP — shu modul endpointlari. Bog'liqliklarni kompozitsiya ildizi beradi.
+type HTTP struct {
+	Auth  identity.AuthFunc
+	Flags *flags.Service
+	Svc   *kassa.Service
+}
+
+// StatusResponse — GET /v2/kassa/poster.
+type StatusResponse struct {
+	// Available — OnDex tomonida sozlanganmi (shifrlash kaliti bor).
+	Available bool `json:"available"`
+	Connected bool `json:"connected"`
+	// Connection — token HECH QACHON yo'q, faqat oxirgi 4 belgi.
+	Connection *kassa.Connection `json:"connection,omitempty"`
+}
+
+// ConnectResponse — ulash natijasi: restoran to'g'ri akkaunt va filialni
+// ulaganini ko'radi va boshqa filialni tanlay oladi.
+type ConnectResponse struct {
+	Connection *kassa.Connection `json:"connection"`
+	Spots      []poster.Spot     `json:"spots"`
+}
+
+// Register — rollar ATAYLAB to'g'ridan-to'g'ri `h.Auth(...)` ichida: httpapi
+// authz matritsasi himoyalangan marshrutlarni manba koddan shu qolip
+// bo'yicha topadi. Merchant akkaunti tanlangan biznes orqali restoran roliga
+// o'tadi (business_context.go), shuning uchun faqat RoleRestaurant.
+//
+// Affitsiant va admin ATAYLAB yo'q: kassa tokeni - restoran egasining siri.
+func (h *HTTP) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v2/kassa/poster", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		c, err := h.Svc.Status(r.Context(), rid)
+		if err != nil {
+			httpx.Error(w, http.StatusInternalServerError, errors.New("o'qib bo'lmadi"))
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, StatusResponse{Available: h.Svc.Available(), Connected: c != nil, Connection: c})
+	}))
+
+	mux.HandleFunc("POST /v2/kassa/poster/connect", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		var in struct {
+			Token  string `json:"token"`
+			SpotID string `json:"spot_id"`
+		}
+		dec := json.NewDecoder(io.LimitReader(r.Body, 4<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil {
+			httpx.Error(w, http.StatusBadRequest, errors.New("so'rov tanasi noto'g'ri"))
+			return
+		}
+		c, spots, err := h.Svc.Connect(r.Context(), rid, in.Token, in.SpotID)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		claims := identity.ClaimsFrom(r)
+		// AUDIT: token YOZILMAYDI, faqat akkaunt va kim uladi.
+		slog.Warn("kassa: Poster ulandi", "restaurant", rid, "account", c.Account, "spot", c.SpotID,
+			"by", claims.Subject)
+		httpx.WriteJSON(w, http.StatusOK, ConnectResponse{Connection: c, Spots: spots})
+	}))
+
+	mux.HandleFunc("DELETE /v2/kassa/poster/connect", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		if err := h.Svc.Disconnect(r.Context(), rid); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, errors.New("uzib bo'lmadi"))
+			return
+		}
+		slog.Warn("kassa: Poster uzildi", "restaurant", rid, "by", identity.ClaimsFrom(r).Subject)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	mux.HandleFunc("POST /v2/kassa/poster/sync", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		res, err := h.Svc.SyncMenu(r.Context(), rid)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, res)
+	}))
+}
+
+func writeErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, kassa.ErrInvalid):
+		httpx.Error(w, http.StatusBadRequest, errors.New("Poster tokeni formati noto'g'ri: Poster > Access > Integrations dagi tokenni to'liq nusxalang"))
+	case errors.Is(err, kassa.ErrBadToken), errors.Is(err, kassa.ErrSpot):
+		httpx.Error(w, http.StatusUnprocessableEntity, err)
+	case errors.Is(err, kassa.ErrNotConnected):
+		httpx.Error(w, http.StatusConflict, err)
+	case errors.Is(err, kassa.ErrUnavailable):
+		httpx.Unavailable(w, err.Error())
+	case errors.Is(err, kassa.ErrUpstream):
+		httpx.Error(w, http.StatusBadGateway, err)
+	default:
+		slog.Error("kassa: kutilmagan xato", "err", err)
+		httpx.Error(w, http.StatusInternalServerError, errors.New("xato yuz berdi"))
+	}
+}
+
+// gate — xizmat yo'q: 503; restoran tanlanmagan: 403; flag o'chiq: modul
+// "yo'q" (404). O'tsa — so'rov egasining restorani (katalog ID).
+func (h *HTTP) gate(w http.ResponseWriter, r *http.Request) (string, bool) {
+	if h.Svc == nil || h.Flags == nil {
+		httpx.Error(w, http.StatusServiceUnavailable, errors.New("kassa xizmati ulanmagan"))
+		return "", false
+	}
+	c := identity.ClaimsFrom(r)
+	rid := c.EntityID
+	if c.Role != identity.RoleRestaurant || rid == "" {
+		httpx.Error(w, http.StatusForbidden, errors.New("restoran tanlanmagan"))
+		return "", false
+	}
+	biz := c.BusinessID
+	if biz == "" {
+		biz = rid
+	}
+	if !h.Flags.Enabled(r.Context(), kassa.FlagKey, flags.Subject{UserID: c.Subject, BusinessID: biz}) {
+		http.NotFound(w, r)
+		return "", false
+	}
+	return rid, true
+}

@@ -1,0 +1,120 @@
+// Package kassa — restoranning o'z kassa tizimi bilan integratsiyasi
+// (Poster, keyin iiko).
+//
+// ADR-003 modul (ONDEXECOSY-215/232), Restoran xizmatiga tegishli: jadvallar
+// o'z `kassa` sxemasida (migratsiya 0090_kassa.sql). Katalogga faqat Menu
+// porti orqali yozadi - katalog ichki tuzilishini bilmaydi.
+//
+// ┌─ OQIM ──────────────────────────────────────────────────────────────┐
+//  1. Restoran Merchant panelda Poster tokenini kiritadi -> Connect:
+//     token Poster'da TEKSHIRILADI (access.getSpots), keyin shifrlanib
+//     (secretstore, AES-256-GCM) saqlanadi. Token hech qachon qaytarilmaydi.
+//  2. SyncMenu: Poster menyusi (menu.getProducts) OnDex katalogiga
+//     ko'chiriladi. Poster - manba: narx, nom, turkum, ko'rinish undan.
+//     Poster'da o'chirilgan taom OnDex'da o'chirilmaydi, "mavjud emas"
+//     qilinadi (eski buyurtmalar va havolalar buzilmasin).
+//
+// └─────────────────────────────────────────────────────────────────────┘
+//
+// Modul flag ortida: `kassa.enabled` yoqilmaguncha endpointlari 404.
+package kassa
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// FlagKey — modulni yoqadigan feature flag.
+const FlagKey = "kassa.enabled"
+
+// ProviderPoster — hozircha yagona provayder. iiko keyin qo'shiladi.
+const ProviderPoster = "poster"
+
+// Connection — restoranning kassa ulanishi (provayder bo'yicha bitta).
+type Connection struct {
+	RestaurantID string `json:"restaurant_id"`
+	Provider     string `json:"provider"`
+	// Account — Poster akkaunt raqami (tokenning ":" dan oldingi qismi). Sir emas.
+	Account string `json:"account"`
+	// TokenEnc — shifrlangan token. JSON'ga HECH QACHON chiqmaydi.
+	TokenEnc string `json:"-"`
+	// TokenMasked — oxirgi 4 belgi: restoran qaysi token saqlanganini taniydi.
+	TokenMasked string    `json:"token_masked"`
+	SpotID      string    `json:"spot_id"`
+	SpotName    string    `json:"spot_name"`
+	LastSyncAt  time.Time `json:"last_sync_at,omitzero"`
+	LastError   string    `json:"last_error,omitempty"`
+	// LastSync — oxirgi menyu importi natijasi.
+	LastSync  SyncResult `json:"last_sync"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// SyncResult — menyu importi natijasi (panelga ko'rsatiladi).
+type SyncResult struct {
+	Created     int `json:"created"`
+	Updated     int `json:"updated"`
+	Unchanged   int `json:"unchanged"`
+	Unavailable int `json:"unavailable"`
+	Skipped     int `json:"skipped"`
+}
+
+// MenuItem — kassadan kelgan bitta taom (provayderdan mustaqil).
+type MenuItem struct {
+	ExternalID string
+	Name       string
+	Category   string
+	PriceTiyin int64
+	ImageURL   string
+	Visible    bool
+}
+
+// CatalogProduct — katalogdagi taomning integratsiyaga kerakli qismi.
+type CatalogProduct struct {
+	ID         string
+	Name       string
+	Category   string
+	PriceTiyin int64
+	ImageURL   string
+	Available  bool
+}
+
+// Menu — katalog porti. Kompozitsiya ildizi (httpapi) catalog.Repository
+// ustida amalga oshiradi: kassa katalog modelini import qilmaydi.
+type Menu interface {
+	// Product — taom (yo'q bo'lsa ErrNotFound). Begona restoranniki ham ErrNotFound.
+	Product(ctx context.Context, restaurantID, productID string) (*CatalogProduct, error)
+	// SaveProduct — yangi (ID bo'sh) yoki mavjud taomni saqlaydi, ID qaytaradi.
+	SaveProduct(ctx context.Context, restaurantID string, p CatalogProduct) (string, error)
+}
+
+// Sealer — sirlarni shifrlash (secretstore.Box).
+type Sealer interface {
+	Seal(plain string) (string, error)
+	Open(enc string) (string, error)
+}
+
+// Store — ombor porti (PGStore / MemStore).
+type Store interface {
+	GetConnection(ctx context.Context, restaurantID, provider string) (*Connection, error)
+	SaveConnection(ctx context.Context, c Connection) error
+	DeleteConnection(ctx context.Context, restaurantID, provider string) error
+	// ProductMap — tashqi ID -> OnDex taom ID (shu restoran va provayder).
+	ProductMap(ctx context.Context, restaurantID, provider string) (map[string]string, error)
+	SaveProductMap(ctx context.Context, restaurantID, provider, externalID, productID string) error
+}
+
+var (
+	ErrInvalid      = errors.New("ma'lumot noto'g'ri")
+	ErrNotFound     = errors.New("topilmadi")
+	ErrNotConnected = errors.New("kassa ulanmagan")
+	// ErrUnavailable — shifrlash kaliti (SECRETS_ENC_KEY) sozlanmagan.
+	ErrUnavailable = errors.New("kassa integratsiyasi OnDex tomonida hali sozlanmagan")
+	// ErrBadToken — Poster tokenni rad etdi.
+	ErrBadToken = errors.New("Poster tokeni noto'g'ri yoki bekor qilingan")
+	// ErrUpstream — Poster javob bermadi yoki xato berdi.
+	ErrUpstream = errors.New("Poster bilan bog'lanib bo'lmadi - keyinroq urinib ko'ring")
+	// ErrSpot — tanlangan filial Poster akkauntida yo'q.
+	ErrSpot = errors.New("bu filial Poster akkauntida topilmadi")
+)

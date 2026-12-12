@@ -51,6 +51,8 @@ var serviceOf = map[string]string{
 	"catalog": svcRestoran, "tables": svcRestoran, "tablebill": svcRestoran,
 	"reservation": svcRestoran, "books": svcRestoran,
 
+	"kassa": svcRestoran,
+
 	"shop": svcMarket, "qurt": svcMarket,
 
 	"listings": svcElonlar,

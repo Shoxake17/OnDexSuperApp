@@ -37,6 +37,8 @@ const List<_NavEntry> _sidebarNavEntries = [
   // OnDex qo'llab-quvvatlash bilan yozishma. Oxirida — oldingi
   // indekslar surilmaydi (`shell.dart` dagi switch bilan bir xil tartib).
   _NavEntry(Icons.forum_rounded, 'Chat markazi'),
+  // 13: kassa integratsiyasi (Poster) - oxiriga qo'shildi, oldingi indekslar o'zgarmadi.
+  _NavEntry(Icons.point_of_sale_rounded, 'Integratsiyalar'),
 ];
 
 class Sidebar extends StatelessWidget {
