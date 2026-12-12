@@ -19,7 +19,7 @@ module chustapp
 //   * GO-2026-5026 (net/http + x/net/idna Punycode; har http.Client.Do).
 // Ikkalasi ham 1.26.6 da tuzatilgan, shuning uchun eng kam talab shu
 // versiyaga ko'tarildi (GOTOOLCHAIN=auto uni o'zi yuklaydi).
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.15.0
@@ -36,9 +36,9 @@ require (
 	github.com/pdfcpu/pdfcpu v0.16.4
 	github.com/prometheus/client_golang v1.25.0
 	github.com/redis/go-redis/v9 v9.24.1
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.48.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	google.golang.org/genai v1.79.1
 	rsc.io/qr v0.2.0
 )
