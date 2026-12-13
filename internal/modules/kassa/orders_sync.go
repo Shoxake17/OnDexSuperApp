@@ -165,7 +165,10 @@ func (s *Service) syncIncoming(ctx context.Context, cl *poster.Client, p *OrderP
 
 // syncCheck — chek: tayyorlanmoqda / tayyor / to'landi / o'chirildi.
 func (s *Service) syncCheck(ctx context.Context, cl *poster.Client, p *OrderPush, st string, lookups *int) (string, bool) {
-	if p.TransactionID == "" || ondexTerminal(st) || *lookups >= maxStatusLookups {
+	// Yetkazilgan buyurtmada ham chek o'qiladi: yopilgan (to'langan) chekka
+	// Poster bosqich yozdirmaydi ("processing_status is undefined", prod
+	// 2026-12-13) - yozishdan oldin holat ma'lum bo'lishi shart.
+	if p.TransactionID == "" || (ondexTerminal(st) && st != "delivered") || *lookups >= maxStatusLookups {
 		return st, false
 	}
 	*lookups++
@@ -175,6 +178,9 @@ func (s *Service) syncCheck(ctx context.Context, cl *poster.Client, p *OrderPush
 		return st, false
 	}
 	p.CheckStatus, p.PosterStage = tx.StatusCode(), tx.Stage()
+	if ondexTerminal(st) {
+		return st, false // faqat holat yangilanadi, OnDex buyurtmasi o'zgarmaydi
+	}
 	switch {
 	case p.CheckStatus == poster.CheckRemoved || p.PosterStage == poster.StageDeleted:
 		s.posterCancelled(ctx, p, st)
