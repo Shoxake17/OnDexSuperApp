@@ -85,7 +85,8 @@ func main() {
 
 		// Windows panel relizi — panel o'zi yangilanadi (`panel_release.go`, FF-5).
 		panelRelease = flag.String("panel-release", "", "Windows panel zip relizini joylash (-channel admin-win|restoran-win)")
-		signature    = flag.String("signature", "", "panel zip imzosi (cmd/panelsign)")
+		signature    = flag.String("signature", "", "panel zip yoki APK imzosi (cmd/panelsign)")
+		minBuild     = flag.Int("min-build", 0, "APK: shundan eski build'lar majburiy yangilanadi (imzodagi bilan bir xil)")
 	)
 	flag.Parse()
 
@@ -99,7 +100,7 @@ func main() {
 
 	if *androidRelease != "" {
 		loadDotEnv(*envFile)
-		if err := publishAndroidRelease(*androidRelease, *releaseVersion, *channel); err != nil {
+		if err := publishAndroidRelease(*androidRelease, *releaseVersion, *channel, *signature, *minBuild); err != nil {
 			log.Fatalf("reliz joylanmadi: %v", err)
 		}
 		return

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ilova o'zini yangilashi (ONDEXECOSY-663): o'rnatish oynasiga faqat
+     kesh ichidagi updates/ papkasi beriladi. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>

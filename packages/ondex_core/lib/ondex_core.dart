@@ -29,6 +29,9 @@ export 'src/format.dart';
 // (bug.md 70-band).
 export 'src/legal.dart';
 export 'src/live_bus.dart';
+// Ilova o'zini yangilashi (APK, Ed25519 imzo) - ONDEXECOSY-663.
+export 'src/app_update/app_update_gate.dart';
+export 'src/app_update/app_updater.dart';
 // Xarita manbasi (`GOOGLE_MAP` bayrog'i serverdan) va Google'ga qaytish.
 export 'src/maps/map_config.dart';
 // Google Maps JS yuklovchisi — veb'da haqiqiy, qolgan nishonlarda stub.
