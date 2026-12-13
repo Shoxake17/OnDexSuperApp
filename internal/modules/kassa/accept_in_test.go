@@ -12,14 +12,14 @@ import (
 func TestBuildOrderSomAndComment(t *testing.T) {
 	o := &OrderInfo{Number: "131226-1", Type: "delivery", CustomerName: " Ali ", CustomerPhone: "90 123 45 67",
 		AddressText: "Navoiy 1", DeliveryFeeTiyin: 500000, TotalTiyin: 4100000, Prepaid: true, DiscountTiyin: 100000}
-	req := BuildOrder(o, "1", []poster.IncomingProduct{{ProductID: "6", Count: 2, Price: 1800000}})
+	req := BuildOrder(o, "1", "5", []poster.IncomingProduct{{ProductID: "6", Count: 2, Price: 1800000}})
 	if req.SpotID != "1" || !req.AutoAccept || req.ServiceMode != poster.ServiceDelivery {
 		t.Fatalf("so'rov: %+v", req)
 	}
 	if len(req.Products) != 1 || req.Products[0].Price != 18000 || req.Products[0].Count != 2 || req.Products[0].ID != "6" {
 		t.Fatalf("qator so'mda bo'lishi kerak: %+v", req.Products)
 	}
-	if req.Delivery == nil || req.Delivery.DeliveryPrice != 5000 {
+	if req.Delivery == nil || req.Delivery.DeliveryPrice != 5000 || req.Delivery.CourierID != 5 {
 		t.Fatalf("yetkazish so'mda: %+v", req.Delivery)
 	}
 	if req.Client == nil || req.Client.Phone != "+998901234567" || req.Client.FirstName != "Ali" || req.Client.Address.Street != "Navoiy 1" {
@@ -30,7 +30,7 @@ func TestBuildOrderSomAndComment(t *testing.T) {
 			t.Fatalf("izohda %q yo'q: %q", want, req.Comment)
 		}
 	}
-	pk := BuildOrder(&OrderInfo{Number: "2", Type: "pickup"}, "1", nil)
+	pk := BuildOrder(&OrderInfo{Number: "2", Type: "pickup"}, "1", "5", nil)
 	if pk.ServiceMode != poster.ServiceTakeaway || pk.Delivery != nil || pk.Client != nil || !strings.Contains(pk.Comment, "Naqd") {
 		t.Fatalf("olib ketish: %+v", pk)
 	}
@@ -48,5 +48,20 @@ func TestPushableByAcceptIn(t *testing.T) {
 		if got := pushable(&OrderInfo{Type: "delivery", Status: c.status}, c.mode); got != c.want {
 			t.Errorf("%s/%s: %v", c.status, c.mode, got)
 		}
+	}
+}
+
+// ONDEXECOSY-674: kuryer lavozim yoki ism bo'yicha topiladi (egasi emas).
+func TestCourierOf(t *testing.T) {
+	emps := []poster.Employee{
+		{ID: "4", Name: "Shoxrux", RoleName: "Владелец"},
+		{ID: "9", Name: "Ali", RoleName: "Курьер"},
+		{ID: "5", Name: "OnDex Kuryer", RoleName: "Kuryer"},
+	}
+	if got := poster.CourierOf(emps); got != "5" {
+		t.Fatalf("kuryer: %q", got)
+	}
+	if got := poster.CourierOf(emps[:1]); got != "" {
+		t.Fatalf("kuryer yo'q: %q", got)
 	}
 }

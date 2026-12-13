@@ -144,6 +144,9 @@ func (w *World) posterURL(t *testing.T) string {
 				}
 			}
 			_ = json.NewEncoder(rw).Encode(map[string]any{"response": []any{}})
+		case "access.getEmployees":
+			_ = json.NewEncoder(rw).Encode(map[string]any{"response": []map[string]any{
+				{"user_id": 4, "name": "Egasi", "role_name": "Владелец"}, {"user_id": 5, "name": "OnDex Kuryer", "role_name": "Kuryer"}}})
 		case "access.getTablets":
 			_ = json.NewEncoder(rw).Encode(map[string]any{"response": []map[string]any{{"tablet_id": "1", "spot_id": "1", "type": "default"}}})
 		case "transactions.updateTransaction":

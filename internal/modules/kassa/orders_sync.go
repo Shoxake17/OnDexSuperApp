@@ -210,6 +210,10 @@ func (s *Service) syncDelivery(ctx context.Context, cl *poster.Client, conn *Con
 	}
 	// Yopilgan/o'chirilgan chekka bosqich yozilmaydi (Poster uni o'zgartirmaydi).
 	checkOpen := p.CheckStatus != poster.CheckClosed && p.CheckStatus != poster.CheckRemoved
+	// Poster bosqichni sakratmasin: yetkazildi (50) dan oldin yo'lda (40).
+	if want == poster.StageDelivered && p.PushedStage < poster.StageEnRoute && p.PosterStage < poster.StageEnRoute {
+		want = poster.StageEnRoute
+	}
 	if want > p.PushedStage && p.TransactionID != "" && checkOpen {
 		err := s.pushStage(ctx, cl, conn, p, want)
 		var apiErr *poster.APIError

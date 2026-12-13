@@ -497,7 +497,43 @@ func (c *Client) TabletFor(ctx context.Context, spotID string) (string, error) {
 	return "", nil
 }
 
+// Employee — xodim (kuryerni topish uchun).
+type Employee struct {
+	ID       flexString `json:"user_id"`
+	Name     string     `json:"name"`
+	RoleName string     `json:"role_name"`
+}
+
+// Employees — access.getEmployees.
+func (c *Client) Employees(ctx context.Context) ([]Employee, error) {
+	var out []Employee
+	if err := c.get(ctx, "access.getEmployees", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// CourierOf — kuryer xodim: lavozimi yoki ismida "kuryer"/"курьер"/"courier"
+// bo'lgan birinchisi (ID bo'yicha eng kichigi). Topilmasa "".
+func CourierOf(emps []Employee) string {
+	best := 0
+	for _, e := range emps {
+		s := strings.ToLower(e.RoleName + " " + e.Name)
+		if !strings.Contains(s, "kuryer") && !strings.Contains(s, "курьер") && !strings.Contains(s, "courier") {
+			continue
+		}
+		if n := atoi(e.ID); n > 0 && (best == 0 || n < best) {
+			best = n
+		}
+	}
+	if best == 0 {
+		return ""
+	}
+	return strconv.Itoa(best)
+}
+
 // SetDeliveryStage — transactions.updateTransaction: 40 yo'lda, 50 yetkazildi.
+// Chekda kuryer bo'lishi SHART (bo'lmasa Poster rad etadi).
 func (c *Client) SetDeliveryStage(ctx context.Context, spotID, tabletID, transactionID string, stage int) error {
 	if stage != StageEnRoute && stage != StageDelivered {
 		return fmt.Errorf("poster: yetkazish bosqichi faqat 40/50: %d", stage)
@@ -552,9 +588,13 @@ type OrderClient struct {
 	Address   *OrderAddress `json:"address,omitempty"`
 }
 
-// OrderDelivery — yetkazish narxi (so'm).
+// OrderDelivery — yetkazish narxi (so'm) va kuryer. Kuryersiz chekka
+// Poster yetkazish bosqichini (40/50) yozdirmaydi: "processing_status is
+// undefined" (prod sinovi 2026-12-13: chek 14 kuryersiz - rad, chek 15
+// kuryer bilan - 40 va 50 o'tdi).
 type OrderDelivery struct {
 	DeliveryPrice float64 `json:"deliveryPrice"`
+	CourierID     int     `json:"courierId,omitempty"`
 }
 
 // OrderRequest — POST /api/orders tanasi.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -360,7 +361,15 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 		status         int
 	)
 	if conn.AcceptIn == AcceptInOnDex {
-		req := BuildOrder(o, conn.SpotID, prods)
+		courier := ""
+		if o.Type == "delivery" {
+			courier = s.posterCourier(ctx, cl, conn)
+			if courier == "" {
+				note = appendNote(note, "Poster'da kuryer xodimi yo'q - \"yo'lda\"/\"yetkazildi\" chekka yozilmaydi")
+				p.Warning = note
+			}
+		}
+		req := BuildOrder(o, conn.SpotID, courier, prods)
 		if note != "" {
 			req.Comment = appendNote(req.Comment, note)
 		}
@@ -394,6 +403,27 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 	p.Attempts++
 	s.savePush(ctx, p)
 	slog.Info("kassa: buyurtma Poster'ga yuborildi", "order", o.ID, "poster_order", p.ExternalID, "check", p.TransactionID)
+}
+
+// couriers — restoran -> Poster kuryer xodim ID'si (faqat topilgani keshlanadi:
+// kuryer keyin qo'shilsa keyingi buyurtmada topiladi).
+var couriers sync.Map
+
+// posterCourier — chekka biriktiriladigan Poster kuryeri ("" - yo'q).
+func (s *Service) posterCourier(ctx context.Context, cl *poster.Client, conn *Connection) string {
+	if v, ok := couriers.Load(conn.RestaurantID); ok {
+		return v.(string)
+	}
+	emps, err := cl.Employees(ctx)
+	if err != nil {
+		slog.Warn("kassa: Poster xodimlari o'qilmadi", "restaurant", conn.RestaurantID, "err", err)
+		return ""
+	}
+	id := poster.CourierOf(emps)
+	if id != "" {
+		couriers.Store(conn.RestaurantID, id)
+	}
+	return id
 }
 
 // findCheck — Poster'da shu buyurtmaning cheki (izohdagi belgi bo'yicha) bormi.
@@ -527,7 +557,7 @@ func BuildIncoming(o *OrderInfo, spotID string) poster.IncomingOrderRequest {
 
 // BuildOrder — OnDex'da qabul qilingan buyurtma -> Poster cheki (POST
 // /api/orders). Pul SO'MDA: tiyin / 100.
-func BuildOrder(o *OrderInfo, spotID string, prods []poster.IncomingProduct) poster.OrderRequest {
+func BuildOrder(o *OrderInfo, spotID, courierID string, prods []poster.IncomingProduct) poster.OrderRequest {
 	req := poster.OrderRequest{SpotID: spotID, AutoAccept: true}
 	cl := &poster.OrderClient{
 		FirstName: truncateRunes(strings.TrimSpace(o.CustomerName), 60),
@@ -538,6 +568,9 @@ func BuildOrder(o *OrderInfo, spotID string, prods []poster.IncomingProduct) pos
 	case "delivery":
 		req.ServiceMode = poster.ServiceDelivery
 		req.Delivery = &poster.OrderDelivery{DeliveryPrice: float64(o.DeliveryFeeTiyin) / 100}
+		if n, err := strconv.Atoi(courierID); err == nil && n > 0 {
+			req.Delivery.CourierID = n
+		}
 		cl.Address = &poster.OrderAddress{
 			Street:         truncateRunes(o.AddressText, 200),
 			AdditionalInfo: truncateRunes(o.AddressExtra, 200),
