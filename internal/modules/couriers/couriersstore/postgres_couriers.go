@@ -16,14 +16,16 @@ type PgCourierRepo struct{ pool *pgxpool.Pool }
 
 func NewPgCourierRepo(pool *pgxpool.Pool) *PgCourierRepo { return &PgCourierRepo{pool: pool} }
 
-const courierColumns = `id, name, lat, lng, available, approved, vehicle_type, rating, completed_orders, restaurant_id`
+// courierColumns — `online` Courier.Available ga o'qiladi (liniya holati),
+// `available` ustuni esa dispatch uchun hosila: online AND NOT busy (0093).
+const courierColumns = `id, name, lat, lng, online, approved, vehicle_type, rating, completed_orders, restaurant_id, busy`
 
 func (r *PgCourierRepo) GetByID(ctx context.Context, id string) (*couriers.Courier, error) {
 	var c couriers.Courier
 	err := r.pool.QueryRow(ctx,
 		`SELECT `+courierColumns+` FROM couriers WHERE id = $1`, id,
 	).Scan(&c.ID, &c.Name, &c.Lat, &c.Lng, &c.Available, &c.Approved,
-		&c.VehicleType, &c.Rating, &c.CompletedOrders, &c.RestaurantID)
+		&c.VehicleType, &c.Rating, &c.CompletedOrders, &c.RestaurantID, &c.Busy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, couriers.ErrNoCourier
 	}
@@ -41,9 +43,10 @@ func (r *PgCourierRepo) Create(ctx context.Context, c *couriers.Courier) error {
 		c.Rating = 5.0
 	}
 	_, err := r.pool.Exec(ctx,
-		`INSERT INTO couriers (id, name, lat, lng, available, approved, vehicle_type, rating, completed_orders, restaurant_id)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-		c.ID, c.Name, c.Lat, c.Lng, c.Available, c.Approved, c.VehicleType, c.Rating, c.CompletedOrders, c.RestaurantID)
+		`INSERT INTO couriers (id, name, lat, lng, available, approved, vehicle_type, rating, completed_orders, restaurant_id, online, busy)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		c.ID, c.Name, c.Lat, c.Lng, c.Available && !c.Busy, c.Approved, c.VehicleType, c.Rating, c.CompletedOrders, c.RestaurantID,
+		c.Available, c.Busy)
 	return err
 }
 
@@ -96,7 +99,7 @@ func (r *PgCourierRepo) SoftDelete(ctx context.Context, id string) error {
 	tag, err := r.pool.Exec(ctx,
 		`UPDATE couriers
 		    SET deleted_at = now(), name = 'O''chirilgan kuryer',
-		        available = FALSE, approved = FALSE, updated_at = now()
+		        available = FALSE, online = FALSE, busy = FALSE, approved = FALSE, updated_at = now()
 		  WHERE id = $1 AND deleted_at IS NULL`, id)
 	if err != nil {
 		return err
@@ -206,7 +209,7 @@ func scanCouriers(rows pgx.Rows) ([]*couriers.Courier, error) {
 	for rows.Next() {
 		var c couriers.Courier
 		if err := rows.Scan(&c.ID, &c.Name, &c.Lat, &c.Lng, &c.Available, &c.Approved,
-			&c.VehicleType, &c.Rating, &c.CompletedOrders, &c.RestaurantID); err != nil {
+			&c.VehicleType, &c.Rating, &c.CompletedOrders, &c.RestaurantID, &c.Busy); err != nil {
 			return nil, err
 		}
 		list = append(list, &c)
@@ -214,9 +217,10 @@ func scanCouriers(rows pgx.Rows) ([]*couriers.Courier, error) {
 	return list, rows.Err()
 }
 
+// SetAvailable — liniya holati (online). `available` hosilasi bandlikni hisobga oladi.
 func (r *PgCourierRepo) SetAvailable(ctx context.Context, id string, available bool) error {
 	tag, err := r.pool.Exec(ctx,
-		`UPDATE couriers SET available = $2, updated_at = now() WHERE id = $1`, id, available)
+		`UPDATE couriers SET online = $2, available = $2 AND NOT busy, updated_at = now() WHERE id = $1`, id, available)
 	if err != nil {
 		return err
 	}
@@ -238,12 +242,25 @@ func (r *PgCourierRepo) SetAvailable(ctx context.Context, id string, available b
 // qo'yish alohida so'rovdan ko'ra ishonchli (yana race qolmaydi).
 func (r *PgCourierRepo) ClaimIfAvailable(ctx context.Context, id string) (bool, error) {
 	tag, err := r.pool.Exec(ctx,
-		`UPDATE couriers SET available = false, updated_at = now()
+		`UPDATE couriers SET busy = true, available = false, updated_at = now()
 		 WHERE id = $1 AND available = true AND approved = true`, id)
 	if err != nil {
 		return false, err
 	}
 	return tag.RowsAffected() == 1, nil
+}
+
+// Release — yetkazma yakunlandi: band emas; liniyada bo'lsa yana taklif oladi.
+func (r *PgCourierRepo) Release(ctx context.Context, id string) error {
+	tag, err := r.pool.Exec(ctx,
+		`UPDATE couriers SET busy = false, available = online, updated_at = now() WHERE id = $1`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return couriers.ErrNoCourier
+	}
+	return nil
 }
 
 // UpdateLocation — `location` ustuni GENERATED, ya'ni `lat`/`lng`
@@ -274,10 +291,10 @@ func (r *PgCourierRepo) UpdateLocation(ctx context.Context, id string, lat, lng 
 // (turli ETA rejimlari bilan) sinash uchun.
 func SeedDemoCouriers(ctx context.Context, pool *pgxpool.Pool) error {
 	_, err := pool.Exec(ctx, `
-		INSERT INTO couriers (id, name, lat, lng, available, approved, vehicle_type, rating, completed_orders) VALUES
-			('c1', 'Aziz',    41.0056, 71.2378, TRUE, TRUE, 'moped', 5.0, 0),
-			('c2', 'Bekzod',  41.0010, 71.2400, TRUE, TRUE, 'bike',  5.0, 0),
-			('c3', 'Doniyor', 40.9980, 71.2330, TRUE, TRUE, 'foot',  5.0, 0)
+		INSERT INTO couriers (id, name, lat, lng, available, approved, vehicle_type, rating, completed_orders, online) VALUES
+			('c1', 'Aziz',    41.0056, 71.2378, TRUE, TRUE, 'moped', 5.0, 0, TRUE),
+			('c2', 'Bekzod',  41.0010, 71.2400, TRUE, TRUE, 'bike',  5.0, 0, TRUE),
+			('c3', 'Doniyor', 40.9980, 71.2330, TRUE, TRUE, 'foot',  5.0, 0, TRUE)
 		ON CONFLICT (id) DO NOTHING`)
 	if err != nil {
 		return err

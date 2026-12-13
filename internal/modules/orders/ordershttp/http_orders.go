@@ -594,7 +594,7 @@ func (h *HTTP) RegisterOrderRoutes(mux *http.ServeMux) {
 			}
 			// Buyurtma yakunlandi — kuryer yana bo'sh
 			if o.IsTerminal() && o.CourierID != "" {
-				if err := h.CourierRepo.SetAvailable(r.Context(), o.CourierID, true); err != nil {
+				if err := h.CourierRepo.Release(r.Context(), o.CourierID); err != nil {
 					slog.Error("kuryerni bo'shatishda xato", "courier", o.CourierID, "err", err)
 				}
 				// Muvaffaqiyatli yetkazilgan bo'lsa — tajriba hisoblagichi +1

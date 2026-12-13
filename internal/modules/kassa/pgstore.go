@@ -155,13 +155,15 @@ func (p *PGStore) SavePhoto(ctx context.Context, restaurantID, provider, externa
 }
 
 const pushCols = `restaurant_id, provider, order_id, order_number, external_id, state, poster_status,
-	attempts, next_attempt_at, last_error, warning, created_at, updated_at`
+	attempts, next_attempt_at, last_error, warning, created_at, updated_at,
+	transaction_id, poster_stage, check_status, pushed_stage, done`
 
 func scanPush(row pgx.Row) (*OrderPush, error) {
 	var p OrderPush
 	var next *time.Time
 	if err := row.Scan(&p.RestaurantID, &p.Provider, &p.OrderID, &p.OrderNumber, &p.ExternalID, &p.State,
-		&p.PosterStatus, &p.Attempts, &next, &p.LastError, &p.Warning, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		&p.PosterStatus, &p.Attempts, &next, &p.LastError, &p.Warning, &p.CreatedAt, &p.UpdatedAt,
+		&p.TransactionID, &p.PosterStage, &p.CheckStatus, &p.PushedStage, &p.Done); err != nil {
 		return nil, err
 	}
 	if next != nil {
@@ -176,7 +178,8 @@ func pushArgs(p OrderPush) []any {
 		next = p.NextAttemptAt
 	}
 	return []any{p.RestaurantID, p.Provider, p.OrderID, p.OrderNumber, p.ExternalID, p.State, p.PosterStatus,
-		p.Attempts, next, truncate(p.LastError, 500), truncate(p.Warning, 1000), p.CreatedAt, p.UpdatedAt}
+		p.Attempts, next, truncate(p.LastError, 500), truncate(p.Warning, 1000), p.CreatedAt, p.UpdatedAt,
+		p.TransactionID, p.PosterStage, p.CheckStatus, p.PushedStage, p.Done}
 }
 
 func truncate(s string, n int) string {
@@ -188,7 +191,7 @@ func truncate(s string, n int) string {
 
 func (p *PGStore) ClaimOrderPush(ctx context.Context, op OrderPush) (bool, error) {
 	tag, err := p.pool.Exec(ctx, `INSERT INTO kassa.order_push (`+pushCols+`)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
 		ON CONFLICT (provider, order_id) DO NOTHING`, pushArgs(op)...)
 	if err != nil {
 		return false, err
@@ -207,8 +210,10 @@ func (p *PGStore) GetOrderPush(ctx context.Context, provider, orderID string) (*
 
 func (p *PGStore) SaveOrderPush(ctx context.Context, op OrderPush) error {
 	_, err := p.pool.Exec(ctx, `INSERT INTO kassa.order_push (`+pushCols+`)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
 		ON CONFLICT (provider, order_id) DO UPDATE SET
+		    transaction_id = EXCLUDED.transaction_id, poster_stage = EXCLUDED.poster_stage,
+		    check_status = EXCLUDED.check_status, pushed_stage = EXCLUDED.pushed_stage, done = EXCLUDED.done,
 		    external_id = EXCLUDED.external_id, state = EXCLUDED.state, poster_status = EXCLUDED.poster_status,
 		    attempts = EXCLUDED.attempts, next_attempt_at = EXCLUDED.next_attempt_at,
 		    last_error = EXCLUDED.last_error, warning = EXCLUDED.warning, updated_at = EXCLUDED.updated_at`,
@@ -240,5 +245,5 @@ func (p *PGStore) OrderPushes(ctx context.Context, restaurantID, provider string
 
 func (p *PGStore) OpenOrderPushes(ctx context.Context, restaurantID, provider string, since time.Time) ([]OrderPush, error) {
 	return p.listPushes(ctx, `WHERE restaurant_id = $1 AND provider = $2 AND state = 'sent'
-		AND poster_status <= 0 AND created_at >= $3`, restaurantID, provider, since)
+		AND NOT done AND created_at >= $3`, restaurantID, provider, since)
 }

@@ -124,7 +124,7 @@ func (r *MemoryCourierRepo) ListAvailable(_ context.Context) ([]*couriers.Courie
 	defer r.mu.RUnlock()
 	var list []*couriers.Courier
 	for _, c := range r.data {
-		if c.Available && c.Approved {
+		if c.Available && !c.Busy && c.Approved {
 			cp := c
 			list = append(list, &cp)
 		}
@@ -164,7 +164,7 @@ func (r *MemoryCourierRepo) ListAvailableNear(_ context.Context, pool string, la
 	for _, c := range r.data {
 		// Havuz QAT'IY: restoran kuryeri faqat o'z restoraniga, platforma
 		// kuryeri faqat platforma havuziga (Postgres bilan bir xil).
-		if !c.Available || !c.Approved || c.RestaurantID != pool {
+		if !c.Available || c.Busy || !c.Approved || c.RestaurantID != pool {
 			continue
 		}
 		if maxAge > 0 {
@@ -220,12 +220,24 @@ func (r *MemoryCourierRepo) ClaimIfAvailable(_ context.Context, id string) (bool
 	// `Approved` ham tekshiriladi — taklif yuborilgandan keyin kuryer
 	// bloklangan bo'lishi mumkin (Postgres implementatsiyasidagi izohga
 	// qarang).
-	if !c.Available || !c.Approved {
+	if !c.Available || c.Busy || !c.Approved {
 		return false, nil
 	}
-	c.Available = false
+	c.Busy = true // liniyada qoladi - faqat band
 	r.data[id] = c
 	return true, nil
+}
+
+func (r *MemoryCourierRepo) Release(_ context.Context, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, ok := r.data[id]
+	if !ok {
+		return couriers.ErrNoCourier
+	}
+	c.Busy = false
+	r.data[id] = c
+	return nil
 }
 
 func (r *MemoryCourierRepo) UpdateLocation(_ context.Context, id string, lat, lng float64) error {

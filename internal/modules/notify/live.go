@@ -361,34 +361,3 @@ func (l *Live) CancelOffer(courierID, orderID string) {
 		})
 	})
 }
-
-// CourierAutoOffline — kuryer ketma-ket javobsiz takliflardan keyin liniyadan
-// chiqarildi (`couriers/missed.go`). Ilova ochiq bo'lsa jonli kanal holatni
-// darhol yangilaydi; push esa yopiq/fondagi ilovada kuryerga sababini
-// aytadi — aks holda u "nega buyurtma kelmayapti" deb kutib o'tirardi.
-// Oddiy (data-only emas) bildirishnoma: bir marta ko'rinadi, jiringlamaydi.
-func (l *Live) CourierAutoOffline(courierID string, missed int) {
-	l.svc.Broadcast(Entity(ModuleFood, courierID), map[string]any{
-		"type":   "auto_offline",
-		"missed": missed,
-	})
-	if l.courierUser == nil || !l.svc.PushEnabled() {
-		return
-	}
-	safeGo("notify.courier_auto_offline", func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		userID, err := l.courierUser(ctx, courierID)
-		if err != nil || userID == "" {
-			return
-		}
-		l.svc.Push(ctx, userID, Event{
-			Module: ModuleFood,
-			Kind:   courierAutoOfflineKind,
-			Title:  "Liniyadan chiqarildingiz",
-			Body: fmt.Sprintf("Ketma-ket %d ta taklifga javob berilmadi. "+
-				"Ishlashga tayyor bo'lsangiz, ilovada qayta liniyaga chiqing.", missed),
-			TTL: time.Hour,
-		})
-	})
-}

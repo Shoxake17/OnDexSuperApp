@@ -100,7 +100,7 @@ func (k kassaOrders) Recent(ctx context.Context, restaurantID string, since time
 	users := map[string][2]string{}
 	var out []kassa.OrderInfo
 	for _, o := range list {
-		if o.CreatedAt.Before(since) {
+		if !o.CreatedAt.After(since) { // chegara qat'iy: boshlanish nuqtasidagi buyurtma yuborilmaydi
 			continue
 		}
 		info := kassa.OrderInfo{
@@ -182,6 +182,76 @@ func (k kassaOrders) Accept(ctx context.Context, orderID string) error {
 		safego.Go("dispatch:"+oID, func() { k.s.dispatchOrder(oID, rID, kassaPrepMinutes) })
 	}
 	return nil
+}
+
+// Status — buyurtmaning joriy holati.
+func (k kassaOrders) Status(ctx context.Context, orderID string) (string, error) {
+	if k.s.OrderSvc == nil {
+		return "", errNoOrders
+	}
+	o, err := k.s.OrderSvc.Get(ctx, orderID)
+	if err != nil {
+		return "", err
+	}
+	return string(o.Status), nil
+}
+
+// Advance — Poster'dagi bosqich: restoran nomidan "preparing"/"ready" gacha.
+// Yangi buyurtma avval Accept bilan (tayyorlash vaqti + kuryer qidiruvi).
+func (k kassaOrders) Advance(ctx context.Context, orderID, to string) error {
+	if k.s.OrderSvc == nil {
+		return errNoOrders
+	}
+	steps := []orders.Status{orders.StatusAccepted, orders.StatusPreparing, orders.StatusReady}
+	target := orders.Status(to)
+	for range steps {
+		o, err := k.s.OrderSvc.Get(ctx, orderID)
+		if err != nil {
+			return err
+		}
+		if o.Status == target {
+			return nil
+		}
+		var next orders.Status
+		switch o.Status {
+		case orders.StatusCreated:
+			if err := k.Accept(ctx, orderID); err != nil {
+				return err
+			}
+			continue
+		case orders.StatusAccepted:
+			next = orders.StatusPreparing
+		case orders.StatusPreparing:
+			next = orders.StatusReady
+		default:
+			return nil // allaqachon oldinda yoki yakunlangan - orqaga yurmaymiz
+		}
+		if _, err := k.s.OrderSvc.ChangeStatus(ctx, orderID, next, orders.ActorRestaurant); err != nil {
+			return err
+		}
+		if next == target {
+			return nil
+		}
+	}
+	return nil
+}
+
+// Reject — Poster'da bekor qilindi: yangi buyurtma restoran nomidan rad
+// etiladi (to'lov servis ichida qaytariladi). Qabul qilinganini OnDex
+// qoidasi restoranga bekor qildirmaydi.
+func (k kassaOrders) Reject(ctx context.Context, orderID string) error {
+	if k.s.OrderSvc == nil {
+		return errNoOrders
+	}
+	o, err := k.s.OrderSvc.Get(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	if o.Status != orders.StatusCreated {
+		return kassa.ErrNotAllowed
+	}
+	_, err = k.s.OrderSvc.ChangeStatus(ctx, orderID, orders.StatusRejected, orders.ActorRestaurant)
+	return err
 }
 
 // kassaPrepMinutes — Poster'da qabul qilingan buyurtmaning taxminiy

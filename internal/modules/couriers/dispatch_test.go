@@ -135,6 +135,14 @@ func (r *fakeRepo) SetAvailable(_ context.Context, id string, v bool) error {
 	return nil
 }
 
+// Release — soxta omborda "bo'sh" = available.
+func (r *fakeRepo) Release(_ context.Context, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.available[id] = true
+	return nil
+}
+
 func (r *fakeRepo) ClaimIfAvailable(_ context.Context, id string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

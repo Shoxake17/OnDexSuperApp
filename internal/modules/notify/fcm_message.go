@@ -21,7 +21,6 @@ import (
 const (
 	courierOfferKind          = "courier_offer"
 	courierOfferCancelledKind = "courier_offer_cancelled"
-	courierAutoOfflineKind    = "courier_auto_offline"
 )
 
 // dataOnlyKinds — `notification` blokisiz yuboriladigan turlar (ko'rsatishni

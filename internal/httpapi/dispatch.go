@@ -147,7 +147,7 @@ func (s *Server) dispatchOrder(orderID, restaurantID string, prepMinutes int) {
 		// mijoz bekor qildi) — shuning uchun AssignCourier xato qaytardi.
 		// Buni orqaga qaytarmasak, kuryer bazada abadiy "band" bo'lib
 		// qolardi (yangi takliflar olmay, sababini bilmasdan).
-		if err := s.CourierRepo.SetAvailable(ctx, courierID, true); err != nil {
+		if err := s.CourierRepo.Release(ctx, courierID); err != nil {
 			slog.Error("kuryerni band holatidan chiqarishda xato", "courier", courierID, "err", err)
 		}
 		return

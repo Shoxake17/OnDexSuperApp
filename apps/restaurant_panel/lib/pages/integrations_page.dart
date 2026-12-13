@@ -226,10 +226,11 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Yetkazish va olib ketish buyurtmalari Poster kassasiga darhol tushadi. '
-              'Kassir Poster\'da qabul qilsa, OnDex\'da ham "qabul qilindi" bo\'ladi. '
-              'Poster\'da bekor qilingan buyurtma OnDex\'da avtomatik bekor bo\'lmaydi — '
-              'buyurtmani o\'zingiz tekshiring.',
+              'Yetkazish va olib ketish buyurtmalari Poster kassasiga darhol tushadi va '
+              'faqat Poster\'da ishlash kifoya: qabul qilish, "tayyorlanmoqda", "tayyor" va '
+              'chekni yopish OnDex\'da o\'zi yangilanadi (bir necha soniyada). Kuryer olib '
+              'ketgani va yetkazgani Poster chekida ko\'rinadi. Poster\'da bekor qilingan yangi '
+              'buyurtma OnDex\'da rad etiladi; qabul qilinganini OnDex qo\'llab-quvvatlashi bekor qiladi.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
@@ -249,27 +250,46 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
   Widget _orderTile(ThemeData theme, Map<String, dynamic> o) {
     final state = o['state'] as String? ?? '';
     final ps = (o['poster_status'] as num?)?.toInt() ?? -1;
+    final stage = (o['poster_stage'] as num?)?.toInt() ?? 0;
+    final check = (o['check_status'] as num?)?.toInt() ?? 0;
     final warn = (o['warning'] as String?) ?? '';
     final err = (o['last_error'] as String?) ?? '';
     final at = DateTime.tryParse(o['created_at'] as String? ?? '')?.toLocal();
     final (String label, IconData icon, bool bad) = switch (state) {
-      'sent' when ps == 7 => (
-        'Poster\'da bekor qilindi',
-        Icons.cancel_rounded,
-        true,
-      ),
+      'sent' when ps == 7 || check == 3 || stage == 70 => (
+          'Poster\'da bekor qilindi',
+          Icons.cancel_rounded,
+          true,
+        ),
+      'sent' when stage == 50 => ('Yetkazildi', Icons.task_alt_rounded, false),
+      'sent' when stage == 40 => (
+          'Yo\'lda (kuryer oldi)',
+          Icons.delivery_dining_rounded,
+          false,
+        ),
+      'sent' when check == 2 => (
+          'Chek yopildi (to\'landi)',
+          Icons.paid_rounded,
+          false
+        ),
+      'sent' when stage == 30 => ('Tayyor', Icons.room_service_rounded, false),
+      'sent' when stage == 20 => (
+          'Tayyorlanmoqda',
+          Icons.soup_kitchen_rounded,
+          false,
+        ),
       'sent' when ps == 1 => (
-        'Kassada qabul qilindi',
-        Icons.check_circle_rounded,
-        false,
-      ),
+          'Kassada qabul qilindi',
+          Icons.check_circle_rounded,
+          false,
+        ),
       'sent' => ('Kassaga tushdi', Icons.point_of_sale_rounded, false),
       'sending' => ('Yuborilmoqda…', Icons.schedule_rounded, false),
       'failed' => (
-        'Yuborilmadi — qayta urinilmoqda',
-        Icons.error_outline_rounded,
-        true,
-      ),
+          'Yuborilmadi — qayta urinilmoqda',
+          Icons.error_outline_rounded,
+          true,
+        ),
       'skipped' => ('Yuborilmadi', Icons.block_rounded, true),
       _ => (state, Icons.help_outline_rounded, false),
     };
@@ -295,8 +315,8 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
   }
 
   Widget _info(IconData icon, String text) => Card(
-    child: ListTile(leading: Icon(icon), title: Text(text)),
-  );
+        child: ListTile(leading: Icon(icon), title: Text(text)),
+      );
 
   Widget _posterCard(BuildContext context) {
     final s = _status ?? const {};
@@ -374,27 +394,29 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
   }
 
   Widget _spotPicker() => DropdownButtonFormField<String>(
-    initialValue: _spots.any((s) => s['spot_id'] == _spotId) ? _spotId : null,
-    decoration: const InputDecoration(
-      labelText: 'Filial',
-      border: OutlineInputBorder(),
-    ),
-    items: [
-      for (final s in _spots)
-        DropdownMenuItem(
-          value: s['spot_id'] as String,
-          child: Text((s['spot_name'] as String?) ?? s['spot_id'] as String),
+        initialValue:
+            _spots.any((s) => s['spot_id'] == _spotId) ? _spotId : null,
+        decoration: const InputDecoration(
+          labelText: 'Filial',
+          border: OutlineInputBorder(),
         ),
-    ],
-    onChanged: (v) => setState(() => _spotId = v ?? ''),
-  );
+        items: [
+          for (final s in _spots)
+            DropdownMenuItem(
+              value: s['spot_id'] as String,
+              child:
+                  Text((s['spot_name'] as String?) ?? s['spot_id'] as String),
+            ),
+        ],
+        onChanged: (v) => setState(() => _spotId = v ?? ''),
+      );
 
   Widget _connectedView(ThemeData theme, Map<String, dynamic> c) {
     final last = Map<String, dynamic>.from(
       (c['last_sync'] as Map?) ?? const {},
     );
-    final lastAt = DateTime.tryParse(c['last_sync_at'] as String? ?? '')
-        ?.toLocal();
+    final lastAt =
+        DateTime.tryParse(c['last_sync_at'] as String? ?? '')?.toLocal();
     final err = (c['last_error'] as String?) ?? '';
     final every = (_status?['auto_sync_minutes'] as num?)?.toInt() ?? 0;
     final imgErr = (last['image_errors'] as num?)?.toInt() ?? 0;
@@ -418,10 +440,10 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
           lastAt == null
               ? 'hali bo\'lmagan'
               : '${_fmt(lastAt)} — ${last['created'] ?? 0} yangi, '
-                    '${last['updated'] ?? 0} yangilangan, '
-                    '${last['unchanged'] ?? 0} o\'zgarishsiz, '
-                    '${last['unavailable'] ?? 0} mavjud emas'
-                    '${imgErr > 0 ? ', $imgErr ta rasm keyinroq yuklanadi' : ''}',
+                  '${last['updated'] ?? 0} yangilangan, '
+                  '${last['unchanged'] ?? 0} o\'zgarishsiz, '
+                  '${last['unavailable'] ?? 0} mavjud emas'
+                  '${imgErr > 0 ? ', $imgErr ta rasm keyinroq yuklanadi' : ''}',
         ),
         if (err.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -466,17 +488,18 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
   }
 
   Widget _row(String k, String v) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(width: 140, child: Text(k)),
-        Expanded(
-          child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600)),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 140, child: Text(k)),
+            Expanded(
+              child:
+                  Text(v, style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 
   static String _fmt(DateTime d) {
     String two(int n) => n.toString().padLeft(2, '0');

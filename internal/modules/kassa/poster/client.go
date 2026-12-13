@@ -407,3 +407,100 @@ func (c *Client) IncomingOrder(ctx context.Context, id string) (*IncomingOrder, 
 	}
 	return &out, nil
 }
+
+// ── Cheklar (dash / transactions) ──────────────────────────────────────
+// Hujjat: dev.joinposter.com/docs/v3/web/dash/getTransaction va
+// transactions/updateTransaction (2026-12-13 da o'qilgan).
+
+// Chek holatlari (status).
+const (
+	CheckOpen    = 1
+	CheckClosed  = 2
+	CheckRemoved = 3
+)
+
+// Chek bosqichlari (processing_status).
+const (
+	StageOpen      = 10
+	StagePreparing = 20
+	StageReady     = 30
+	StageEnRoute   = 40
+	StageDelivered = 50
+	StageClosed    = 60
+	StageDeleted   = 70
+)
+
+// Transaction — chek (bizga kerakli maydonlar).
+type Transaction struct {
+	ID               flexString `json:"transaction_id"`
+	Status           flexString `json:"status"`
+	ProcessingStatus flexString `json:"processing_status"`
+}
+
+func atoi(f flexString) int {
+	n, err := strconv.Atoi(string(f))
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// StatusCode — 1 ochiq, 2 yopildi, 3 o'chirildi (0 noma'lum).
+func (t Transaction) StatusCode() int { return atoi(t.Status) }
+
+// Stage — processing_status (0 noma'lum).
+func (t Transaction) Stage() int { return atoi(t.ProcessingStatus) }
+
+// Transaction — dash.getTransaction (bitta chek).
+func (c *Client) Transaction(ctx context.Context, id string) (*Transaction, error) {
+	q := url.Values{}
+	q.Set("transaction_id", id)
+	q.Set("status", "0") // hamma holatdagi (ochiq/yopiq/o'chirilgan)
+	var out []Transaction
+	if err := c.get(ctx, "dash.getTransaction", q, &out); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%w: dash.getTransaction: chek topilmadi", ErrUpstream)
+	}
+	return &out[0], nil
+}
+
+// Tablet — kassa apparati.
+type Tablet struct {
+	ID     flexString `json:"tablet_id"`
+	SpotID flexString `json:"spot_id"`
+}
+
+// TabletFor — filialning kassa apparati ID'si ("" - yo'q).
+func (c *Client) TabletFor(ctx context.Context, spotID string) (string, error) {
+	var out []Tablet
+	if err := c.get(ctx, "access.getTablets", nil, &out); err != nil {
+		return "", err
+	}
+	for _, t := range out {
+		if string(t.SpotID) == spotID {
+			return string(t.ID), nil
+		}
+	}
+	return "", nil
+}
+
+// SetDeliveryStage — transactions.updateTransaction: 40 yo'lda, 50 yetkazildi.
+func (c *Client) SetDeliveryStage(ctx context.Context, spotID, tabletID, transactionID string, stage int) error {
+	if stage != StageEnRoute && stage != StageDelivered {
+		return fmt.Errorf("poster: yetkazish bosqichi faqat 40/50: %d", stage)
+	}
+	var out struct {
+		ErrorCode json.Number `json:"error_code"`
+	}
+	if err := c.post(ctx, "transactions.updateTransaction", map[string]any{
+		"spot_id": spotID, "spot_tablet_id": tabletID, "transaction_id": transactionID, "processing_status": stage,
+	}, &out); err != nil {
+		return err
+	}
+	if out.ErrorCode != "" && out.ErrorCode != "0" {
+		return &APIError{Method: "transactions.updateTransaction", Message: "error_code " + string(out.ErrorCode)}
+	}
+	return nil
+}

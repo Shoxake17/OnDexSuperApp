@@ -118,17 +118,26 @@ func TestPGStoreRoundTrip(t *testing.T) {
 		t.Fatal("ikkinchi claim o'tdi")
 	}
 	op.State, op.ExternalID, op.PosterStatus, op.Attempts, op.Warning = kassa.PushSent, "55", 0, 1, "ogoh"
+	op.TransactionID, op.PosterStage, op.CheckStatus, op.PushedStage = "777", 20, 1, 40
 	op.NextAttemptAt = now.Add(time.Minute)
 	if err := st.SaveOrderPush(ctx, op); err != nil {
 		t.Fatal(err)
 	}
 	gp, err := st.GetOrderPush(ctx, kassa.ProviderPoster, oid)
-	if err != nil || gp.ExternalID != "55" || gp.Warning != "ogoh" || !gp.NextAttemptAt.Equal(now.Add(time.Minute)) {
+	if err != nil || gp.ExternalID != "55" || gp.Warning != "ogoh" || !gp.NextAttemptAt.Equal(now.Add(time.Minute)) ||
+		gp.TransactionID != "777" || gp.PosterStage != 20 || gp.CheckStatus != 1 || gp.PushedStage != 40 || gp.Done {
 		t.Fatalf("push: %+v %v", gp, err)
 	}
 	open, err := st.OpenOrderPushes(ctx, rid, kassa.ProviderPoster, now.Add(-time.Hour))
 	if err != nil || len(open) != 1 {
 		t.Fatalf("ochiq: %v %v", open, err)
+	}
+	gp.Done = true
+	if err := st.SaveOrderPush(ctx, *gp); err != nil {
+		t.Fatal(err)
+	}
+	if open, _ := st.OpenOrderPushes(ctx, rid, kassa.ProviderPoster, now.Add(-time.Hour)); len(open) != 0 {
+		t.Fatalf("tugagan yuborish ochiq ro'yxatda: %v", open)
 	}
 	list, err := st.OrderPushes(ctx, rid, kassa.ProviderPoster, 10)
 	if err != nil || len(list) != 1 {

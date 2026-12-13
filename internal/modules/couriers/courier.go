@@ -39,7 +39,12 @@ type Courier struct {
 	RestaurantID string  `json:"restaurant_id"`
 	Lat          float64 `json:"lat"`
 	Lng          float64 `json:"lng"`
-	Available    bool    `json:"available"` // online va bo'sh
+	// Available — kuryer LINIYADA (o'zi tanlagan holat). Faqat kuryerning
+	// o'zi (yoki uni bloklagan admin/restoran) o'zgartiradi - tizim hech
+	// qachon avtomatik liniyadan chiqarmaydi (ONDEXECOSY-659).
+	Available bool `json:"available"`
+	// Busy — faol yetkazmasi bor. Taklif faqat Available && !Busy kuryerga.
+	Busy bool `json:"busy"`
 	// Approved — superadmin tasdiqlagach true. Tasdiqlanmagan kuryer
 	// online bo'la olmaydi va unga taklif yuborilmaydi.
 	Approved bool `json:"approved"`
@@ -97,7 +102,10 @@ type Repository interface {
 		radiusMeters float64, maxAge time.Duration, limit int) ([]*Courier, error)
 	// SetName — kuryer ismi (restoran xodim yozuvini tahrirlaganda).
 	SetName(ctx context.Context, id, name string) error
+	// SetAvailable — kuryerning LINIYA holati (online). Bandlik o'zgarmaydi.
 	SetAvailable(ctx context.Context, id string, available bool) error
+	// Release — yetkazma yakunlandi: kuryer bo'shaydi (liniya holati o'zgarmaydi).
+	Release(ctx context.Context, id string) error
 	// ClaimIfAvailable — kuryerni ATOMIK ravishda band qiladi: faqat u
 	// HOZIR bo'sh bo'lsa `available=false` qiladi va `true` qaytaradi;
 	// allaqachon band bo'lsa hech narsa o'zgartirmay `false` qaytaradi.

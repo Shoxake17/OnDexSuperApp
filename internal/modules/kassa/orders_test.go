@@ -15,6 +15,59 @@ type fakeOrders struct {
 	mu       sync.Mutex
 	list     []OrderInfo
 	accepted []string
+	status   map[string]string // o'zgargan holatlar (yo'q bo'lsa OrderInfo.Status)
+}
+
+func (f *fakeOrders) cur(id string) string {
+	if st, ok := f.status[id]; ok {
+		return st
+	}
+	for _, o := range f.list {
+		if o.ID == id {
+			return o.Status
+		}
+	}
+	return ""
+}
+
+func (f *fakeOrders) set(id, st string) {
+	if f.status == nil {
+		f.status = map[string]string{}
+	}
+	f.status[id] = st
+}
+
+func (f *fakeOrders) Status(_ context.Context, id string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cur(id), nil
+}
+
+func (f *fakeOrders) Advance(_ context.Context, id, to string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.cur(id) == "created" {
+		f.accepted = append(f.accepted, id)
+	}
+	f.set(id, to)
+	return nil
+}
+
+func (f *fakeOrders) Reject(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.cur(id) != "created" {
+		return ErrNotAllowed
+	}
+	f.set(id, "rejected")
+	return nil
+}
+
+// SetStatus — kuryer/OnDex tomonidagi o'zgarish (sinov uchun).
+func (f *fakeOrders) SetStatus(id, st string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.set(id, st)
 }
 
 func (f *fakeOrders) Recent(_ context.Context, _ string, since time.Time) ([]OrderInfo, error) {
@@ -22,7 +75,7 @@ func (f *fakeOrders) Recent(_ context.Context, _ string, since time.Time) ([]Ord
 	defer f.mu.Unlock()
 	var out []OrderInfo
 	for _, o := range f.list {
-		if !o.CreatedAt.Before(since) {
+		if o.CreatedAt.After(since) {
 			out = append(out, o)
 		}
 	}
@@ -33,6 +86,7 @@ func (f *fakeOrders) Accept(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.accepted = append(f.accepted, id)
+	f.set(id, "accepted")
 	return nil
 }
 
@@ -68,6 +122,7 @@ func newOrderEnv(t *testing.T, ordersOn bool) *orderEnv {
 	}
 	// Birinchi aylanish faqat boshlanish nuqtasini yozadi.
 	e.s.SyncOrdersAll(ctx)
+	e.now = e.now.Add(time.Second)
 	return e
 }
 
@@ -213,34 +268,102 @@ func TestUnmappedProductsWarnOrSkip(t *testing.T) {
 	}
 }
 
-func TestPosterStatusAcceptsAndCancelWarns(t *testing.T) {
+// Poster'da bekor: yangi buyurtma OnDex'da rad etiladi; qabul qilingani -
+// ogohlantirish (OnDex qoidasi restoranga bekor qildirmaydi).
+func TestPosterCancelRejectsNewWarnsAccepted(t *testing.T) {
 	e := newOrderEnv(t, true)
 	e.addOrder(t, "6", nil)
-	e.addOrder(t, "7", nil)
-	e.tick(15 * time.Second)
+	e.addOrder(t, "7", func(o *OrderInfo) { o.Status = "accepted" })
+	e.tick(5 * time.Second)
 	if len(e.fp.created) != 2 {
 		t.Fatal("yuborilmadi")
 	}
 	e.fp.mu.Lock()
-	e.fp.incoming[0]["status"] = "1"
-	e.fp.incoming[1]["status"] = 7
+	e.fp.incoming[0]["status"] = 7
+	e.fp.incoming[1]["status"] = "7"
 	e.fp.mu.Unlock()
-	e.tick(15 * time.Second)
-	e.tick(15 * time.Second)
+	e.tick(5 * time.Second)
 
-	if len(e.orders.accepted) != 1 || e.orders.accepted[0] != "o-6" {
-		t.Fatalf("qabul: %v", e.orders.accepted)
+	if st, _ := e.orders.Status(context.Background(), "o-6"); st != "rejected" {
+		t.Fatalf("yangi buyurtma rad etilishi kerak edi: %s", st)
 	}
 	p7, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-7")
-	if p7.PosterStatus != poster.IncomingCanceled || !strings.Contains(p7.Warning, "bekor") {
-		t.Fatalf("bekor: %+v", p7)
+	if !p7.Done || !strings.Contains(p7.Warning, "bekor") {
+		t.Fatalf("qabul qilingan: %+v", p7)
 	}
-	list, _ := e.s.OrderPushes(context.Background(), "r1")
-	if len(list) != 2 {
-		t.Fatalf("ro'yxat: %d", len(list))
+	if st, _ := e.orders.Status(context.Background(), "o-7"); st != "accepted" {
+		t.Fatalf("qabul qilingan buyurtma o'zgarmasligi kerak: %s", st)
 	}
 }
 
+// To'liq oqim: Poster'da qabul -> tayyorlanmoqda -> tayyor; kuryer oldi ->
+// Poster'da "yo'lda"; yetkazildi -> "yetkazildi" va kuzatuv tugaydi.
+func TestFullFlowPosterAndOnDexInSync(t *testing.T) {
+	e := newOrderEnv(t, true)
+	e.addOrder(t, "10", nil)
+	e.tick(5 * time.Second)
+	tx := e.fp.accept(0)
+	e.tick(5 * time.Second)
+	st := func() string { s, _ := e.orders.Status(context.Background(), "o-10"); return s }
+	if st() != "accepted" {
+		t.Fatalf("qabul: %s", st())
+	}
+	e.fp.setTx(tx, 1, 20)
+	e.tick(5 * time.Second)
+	if st() != "preparing" {
+		t.Fatalf("tayyorlanmoqda: %s", st())
+	}
+	e.fp.setTx(tx, 1, 30)
+	e.tick(5 * time.Second)
+	if st() != "ready" {
+		t.Fatalf("tayyor: %s", st())
+	}
+	e.orders.SetStatus("o-10", "picked_up")
+	e.tick(5 * time.Second)
+	e.orders.SetStatus("o-10", "delivered")
+	e.tick(5 * time.Second)
+	e.tick(5 * time.Second)
+	if strings.Join(e.fp.stages, ",") != tx+":40,"+tx+":50" {
+		t.Fatalf("Poster'ga yozilgan bosqichlar: %v", e.fp.stages)
+	}
+	p, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-10")
+	if !p.Done || p.PushedStage != 50 || p.PosterStage != 30 {
+		t.Fatalf("holat: %+v", p)
+	}
+}
+
+// Chek to'landi (yopildi) - tayyorlash bosqichlari o'tkazib yuborilgan
+// bo'lsa ham OnDex'da "tayyor"; chek o'chirilsa (qabul qilingan) - ogohlantirish.
+func TestCheckClosedMeansReadyAndRemovedWarns(t *testing.T) {
+	e := newOrderEnv(t, true)
+	e.addOrder(t, "11", nil)
+	e.addOrder(t, "12", nil)
+	e.tick(5 * time.Second)
+	tx1, tx2 := e.fp.accept(0), e.fp.accept(1)
+	e.fp.setTx(tx1, 2, 60)
+	e.fp.setTx(tx2, 3, 70)
+	e.tick(5 * time.Second)
+	if s, _ := e.orders.Status(context.Background(), "o-11"); s != "ready" {
+		t.Fatalf("to'langan chek: %s", s)
+	}
+	p, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-12")
+	if !p.Done || !strings.Contains(p.Warning, "bekor") {
+		t.Fatalf("o'chirilgan chek: %+v", p)
+	}
+}
+
+// OnDex'da rad etilgan (Poster'da hali yangi) - kuzatuv tugaydi, ogohlantirish.
+func TestRejectedInOnDexStopsWatching(t *testing.T) {
+	e := newOrderEnv(t, true)
+	e.addOrder(t, "13", nil)
+	e.tick(5 * time.Second)
+	e.orders.SetStatus("o-13", "rejected")
+	e.tick(5 * time.Second)
+	p, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-13")
+	if !p.Done || !strings.Contains(p.Warning, "qo'lda bekor") {
+		t.Fatalf("holat: %+v", p)
+	}
+}
 func TestHasMarkerExact(t *testing.T) {
 	if hasMarker("OnDex #12 | Naqd", "OnDex #123") || !hasMarker("x | OnDex #123 | Naqd", "OnDex #123") ||
 		hasMarker("OnDex #123-4", "OnDex #123") || !hasMarker("OnDex #12-1 OnDex #12", "OnDex #12") {
