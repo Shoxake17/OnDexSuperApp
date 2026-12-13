@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -298,5 +299,61 @@ func TestCreateAppRejectsWeakKey(t *testing.T) {
 	f := newFixture(t)
 	if _, err := f.svc.CreateApp(context.Background(), "", "X", PlatformAndroid, "bm90LWEta2V5", "a"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("yaroqsiz kalit: %v", err)
+	}
+}
+
+// ONDEXECOSY-662: panel yamoq qancha qurilmaga yetganini ko'radi —
+// ishlayapti / kutilmoqda / yiqildi, 24 soatda faol, eski qurilma hisobsiz.
+func TestReleaseDevicesShowsRolloutProgress(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	rel := f.release(t, "1.0.0+1")
+	p := f.patch(t, "1.0.0+1", 1)
+	if _, err := f.svc.SetPatchState(ctx, p.ID, PatchActive, 100, p.Rev, "admin1"); err != nil {
+		t.Fatal(err)
+	}
+	ev := func(client, typ string) {
+		if err := f.svc.Report(ctx, Event{AppID: f.app.ID, Type: typ, PatchNumber: 1, Platform: PlatformAndroid,
+			ReleaseVersion: "1.0.0+1", Arch: "aarch64", ClientID: client}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Eski qurilma (40 kun oldin) — hisobga olinmaydi.
+	f.now = f.now.Add(-40 * 24 * time.Hour)
+	f.check(t, "1.0.0+1", "old", nil)
+	f.now = f.now.Add(40 * 24 * time.Hour)
+
+	f.check(t, "1.0.0+1", "a", nil) // taklif qilindi -> kutilmoqda
+	f.check(t, "1.0.0+1", "b", nil)
+	ev("b", EventInstall) // o'rnatdi
+	f.check(t, "1.0.0+1", "c", nil)
+	ev("c", EventInstallFailure)       // yiqildi
+	f.check(t, "1.0.0+1", "d", ptr(1)) // qayta ochildi, yamoqda
+
+	st, err := f.svc.ReleaseDevices(ctx, rel.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := st.Patches[1]
+	if st.Total != 4 || st.Active24h != 4 || got.Running != 2 || got.Pending != 1 || got.Failed != 1 || st.OnRelease != 2 {
+		t.Fatalf("holat: %+v %+v", st, got)
+	}
+	// 25 soatdan keyin a qayta tekshirdi — faol 1 ta.
+	f.now = f.now.Add(25 * time.Hour)
+	f.check(t, "1.0.0+1", "a", ptr(1))
+	st, _ = f.svc.ReleaseDevices(ctx, rel.ID)
+	if st.Active24h != 1 || st.Patches[1].Running != 3 || st.Patches[1].Pending != 0 {
+		t.Fatalf("keyin: %+v %+v", st, st.Patches[1])
+	}
+	if _, err := f.svc.ReleaseDevices(ctx, "yo'q"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("noma'lum reliz: %v", err)
+	}
+}
+
+// client_id o'zi saqlanmaydi — faqat xeshi.
+func TestDeviceKeyHidesClientID(t *testing.T) {
+	k := deviceKey("app", "client-123")
+	if strings.Contains(k, "client") || len(k) != 32 || k != deviceKey("app", "client-123") || k == deviceKey("app2", "client-123") {
+		t.Fatalf("kalit: %s", k)
 	}
 }

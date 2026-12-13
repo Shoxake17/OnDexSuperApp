@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -18,6 +20,10 @@ extension FlowApi on AdminApi {
 
   Future<List<Map<String, dynamic>>> flowPatches(String releaseId) async =>
       _list((await send('GET', '/admin/flow/releases/$releaseId/patches') as Map)['patches']);
+
+  /// Relizdagi qurilmalar: har yamoq nechtasida ishlayapti / kutilmoqda / yiqildi.
+  Future<Map<String, dynamic>> flowDevices(String releaseId) async =>
+      Map<String, dynamic>.from(await send('GET', '/admin/flow/releases/$releaseId/devices') as Map);
 
   Future<void> flowSetState(String patchId, String status, int rollout, int rev) =>
       guarded('POST', '/admin/flow/patches/$patchId/state',
@@ -60,13 +66,33 @@ class _FlowPageState extends State<FlowPage> {
   List<Map<String, dynamic>> _releases = [];
   String? _releaseId;
   List<Map<String, dynamic>> _patches = [];
+  Map<String, dynamic>? _devices;
   String? _error;
   bool _loading = true;
+  Timer? _poll;
 
   @override
   void initState() {
     super.initState();
     _loadApps();
+    // Sahifa ochiq turganda holat o'zi yangilanadi (yamoq tarqalishini kuzatish).
+    _poll = Timer.periodic(const Duration(seconds: 20), (_) => _refreshQuiet());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshQuiet() async {
+    if (_loading || _releaseId == null || !mounted) return;
+    try {
+      await _loadPatchesInner();
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Jim: keyingi aylanishda qayta urinadi, xato "Yangilash" tugmasida ko'rinadi.
+    }
   }
 
   Future<void> _run(Future<void> Function() f) async {
@@ -99,7 +125,27 @@ class _FlowPageState extends State<FlowPage> {
   }
 
   Future<void> _loadPatchesInner() async {
-    _patches = _releaseId == null ? [] : await api.flowPatches(_releaseId!);
+    final id = _releaseId;
+    if (id == null) {
+      _patches = [];
+      _devices = null;
+      return;
+    }
+    _patches = await api.flowPatches(id);
+    try {
+      _devices = await api.flowDevices(id);
+    } on ApiException catch (e) {
+      // Eski server (endpoint yo'q) - yamoqlar baribir ko'rinadi.
+      if (e.statusCode != 404) rethrow;
+      _devices = null;
+    }
+  }
+
+  int _devTotal() => (_devices?['total'] as num?)?.toInt() ?? 0;
+
+  Map<String, dynamic> _patchDevices(Object? number) {
+    final all = (_devices?['patches'] as Map?) ?? const {};
+    return Map<String, dynamic>.from((all['$number'] as Map?) ?? const {});
   }
 
   // ── Ilova qo'shish ──────────────────────────────────────────────────
@@ -281,7 +327,10 @@ class _FlowPageState extends State<FlowPage> {
             SizedBox(width: 260, child: _column('Relizlar', [for (final r in _releases) _releaseTile(r)],
                 empty: 'Reliz yo\'q — build_mobile.ps1 -Flow bilan yuboriladi')),
             const SizedBox(width: 16),
-            Expanded(child: _column('Yamoqlar', [for (final p in _patches) _patchCard(p)],
+            Expanded(child: _column('Yamoqlar', [
+              if (_devices != null) _devicesCard(),
+              for (final p in _patches) _patchCard(p),
+            ],
                 empty: _releaseId == null
                     ? 'Avval relizni tanlang'
                     : 'Bu relizga hali yamoq yo\'q.\n\n'
@@ -340,6 +389,79 @@ class _FlowPageState extends State<FlowPage> {
         }),
       );
 
+  /// Relizdagi qurilmalar umumiy holati.
+  Widget _devicesCard() {
+    final d = _devices!;
+    final total = _devTotal();
+    final active = (d['active_24h'] as num?)?.toInt() ?? 0;
+    final onRelease = (d['on_release'] as num?)?.toInt() ?? 0;
+    return Card(
+      key: const ValueKey('flow-devices'),
+      color: Colors.blueGrey.shade50,
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.phone_android, size: 20),
+            const SizedBox(width: 8),
+            Text('Shu relizdagi qurilmalar: $total',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const Spacer(),
+            Text('24 soatda faol: $active', style: const TextStyle(color: Colors.black87)),
+          ]),
+          const SizedBox(height: 4),
+          Text(
+            total == 0
+                ? 'Hali birorta qurilma tekshirmagan. Ilova ochilganda yangilanishni so\'raydi — '
+                    'telefonda ilovani to\'liq yopib qayta oching.'
+                : 'Yamoqsiz (toza reliz): $onRelease · oxirgi tekshiruv: ${_date(d['last_seen'])}'
+                    '\nOxirgi 30 kunda ko\'ringan qurilmalar. Sahifa har 20 soniyada yangilanadi.',
+            style: const TextStyle(fontSize: 12.5, color: Colors.black54),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  /// Yamoq qancha qurilmaga yetgani: ishlayapti (%), kutilmoqda, yiqildi.
+  Widget _patchReach(Map<String, dynamic> p) {
+    final total = _devTotal();
+    final pd = _patchDevices(p['number']);
+    final running = (pd['running'] as num?)?.toInt() ?? 0;
+    final pending = (pd['pending'] as num?)?.toInt() ?? 0;
+    final failed = (pd['failed'] as num?)?.toInt() ?? 0;
+    final pct = total == 0 ? 0 : (running * 100 / total).round();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Text('$pct%', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text('qurilmada ishlayapti ($running / $total)',
+                key: ValueKey('flow-reach-${p['number']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
+          ),
+        ]),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: total == 0 ? 0 : running / total,
+            minHeight: 8,
+            backgroundColor: Colors.grey.shade200,
+            color: Colors.green.shade600,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Kutilmoqda: $pending (yamoqni oldi — ilova qayta ochilganda ishlaydi) · Yiqildi: $failed',
+          style: TextStyle(fontSize: 12.5, color: failed > 0 ? Colors.red.shade700 : Colors.black54),
+        ),
+      ]),
+    );
+  }
+
   Widget _patchCard(Map<String, dynamic> p) {
     final status = '${p['status']}';
     final rollout = (p['rollout_percent'] as num?)?.toInt() ?? 0;
@@ -371,6 +493,7 @@ class _FlowPageState extends State<FlowPage> {
             '   ·   yaratilgan ${_date(p['created_at'])}',
             style: const TextStyle(fontSize: 12.5, color: Colors.black54),
           ),
+          if (_devices != null && status != 'draft') _patchReach(p),
           if (failures >= 3 && failRate >= 0.2)
             Container(
               margin: const EdgeInsets.only(top: 8),

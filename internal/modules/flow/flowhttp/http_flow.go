@@ -42,6 +42,7 @@ type HTTP struct {
 //	  POST /admin/flow/apps
 //	  GET  /admin/flow/apps/{id}/releases
 //	  GET  /admin/flow/releases/{id}/patches
+//	  GET  /admin/flow/releases/{id}/devices
 //	  POST /admin/flow/patches/{id}/state   {status, rollout_percent, rev}
 
 const flowPublishMaxBytes = 80 << 20
@@ -223,6 +224,19 @@ func (h *HTTP) RegisterFlowRoutes(mux *http.ServeMux) {
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"patches": list})
+	}))
+
+	// Relizdagi qurilmalar: har yamoq nechta qurilmada ishlayapti / kutilmoqda.
+	mux.HandleFunc("GET /admin/flow/releases/{id}/devices", h.Auth(adminOnly, func(w http.ResponseWriter, r *http.Request) {
+		if !h.flowReady(w) {
+			return
+		}
+		st, err := h.FlowSvc.ReleaseDevices(r.Context(), r.PathValue("id"))
+		if err != nil {
+			flowFail(w, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, st)
 	}))
 
 	mux.HandleFunc("POST /admin/flow/patches/{id}/state", h.Auth(adminOnly, h.AdminAction("flow.patch.state", true,

@@ -132,6 +132,43 @@ type PatchStats struct {
 	Failures  int64 `json:"failures"`
 }
 
+// Device — qurilma holati (yamoq qancha qurilmaga yetganini ko'rsatish
+// uchun). ID = sha256(app_id:client_id) — client_id o'zi saqlanmaydi.
+type Device struct {
+	AppID     string
+	ID        string
+	ReleaseID string
+	Arch      string
+	Patch     int // ishlayotgan yamoq (0 — toza reliz)
+	Offered   int // oxirgi taklif qilingan yamoq (0 — yo'q)
+	SeenAt    time.Time
+}
+
+// DeviceStats — relizdagi qurilmalar (oxirgi `DeviceWindow` ichida ko'ringan).
+type DeviceStats struct {
+	Total     int        `json:"total"`
+	Active24h int        `json:"active_24h"`
+	LastSeen  *time.Time `json:"last_seen,omitempty"`
+	// Patches — yamoq raqami -> holat.
+	Patches map[int]PatchDevices `json:"patches"`
+	// OnRelease — hech qaysi yamoqsiz (toza reliz) ishlayotganlar.
+	OnRelease int `json:"on_release"`
+}
+
+// PatchDevices — bitta yamoq bo'yicha qurilmalar.
+type PatchDevices struct {
+	// Running — hozir shu yamoqda ishlayapti.
+	Running int `json:"running"`
+	// Pending — yamoq taklif qilingan (yuklab olinmoqda yoki ilova qayta
+	// ochilishi kutilmoqda), lekin hali ishlamayapti.
+	Pending int `json:"pending"`
+	// Failed — shu yamoqni o'rnatish yiqilgan.
+	Failed int `json:"failed"`
+}
+
+// DeviceWindow — shu muddatda ko'rinmagan qurilma hisobga olinmaydi.
+const DeviceWindow = 30 * 24 * time.Hour
+
 // ── Qurilma protokoli (Shorebird updater bilan 1:1, `network.rs`) ─────────
 
 type CheckRequest struct {
@@ -200,4 +237,41 @@ type Store interface {
 	UpdatePatch(ctx context.Context, p *Patch) error
 	// AddStat — hisoblagichni oshiradi (kind: downloads|installs|failures).
 	AddStat(ctx context.Context, releaseID string, number int, kind string) error
+
+	// TouchDevice — qurilma yangilanishni tekshirdi (yozuv yaratadi/yangilaydi).
+	TouchDevice(ctx context.Context, d Device) error
+	// MarkDevice — hodisa: installed (patch=n) yoki failed (failed=n).
+	MarkDevice(ctx context.Context, appID, device string, number int, installed bool, at time.Time) error
+	// DeviceStats — relizdagi qurilmalar `since` dan beri ko'ringanlari.
+	DeviceStats(ctx context.Context, releaseID string, since, active time.Time) (DeviceStats, error)
+}
+
+// addDevice — bitta qurilmani statistikaga qo'shadi (PG va xotira ombori
+// bir xil hisoblashi uchun bitta joyda).
+func addDevice(st *DeviceStats, d Device, failed int, active time.Time) {
+	st.Total++
+	if !d.SeenAt.Before(active) {
+		st.Active24h++
+	}
+	if st.LastSeen == nil || d.SeenAt.After(*st.LastSeen) {
+		t := d.SeenAt
+		st.LastSeen = &t
+	}
+	if d.Patch == 0 {
+		st.OnRelease++
+	} else {
+		pd := st.Patches[d.Patch]
+		pd.Running++
+		st.Patches[d.Patch] = pd
+	}
+	if d.Offered > d.Patch && d.Offered != failed {
+		pd := st.Patches[d.Offered]
+		pd.Pending++
+		st.Patches[d.Offered] = pd
+	}
+	if failed > d.Patch {
+		pd := st.Patches[failed]
+		pd.Failed++
+		st.Patches[failed] = pd
+	}
 }

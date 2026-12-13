@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"sort"
 	"strings"
@@ -243,6 +244,18 @@ func (s *Service) Check(ctx context.Context, req CheckRequest) (CheckResponse, e
 		}
 	}
 	sort.Ints(none.RolledBackPatchNumbers)
+	cur, offered := 0, 0
+	if req.CurrentPatchNumber != nil && *req.CurrentPatchNumber > 0 {
+		cur = *req.CurrentPatchNumber
+	}
+	if best != nil {
+		offered = best.Number
+	}
+	// Panel uchun holat; xato yangilanishni to'xtatmaydi.
+	if err := s.d.Store.TouchDevice(ctx, Device{AppID: req.AppID, ID: deviceKey(req.AppID, req.ClientID),
+		ReleaseID: rel.ID, Arch: req.Arch, Patch: cur, Offered: offered, SeenAt: s.d.Now()}); err != nil {
+		slog.Warn("flow: qurilma holati yozilmadi", "err", err)
+	}
 	if best == nil {
 		return none, nil
 	}
@@ -265,7 +278,7 @@ func inRollout(clientID, patchID string, percent int) bool {
 	return int(binary.BigEndian.Uint32(sum[:4])%100) < percent
 }
 
-// Report — qurilma hodisasi. Faqat hisoblagich; client_id SAQLANMAYDI.
+// Report — qurilma hodisasi: hisoblagich va qurilma holati (client_id o'zi SAQLANMAYDI, faqat xeshi).
 func (s *Service) Report(ctx context.Context, e Event) error {
 	if !reAppID.MatchString(e.AppID) || e.PatchNumber < 1 || len(e.ReleaseVersion) > 128 {
 		return ErrInvalid
@@ -292,7 +305,31 @@ func (s *Service) Report(ctx context.Context, e Event) error {
 	if errors.Is(err, ErrNotFound) {
 		return nil
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if kind != "downloads" && reClientID.MatchString(e.ClientID) {
+		if err := s.d.Store.MarkDevice(ctx, e.AppID, deviceKey(e.AppID, e.ClientID), e.PatchNumber,
+			kind == "installs", s.d.Now()); err != nil {
+			slog.Warn("flow: qurilma hodisasi yozilmadi", "err", err)
+		}
+	}
+	return nil
+}
+
+// deviceKey — qurilma kaliti: client_id o'zi saqlanmaydi.
+func deviceKey(appID, clientID string) string {
+	sum := sha256.Sum256([]byte(appID + ":" + clientID))
+	return hex.EncodeToString(sum[:16])
+}
+
+// ReleaseDevices — panel: relizdagi qurilmalar va har yamoq qancha qurilmaga yetgani.
+func (s *Service) ReleaseDevices(ctx context.Context, releaseID string) (DeviceStats, error) {
+	if _, err := s.d.Store.GetRelease(ctx, releaseID); err != nil {
+		return DeviceStats{}, err
+	}
+	now := s.d.Now()
+	return s.d.Store.DeviceStats(ctx, releaseID, now.Add(-DeviceWindow), now.Add(-24*time.Hour))
 }
 
 // ── Nashr (vosita -> server, imzolangan) ─────────────────────────────────

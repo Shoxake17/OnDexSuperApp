@@ -135,6 +135,19 @@ func TestFlowOTA(t *testing.T) {
 	if len(ps.Patches) != 1 || ps.Patches[0].Stats.Installs != 1 {
 		t.Fatalf("statistika: %+v", ps.Patches)
 	}
+	// ── Panel: yamoq qancha qurilmaga yetgani (client_id javobda yo'q)
+	devPath := "/admin/flow/releases/" + rels.Releases[0].ID + "/devices"
+	w.Do(t, nil, "GET", devPath, nil).Expect(t, 401)
+	var dev flow.DeviceStats
+	resp := w.Do(t, w.Admin, "GET", devPath, nil).Expect(t, 200)
+	resp.JSON(t, &dev)
+	if dev.Total != 1 || dev.Patches[1].Running != 1 || dev.OnRelease != 0 {
+		t.Fatalf("qurilmalar: %+v", dev)
+	}
+	if bytes.Contains(resp.Body, []byte("qurilma-1")) {
+		t.Fatal("client_id panelga chiqdi")
+	}
+	w.Do(t, w.Admin, "GET", "/admin/flow/releases/yoq/devices", nil).Expect(t, 404)
 
 	// ── Orqaga qaytarish qurilmaga yetadi
 	w.Do(t, w.Admin.WithReason("e2e: qaytarish"), "POST", statePath, map[string]any{"status": "rolled_back", "rev": patch.Rev}).Expect(t, 200)
