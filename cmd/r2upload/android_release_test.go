@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -81,5 +82,18 @@ func TestPubspecVersion(t *testing.T) {
 	v, err := pubspecVersion(p)
 	if err != nil || v != "0.2.2+14" {
 		t.Fatalf("%q %v", v, err)
+	}
+}
+
+// Imzosiz yoki noto'g'ri imzoli APK R2'ga tegishdan OLDIN rad etiladi:
+// aks holda ilovalar uni rad etib, hech kim yangilanmasdi (ONDEXECOSY-663).
+func TestAndroidReleaseNeedsSignature(t *testing.T) {
+	apk := writeZip(t, "AndroidManifest.xml", "classes.dex")
+	t.Setenv("R2_PUBLIC_URL", "")
+	for _, sig := range []string{"", "AAAA"} {
+		err := publishAndroidRelease(apk, "0.1.9+9", "ondexgo", sig, 0)
+		if err == nil || !strings.Contains(err.Error(), "imzo") {
+			t.Fatalf("imzo %q: imzo xatosi kutilgan, keldi %v", sig, err)
+		}
 	}
 }

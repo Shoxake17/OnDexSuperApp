@@ -147,4 +147,6 @@ tasks.matching { it.name.startsWith("process") && it.name.endsWith("ReleaseManif
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // FileProvider - ilova o'zini yangilashi (MainActivity, ONDEXECOSY-663).
+    implementation("androidx.core:core-ktx:1.13.1")
 }

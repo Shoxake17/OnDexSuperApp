@@ -180,6 +180,10 @@ class CourierApp extends StatelessWidget {
           indicatorColor: kBrandColor.withValues(alpha: 0.14),
         ),
       ),
+      // Yangi APK chiqsa ilovaning o'zi taklif qiladi va o'rnatadi - saytdan
+      // qo'lda yuklash shart emas (ONDEXECOSY-663). Dart o'zgarishlari esa
+      // avvalgidek OnDexFlow yamog'i bilan sezdirmasdan keladi.
+      builder: (context, child) => AppUpdateGate(channel: 'ondexgo', child: child!),
       home: const _Root(),
     );
   }

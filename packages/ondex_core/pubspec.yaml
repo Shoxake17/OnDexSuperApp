@@ -21,6 +21,9 @@ dependencies:
   # kompilyatsiya qilinadi — `src/maps/` dagi shartli eksportga qarang).
   web: ^1.1.2
   passkeys: 2.24.2
+  # Ilova o'zini yangilashi: APK imzosi Ed25519 (`src/app_update/`,
+  # ONDEXECOSY-663). ondex_support (panellar) bilan bir xil versiya.
+  cryptography: ^2.9.0
 
 dev_dependencies:
   flutter_test:

@@ -13,6 +13,10 @@
 //
 //	go run ./cmd/panelsign -keygen
 //	go run ./cmd/panelsign -channel admin-win -version 0.1.17+17 -zip F:\OndexProd\arxiv\OnDex-Admin-0.1.17_17-win-x64.zip
+//	go run ./cmd/panelsign -channel ondexgo -version 0.1.9+9 -zip F:\OndexProd\apk\courier_app-0.1.9_9.apk [-min-build 9]
+//
+// Mobil ilova (android, ondexgo, ondexpro) APK'si ham shu kalit bilan, lekin
+// boshqa xabar shaklida imzolanadi (`panelupdate.AppMessage`, ONDEXECOSY-663).
 package main
 
 import (
@@ -38,16 +42,17 @@ func main() {
 	keygen := flag.Bool("keygen", false, "yangi kalit juftligini yaratish (mavjud bo'lsa ustidan yozmaydi)")
 	channel := flag.String("channel", "", "admin-win yoki restoran-win")
 	version := flag.String("version", "", "X.Y.Z+N")
-	zipPath := flag.String("zip", "", "panel zip fayli")
+	zipPath := flag.String("zip", "", "panel zip yoki ilova APK fayli")
+	minBuild := flag.Int("min-build", 0, "faqat APK: shundan eski build'lar MAJBURIY yangilanadi (0 - majburiy emas)")
 	flag.Parse()
 
-	if err := run(*keyPath, *keygen, *channel, *version, *zipPath); err != nil {
+	if err := run(*keyPath, *keygen, *channel, *version, *zipPath, *minBuild); err != nil {
 		fmt.Fprintln(os.Stderr, "XATO:", err)
 		os.Exit(1)
 	}
 }
 
-func run(keyPath string, keygen bool, channel, version, zipPath string) error {
+func run(keyPath string, keygen bool, channel, version, zipPath string, minBuild int) error {
 	if keygen {
 		if _, err := os.Stat(keyPath); err == nil {
 			return fmt.Errorf("%s allaqachon bor - ustidan yozilmaydi (eski panellar yangi kalitni tanimaydi)", keyPath)
@@ -91,15 +96,31 @@ func run(keyPath string, keygen bool, channel, version, zipPath string) error {
 	}
 	digest := hex.EncodeToString(h.Sum(nil))
 
-	msg, err := panelupdate.Message(channel, version, digest)
+	isApp := panelupdate.APKChannels[channel]
+	var msg []byte
+	if isApp {
+		msg, err = panelupdate.AppMessage(channel, version, digest, minBuild)
+	} else {
+		if minBuild != 0 {
+			return errors.New("-min-build faqat APK kanallari uchun")
+		}
+		msg, err = panelupdate.Message(channel, version, digest)
+	}
 	if err != nil {
 		return err
 	}
-	sig := ed25519.Sign(priv, msg)
-	if !panelupdate.Verify(channel, version, digest, base64.StdEncoding.EncodeToString(sig)) {
-		return errors.New("imzo panelga joylangan ochiq kalit bilan mos emas - kalit almashganmi?")
+	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(priv, msg))
+	ok := panelupdate.Verify(channel, version, digest, sig)
+	if isApp {
+		ok = panelupdate.VerifyApp(channel, version, digest, minBuild, sig)
+	}
+	if !ok {
+		return errors.New("imzo ilovalarga joylangan ochiq kalit bilan mos emas - kalit almashganmi?")
 	}
 	fmt.Println("SHA-256 :", digest)
-	fmt.Println("Imzo    :", base64.StdEncoding.EncodeToString(sig))
+	if isApp {
+		fmt.Println("MinBuild:", minBuild)
+	}
+	fmt.Println("Imzo    :", sig)
 	return nil
 }

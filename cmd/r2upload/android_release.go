@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"chustapp/internal/kit/panelupdate"
 	"chustapp/internal/modules/media/images"
 )
 
@@ -71,11 +72,17 @@ var releaseVersionRe = regexp.MustCompile(`^(\d+\.\d+\.\d+)\+(\d+)$`)
 
 // androidManifest — `releases/android/latest.json`.
 type androidManifest struct {
-	Version     string `json:"version"`
-	Build       int    `json:"build"`
-	URL         string `json:"url"`
-	SizeBytes   int64  `json:"size_bytes"`
-	SHA256      string `json:"sha256"`
+	Version   string `json:"version"`
+	Build     int    `json:"build"`
+	URL       string `json:"url"`
+	SizeBytes int64  `json:"size_bytes"`
+	SHA256    string `json:"sha256"`
+	// Signature — Ed25519 (`panelupdate.AppMessage`): ilova ichidagi
+	// yangilovchi imzosiz yoki noto'g'ri imzoli APK'ni O'RNATMAYDI
+	// (ONDEXECOSY-663).
+	Signature string `json:"signature"`
+	// MinBuild — shundan eski build'lar majburiy yangilanadi (0 - yo'q).
+	MinBuild    int    `json:"min_build"`
 	PublishedAt string `json:"published_at"`
 }
 
@@ -143,7 +150,7 @@ func fileSHA256(path string) (string, error) {
 }
 
 // publishAndroidRelease — APK va manifestni R2 ga joylaydi.
-func publishAndroidRelease(apkPath, version, channel string) error {
+func publishAndroidRelease(apkPath, version, channel, signature string, minBuild int) error {
 	ch, err := channelByName(channel)
 	if err != nil {
 		return err
@@ -176,6 +183,13 @@ func publishAndroidRelease(apkPath, version, channel string) error {
 	digest, err := fileSHA256(apkPath)
 	if err != nil {
 		return err
+	}
+	// Imzo R2'ga tegishdan OLDIN: noto'g'ri imzoli reliz joylansa ilovalar
+	// uni rad etadi va hech kim yangilanmaydi.
+	signature = strings.TrimSpace(signature)
+	if !panelupdate.VerifyApp(channel, fmt.Sprintf("%s+%d", semver, build), digest, minBuild, signature) {
+		return errors.New("imzo noto'g'ri yoki yo'q (-signature): `go run ./cmd/panelsign -channel " + channel +
+			" -version X.Y.Z+N -zip <apk> [-min-build N]` bilan shu APK, versiya va min_build'ga imzolang")
 	}
 
 	// 2026-11-20: lokal `.env` dev bucket'ga (r2.dev) yo'naltirilgan edi —
@@ -210,6 +224,7 @@ func publishAndroidRelease(apkPath, version, channel string) error {
 
 	body, err := json.MarshalIndent(androidManifest{
 		Version: semver, Build: build, URL: url, SizeBytes: info.Size(), SHA256: digest,
+		Signature: signature, MinBuild: minBuild,
 		PublishedAt: time.Now().UTC().Format(time.RFC3339),
 	}, "", "  ")
 	if err != nil {
