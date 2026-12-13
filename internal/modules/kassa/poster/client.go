@@ -445,6 +445,7 @@ type Transaction struct {
 	ID               flexString `json:"transaction_id"`
 	Status           flexString `json:"status"`
 	ProcessingStatus flexString `json:"processing_status"`
+	Comment          string     `json:"transaction_comment"`
 }
 
 func atoi(f flexString) int {
@@ -514,6 +515,100 @@ func (c *Client) SetDeliveryStage(ctx context.Context, spotID, tabletID, transac
 	}
 	if out.ErrorCode != "" && out.ErrorCode != "0" {
 		return &APIError{Method: "transactions.updateTransaction", Message: "error_code " + string(out.ErrorCode)}
+	}
+	return nil
+}
+
+// ── To'g'ridan-to'g'ri chek (POST /api/orders) ─────────────────────────
+// Hujjat: dev.joinposter.com/docs/v3/web/transactions/createOrder
+// (2026-12-13 da o'qilgan va prod'da sinalgan: chek 13). Onlayn
+// buyurtmadan farqi: autoAccept=true bilan chek DARHOL qabul qilingan
+// holda ochiladi - restoran OnDex panelida qabul qilganda ishlatiladi
+// (onlayn buyurtmani API orqali qabul qilib bo'lmaydi).
+//
+// DIQQAT: bu metodda pul SO'MDA (tiyinda emas): sinovda price 18000 ->
+// chek summasi 1800000 tiyin.
+
+// OrderProduct — chek qatori.
+type OrderProduct struct {
+	ID    string  `json:"id"`
+	Count int     `json:"count"`
+	Price float64 `json:"price,omitempty"` // so'm
+}
+
+// OrderAddress — yetkazish manzili.
+type OrderAddress struct {
+	Street         string  `json:"street,omitempty"`
+	AdditionalInfo string  `json:"additionalInfo,omitempty"`
+	Comment        string  `json:"comment,omitempty"`
+	Lat            float64 `json:"lat,omitempty"`
+	Lng            float64 `json:"lng,omitempty"`
+}
+
+// OrderClient — mijoz (Poster telefon bo'yicha topadi yoki yaratadi).
+type OrderClient struct {
+	FirstName string        `json:"firstName,omitempty"`
+	Phone     string        `json:"phone,omitempty"`
+	Address   *OrderAddress `json:"address,omitempty"`
+}
+
+// OrderDelivery — yetkazish narxi (so'm).
+type OrderDelivery struct {
+	DeliveryPrice float64 `json:"deliveryPrice"`
+}
+
+// OrderRequest — POST /api/orders tanasi.
+type OrderRequest struct {
+	SpotID      string         `json:"spotId"`
+	ServiceMode int            `json:"serviceMode"`
+	AutoAccept  bool           `json:"autoAccept"`
+	Client      *OrderClient   `json:"client,omitempty"`
+	Comment     string         `json:"comment,omitempty"`
+	Products    []OrderProduct `json:"products"`
+	Delivery    *OrderDelivery `json:"delivery,omitempty"`
+}
+
+// CreateOrder — Poster'da chek yaratadi, chek ID'sini qaytaradi.
+func (c *Client) CreateOrder(ctx context.Context, req OrderRequest) (string, error) {
+	var out struct {
+		ID flexString `json:"id"`
+	}
+	if err := c.post(ctx, "orders", req, &out); err != nil {
+		return "", err
+	}
+	if out.ID == "" || out.ID == "0" {
+		return "", fmt.Errorf("%w: orders: chek ID'si yo'q", ErrUpstream)
+	}
+	return string(out.ID), nil
+}
+
+// Transactions — dash.getTransactions: [from, to] kunlaridagi hamma cheklar
+// (javobsiz qolgan yaratishni izohdagi belgi bo'yicha topish uchun).
+func (c *Client) Transactions(ctx context.Context, from, to time.Time) ([]Transaction, error) {
+	q := url.Values{}
+	q.Set("dateFrom", from.Format("20060102"))
+	q.Set("dateTo", to.Format("20060102"))
+	q.Set("status", "0")
+	var out []Transaction
+	if err := c.get(ctx, "dash.getTransactions", q, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// RemoveTransaction — transactions.removeTransaction (chek "o'chirildi", 70).
+func (c *Client) RemoveTransaction(ctx context.Context, tabletID, transactionID string) error {
+	var out struct {
+		ErrCode json.Number `json:"err_code"`
+	}
+	form := url.Values{}
+	form.Set("spot_tablet_id", tabletID)
+	form.Set("transaction_id", transactionID)
+	if err := c.postForm(ctx, "transactions.removeTransaction", form, &out); err != nil {
+		return err
+	}
+	if out.ErrCode != "" && out.ErrCode != "0" {
+		return &APIError{Method: "transactions.removeTransaction", Message: "err_code " + string(out.ErrCode)}
 	}
 	return nil
 }

@@ -124,6 +124,34 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 		httpx.WriteJSON(w, http.StatusOK, res)
 	}))
 
+	// ONDEXECOSY-673: buyurtma qayerda qabul qilinadi ("poster" / "ondex").
+	mux.HandleFunc("PUT /v2/kassa/poster/accept-in", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, _, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		var in struct {
+			AcceptIn string `json:"accept_in"`
+		}
+		dec := json.NewDecoder(io.LimitReader(r.Body, 1<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil {
+			httpx.Error(w, http.StatusBadRequest, errors.New("so'rov tanasi noto'g'ri"))
+			return
+		}
+		err := h.Svc.SetAcceptIn(r.Context(), rid, in.AcceptIn)
+		switch {
+		case errors.Is(err, kassa.ErrInvalid):
+			httpx.Error(w, http.StatusBadRequest, errors.New(`accept_in faqat "poster" yoki "ondex"`))
+		case err != nil:
+			writeErr(w, err)
+		default:
+			slog.Warn("kassa: qabul qilish joyi o'zgardi", "restaurant", rid, "accept_in", in.AcceptIn,
+				"by", identity.ClaimsFrom(r).Subject)
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+
 	h.registerOrders(mux)
 }
 

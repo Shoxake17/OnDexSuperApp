@@ -109,6 +109,7 @@ func TestModuleKassa(t *testing.T) {
 	}
 
 	kassaOrders(t, w, base, byName["Kapuchino"]["id"].(string))
+	kassaAcceptInOnDex(t, w, base, byName["Kapuchino"]["id"].(string))
 
 	w.Poster.SetProducts(PosterProduct("101", "Kapuchino", "Ichimliklar", 2700000, true))
 	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
@@ -233,4 +234,85 @@ func kassaOrders(t *testing.T, w *World, base, productID string) {
 			t.Fatalf("panelda Poster bosqichi: %+v", it)
 		}
 	}
+}
+
+// kassaAcceptInOnDex (ONDEXECOSY-673): "OnDex panelida qabul qilish" rejimi.
+//   - noto'g'ri qiymat 400, ulanmagan restoran 409, A uchun 204 va holatda ko'rinadi;
+//   - yaratilganda Poster'ga hech narsa tushmaydi (onlayn buyurtma ham, chek ham);
+//   - OnDex'da qabul qilingach Poster'da BITTA qabul qilingan chek ochiladi:
+//     filial, taom, soni, narx SO'MDA, izohda raqam;
+//   - OnDex'da rad etilgan buyurtma Poster'ga umuman tushmaydi;
+//   - qabul qilingandan keyin OnDex'da bekor bo'lsa chek o'chiriladi.
+func kassaAcceptInOnDex(t *testing.T, w *World, base, productID string) {
+	t.Helper()
+	ctx := context.Background()
+	svc := w.api.KassaSvc
+
+	w.Do(t, w.Owner, "PUT", base+"/accept-in", map[string]any{"accept_in": "kassir"}).Expect(t, 400)
+	w.Do(t, w.Owner, "PUT", base+"/accept-in", map[string]any{"accept_in": "ondex", "x": 1}).Expect(t, 400)
+	w.Do(t, w.OwnerB, "PUT", base+"/accept-in", map[string]any{"accept_in": "ondex"}).Expect(t, 409)
+	w.Do(t, w.Customer, "PUT", base+"/accept-in", map[string]any{"accept_in": "ondex"}).Expect(t, 403)
+	w.Do(t, w.Owner, "PUT", base+"/accept-in", map[string]any{"accept_in": "ondex"}).Expect(t, 204)
+	var st struct {
+		Connection *kassa.Connection `json:"connection"`
+	}
+	w.Do(t, w.Owner, "GET", base, nil).Expect(t, 200).JSON(t, &st)
+	if st.Connection == nil || st.Connection.AcceptIn != kassa.AcceptInOnDex {
+		t.Fatalf("accept_in holatda: %+v", st.Connection)
+	}
+	incoming := len(w.Poster.IncomingOrders())
+
+	w.Advance(time.Second)
+	o := w.PlaceOrder(t, w.Customer, Cart(productID, 3), "cash", "e2e-kassa-ondex-1")
+	oid, _ := o["id"].(string)
+	svc.SyncOrdersAll(ctx)
+	if n, c := len(w.Poster.IncomingOrders()), len(w.Poster.CreatedChecks()); n != incoming || c != 0 {
+		t.Fatalf("qabul qilinmagan buyurtma Poster'ga tushmasligi kerak: onlayn %d, chek %d", n-incoming, c)
+	}
+	w.Accept(t, oid)
+	svc.SyncOrdersAll(ctx)
+	svc.SyncOrdersAll(ctx)
+	checks := w.Poster.CreatedChecks()
+	if len(checks) != 1 || len(w.Poster.IncomingOrders()) != incoming {
+		t.Fatalf("qabul qilingach bitta chek ochilishi kerak: chek %d, onlayn +%d", len(checks), len(w.Poster.IncomingOrders())-incoming)
+	}
+	ch := checks[0]
+	prods, _ := ch["products"].([]any)
+	if ch["spotId"] != "1" || ch["autoAccept"] != true || len(prods) != 1 {
+		t.Fatalf("chek so'rovi: %+v", ch)
+	}
+	line, _ := prods[0].(map[string]any)
+	if line["id"] != "101" || line["count"] != float64(3) || line["price"] != float64(25000) {
+		t.Fatalf("chek qatori (narx so'mda): %+v", line)
+	}
+	if c, _ := ch["comment"].(string); !strings.Contains(c, "OnDex #"+o["order_number"].(string)) {
+		t.Fatalf("izohda raqam yo'q: %q", c)
+	}
+	var ol struct {
+		Items []kassa.OrderPush `json:"items"`
+	}
+	w.Do(t, w.Owner, "GET", base+"/orders", nil).Expect(t, 200).JSON(t, &ol)
+	if len(ol.Items) == 0 || ol.Items[0].OrderID != oid || ol.Items[0].State != kassa.PushSent || ol.Items[0].PosterStatus != 1 {
+		t.Fatalf("panelda qabul qilingan chek: %+v", ol.Items)
+	}
+
+	// Rad etilgan buyurtma Poster'ga tushmaydi.
+	w.Advance(time.Second)
+	rj := w.PlaceOrder(t, w.Customer, Cart(productID, 1), "cash", "e2e-kassa-ondex-rej")
+	rjID, _ := rj["id"].(string)
+	w.Transition(t, w.Owner, rjID, "rejected")
+	svc.SyncOrdersAll(ctx)
+	if c := len(w.Poster.CreatedChecks()); c != 1 {
+		t.Fatalf("rad etilgan buyurtma chek bo'lmasligi kerak: %d", c)
+	}
+
+	// Qabul qilingandan keyin bekor - chek o'chiriladi.
+	// Qabul qilingan buyurtmani restoran bekor qila olmaydi - admin (qo'llab-quvvatlash).
+	w.Do(t, w.Admin.WithReason("e2e: kassa chekini bekor"), "POST", "/orders/"+oid+"/transition",
+		map[string]any{"to": "cancelled"}).Expect(t, 200)
+	svc.SyncOrdersAll(ctx)
+	if c := w.Poster.CreatedChecks()[0]; c["check_status"] != 3 {
+		t.Fatalf("OnDex'da bekor bo'lgan buyurtma cheki o'chirilishi kerak: %+v", c)
+	}
+	w.Do(t, w.Owner, "PUT", base+"/accept-in", map[string]any{"accept_in": "poster"}).Expect(t, 204)
 }

@@ -36,6 +36,12 @@ func (m *MemStore) SaveConnection(_ context.Context, c Connection) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	k := key(c.RestaurantID, c.Provider)
+	if old, ok := m.conns[k]; ok {
+		c.AcceptIn = old.AcceptIn // faqat SetAcceptIn o'zgartiradi (pgstore bilan bir xil)
+	}
+	if c.AcceptIn == "" {
+		c.AcceptIn = AcceptInPoster
+	}
 	if old, ok := m.conns[k]; ok && !old.OrdersFrom.IsZero() {
 		c.OrdersFrom = old.OrdersFrom // bir marta yoziladi (pgstore bilan bir xil)
 	}
@@ -159,4 +165,17 @@ func (m *MemStore) OpenOrderPushes(_ context.Context, restaurantID, provider str
 		}
 	}
 	return out, nil
+}
+
+func (m *MemStore) SetAcceptIn(_ context.Context, restaurantID, provider, acceptIn string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := key(restaurantID, provider)
+	c, ok := m.conns[k]
+	if !ok {
+		return ErrNotFound
+	}
+	c.AcceptIn = acceptIn
+	m.conns[k] = c
+	return nil
 }

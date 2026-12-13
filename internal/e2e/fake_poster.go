@@ -26,6 +26,21 @@ type FakePoster struct {
 	Calls    map[string]int
 	// Incoming — Poster'ga tushgan onlayn buyurtmalar (so'rov tanasi + holat).
 	Incoming []map[string]any
+	// Checks — POST /api/orders bilan to'g'ridan-to'g'ri ochilgan cheklar
+	// (OnDex panelida qabul qilish rejimi).
+	Checks []map[string]any
+}
+
+// CreatedChecks — to'g'ridan-to'g'ri ochilgan cheklar nusxasi.
+func (f *FakePoster) CreatedChecks() []map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]map[string]any(nil), f.Checks...)
+}
+
+// all — chek qidirish uchun onlayn buyurtmalar va cheklar (qulf ostida).
+func (f *FakePoster) all() []map[string]any {
+	return append(append([]map[string]any(nil), f.Incoming...), f.Checks...)
 }
 
 // IncomingOrders — tushgan buyurtmalar nusxasi.
@@ -121,7 +136,7 @@ func (w *World) posterURL(t *testing.T) string {
 			}
 			_ = json.NewEncoder(rw).Encode(map[string]any{"response": out})
 		case "dash.getTransaction":
-			for _, io := range f.Incoming {
+			for _, io := range f.all() {
 				if io["transaction_id"] != nil && io["transaction_id"] == r.URL.Query().Get("transaction_id") {
 					_ = json.NewEncoder(rw).Encode(map[string]any{"response": []map[string]any{{
 						"transaction_id": io["transaction_id"], "status": io["check_status"], "processing_status": io["stage"]}}})
@@ -137,7 +152,7 @@ func (w *World) posterURL(t *testing.T) string {
 				_ = json.NewEncoder(rw).Encode(map[string]any{"error": 32, "message": "processing_status is undefined"})
 				return
 			}
-			for _, io := range f.Incoming {
+			for _, io := range f.all() {
 				if io["transaction_id"] == r.PostForm.Get("transaction_id") {
 					n, _ := strconv.Atoi(r.PostForm.Get("processing_status"))
 					io["pushed_stage"] = n
@@ -145,11 +160,52 @@ func (w *World) posterURL(t *testing.T) string {
 			}
 			_ = json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"error_code": 0}})
 		default:
-			rw.WriteHeader(http.StatusNotFound)
+			if !f.serveChecks(rw, r, method) {
+				rw.WriteHeader(http.StatusNotFound)
+			}
 		}
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+// serveChecks — to'g'ridan-to'g'ri cheklar (OnDex panelida qabul qilish rejimi). Qulf ostida.
+func (f *FakePoster) serveChecks(rw http.ResponseWriter, r *http.Request, method string) bool {
+	switch method {
+	case "orders":
+		// Hujjat misoli (createOrder): camelCase, pul so'mda, autoAccept.
+		var req map[string]any
+		if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil || req["spotId"] == nil {
+			_ = json.NewEncoder(rw).Encode(map[string]any{"error": 32, "message": "bad request"})
+			return true
+		}
+		id := itoa(int64(9000 + len(f.Checks)))
+		req["transaction_id"], req["check_status"], req["stage"] = id, 1, 10
+		f.Checks = append(f.Checks, req)
+		n, _ := strconv.Atoi(id)
+		_ = json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"id": n, "status": 1}})
+	case "dash.getTransactions":
+		out := []map[string]any{}
+		for _, c := range f.Checks {
+			out = append(out, map[string]any{"transaction_id": c["transaction_id"], "status": itoa(int64(c["check_status"].(int))),
+				"processing_status": itoa(int64(c["stage"].(int))), "transaction_comment": c["comment"]})
+		}
+		_ = json.NewEncoder(rw).Encode(map[string]any{"response": out})
+	case "transactions.removeTransaction":
+		if r.Method != http.MethodPost || r.ParseForm() != nil || r.PostForm.Get("spot_tablet_id") != "1" {
+			_ = json.NewEncoder(rw).Encode(map[string]any{"error": 32, "message": "bad request"})
+			return true
+		}
+		for _, c := range f.all() {
+			if c["transaction_id"] == r.PostForm.Get("transaction_id") {
+				c["check_status"], c["stage"] = 3, 70
+			}
+		}
+		_ = json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"err_code": 0}})
+	default:
+		return false
+	}
+	return true
 }
 
 // posterImageClient — Poster rasm serverining (joinposter.com/upload/...)
