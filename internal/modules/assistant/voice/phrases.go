@@ -71,6 +71,56 @@ func ManeuverFromGoogle(m string) Maneuver {
 	return ""
 }
 
+// ManeuverFromOSRM — OSRM manevri (OnDexMap `/v1/route?steps=true`);
+// aytilmaydigan bo'lsa (jo'nash, yetib kelish, ko'cha nomi almashishi, to'g'ri
+// davom etish, aylanmadan chiqish) — "".
+func ManeuverFromOSRM(typ, modifier string) Maneuver {
+	turn := func() Maneuver {
+		switch modifier {
+		case "right":
+			return Right
+		case "left":
+			return Left
+		case "slight right":
+			return SlightRight
+		case "slight left":
+			return SlightLeft
+		case "sharp right":
+			return SharpRight
+		case "sharp left":
+			return SharpLeft
+		case "uturn":
+			return UTurn
+		}
+		return ""
+	}
+	keep := func() Maneuver {
+		switch modifier {
+		case "right", "slight right", "sharp right":
+			return KeepRight
+		case "left", "slight left", "sharp left":
+			return KeepLeft
+		}
+		return ""
+	}
+	switch typ {
+	case "turn", "end of road", "on ramp", "off ramp", "roundabout turn":
+		return turn()
+	case "fork", "merge":
+		return keep()
+	case "continue":
+		// Yo'l chorrahada aniq buriladi (yumshoq egilish aytilmaydi).
+		switch m := turn(); m {
+		case Right, Left, SharpRight, SharpLeft, UTurn:
+			return m
+		}
+		return ""
+	case "roundabout", "rotary":
+		return Roundabout
+	}
+	return ""
+}
+
 // Bucket — manevrgacha masofa bosqichi.
 type Bucket string
 

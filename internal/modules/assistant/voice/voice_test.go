@@ -300,3 +300,22 @@ func TestGeminiSynthesize(t *testing.T) {
 		t.Fatalf("xato matnida kalit bo'lmasligi kerak: %v", err)
 	}
 }
+
+func TestManeuverFromOSRM(t *testing.T) {
+	type in struct{ typ, mod string }
+	for c, want := range map[in]Maneuver{
+		{"turn", "right"}: Right, {"turn", "sharp left"}: SharpLeft, {"turn", "slight right"}: SlightRight,
+		{"turn", "uturn"}: UTurn, {"end of road", "left"}: Left, {"off ramp", "slight left"}: SlightLeft,
+		{"fork", "slight right"}: KeepRight, {"fork", "left"}: KeepLeft, {"merge", "slight left"}: KeepLeft,
+		{"roundabout", "straight"}: Roundabout, {"rotary", "right"}: Roundabout,
+		{"roundabout turn", "left"}: Left, {"continue", "left"}: Left,
+		// Aytilmaydi:
+		{"continue", "straight"}: "", {"continue", "slight left"}: "", {"new name", "right"}: "",
+		{"depart", "right"}: "", {"arrive", "left"}: "", {"exit roundabout", "right"}: "",
+		{"turn", "straight"}: "", {"fork", "straight"}: "", {"notification", "right"}: "", {"", ""}: "",
+	} {
+		if got := ManeuverFromOSRM(c.typ, c.mod); got != want {
+			t.Errorf("%q/%q: kutilgan %q, keldi %q", c.typ, c.mod, want, got)
+		}
+	}
+}

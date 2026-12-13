@@ -133,3 +133,24 @@ func TestNotCoveredDoesNotTripBreaker(t *testing.T) {
 		}
 	}
 }
+
+// OnDexMap'dan OSRM manevrlari so'raladi (steps=true) va o'qiladi.
+func TestRouteRequestsAndParsesSteps(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("steps") != "true" {
+			t.Errorf("steps=true so'ralmadi: %s", r.URL)
+		}
+		_, _ = w.Write([]byte(`{"distance_m":500,"duration_s":60,"geometry":{"coordinates":[[71.2,41.0],[71.21,41.01]]},
+			"steps":[{"type":"turn","modifier":"left","lat":41.005,"lng":71.205,"distance_m":250.4,"name":"Navoiy"},
+			{"type":"roundabout","modifier":"straight","exit":3,"lat":41.008,"lng":71.208,"distance_m":90}]}`))
+	}))
+	defer srv.Close()
+	got, err := New(srv.URL).Route(context.Background(), Point{41.0, 71.2}, Point{41.01, 71.21})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Steps) != 2 || got.Steps[0].Modifier != "left" || got.Steps[0].Name != "Navoiy" ||
+		got.Steps[1].Exit != 3 || got.Steps[0].Lat != 41.005 {
+		t.Fatalf("manevrlar noto'g'ri: %+v", got.Steps)
+	}
+}

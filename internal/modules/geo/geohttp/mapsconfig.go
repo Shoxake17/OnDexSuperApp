@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"chustapp/internal/kit/httpx"
+	"chustapp/internal/modules/assistant/voice"
 	"chustapp/internal/modules/geo/mapprovider"
 	"chustapp/internal/modules/geo/ondexmap"
 	"chustapp/internal/modules/identity/users"
@@ -350,12 +351,37 @@ func (h *HTTP) directionsOndexThenGoogle(ctx context.Context, from, to tracking.
 	return googleDirections(ctx, from, to, mode)
 }
 
+// osrmSteps — OSRM manevrlaridan aytiladiganlari. Aytilmaydigan bosqich
+// (ko'cha nomi almashishi, to'g'ri davom etish) masofasi oldingi aytiladigan
+// manevrga qo'shiladi: "keyingi burilishgacha" masofa to'g'ri qoladi.
+func osrmSteps(in []ondexmap.Step) []RouteStep {
+	out := make([]RouteStep, 0, len(in))
+	for _, s := range in {
+		m := voice.ManeuverFromOSRM(s.Type, s.Modifier)
+		if m == "" {
+			if len(out) > 0 {
+				out[len(out)-1].DistanceMeters += int(math.Round(s.DistanceM))
+			}
+			continue
+		}
+		exit := 0
+		if m == voice.Roundabout {
+			exit = s.Exit
+		}
+		out = append(out, RouteStep{
+			Maneuver: string(m), Lat: s.Lat, Lng: s.Lng,
+			DistanceMeters: int(math.Round(s.DistanceM)), Name: s.Name, Exit: exit,
+		})
+	}
+	return out
+}
+
 // ondexDirections — OnDexMap `/v1/route` ni `DirectionsResult` ga aylantiradi.
 //
 // OnDexMap marshruti faqat avtomobil (OSRM driving) uchun: piyoda va
 // velosiped vaqti masofadan hisoblanadi. Burilishlar (ovozli yo'l ko'rsatish)
-// OSRM `steps` siz keladi, shuning uchun chiziq shaklidan chiqariladi
-// (`synthesizeSteps`).
+// OSRM `steps` dan; eski OnDexMap ularni bermasa chiziq shaklidan
+// (`SynthesizeSteps`).
 func ondexDirections(ctx context.Context, api ondexmap.API, from, to tracking.Point, mode string) (DirectionsResult, error) {
 	r, err := api.Route(ctx,
 		ondexmap.Point{Lat: from.Lat, Lng: from.Lng},
@@ -374,7 +400,11 @@ func ondexDirections(ctx context.Context, api ondexmap.API, from, to tracking.Po
 	case "bicycling":
 		dur = r.DistanceM / bikeSpeedMS
 	}
-	steps := SynthesizeSteps(pts)
+	// OSRM'ning haqiqiy manevrlari; eski OnDexMap bermasa - chiziq shaklidan.
+	steps := osrmSteps(r.Steps)
+	if len(r.Steps) == 0 {
+		steps = SynthesizeSteps(pts)
+	}
 	if len(steps) > maxRouteSteps {
 		steps = steps[:maxRouteSteps]
 	}
