@@ -323,6 +323,45 @@ func TestRouteOndexSynthesizesStepsAndModes(t *testing.T) {
 	}
 }
 
+// OnDexMap OSRM manevrlarini bersa - chiziq shaklidan taxmin qilinmaydi:
+// aytilmaydigan bosqich masofasi oldingi manevrga qo'shiladi, nom va aylanma
+// chiqishi ilovaga yetadi.
+func TestRouteOndexUsesOSRMSteps(t *testing.T) {
+	od := &fakeOndex{route: ondexmap.Route{
+		Points:    []ondexmap.Point{{Lat: 41, Lng: 71.2}, {Lat: 41.01, Lng: 71.21}},
+		DistanceM: 1000, DurationS: 120,
+		Steps: []ondexmap.Step{
+			{Type: "depart", Lat: 41, Lng: 71.2, DistanceM: 200},
+			{Type: "turn", Modifier: "left", Lat: 41.002, Lng: 71.2, DistanceM: 300.4, Name: "Navoiy"},
+			{Type: "new name", Modifier: "straight", Lat: 41.004, Lng: 71.203, DistanceM: 100},
+			{Type: "roundabout", Modifier: "right", Exit: 2, Lat: 41.006, Lng: 71.205, DistanceM: 400, Name: "Bobur"},
+			{Type: "arrive", Lat: 41.01, Lng: 71.21},
+		},
+	}}
+	h, tok := mapsServer(t, mapprovider.OndexMap, od)
+	w := do(t, h, "GET", "/geocode/route?origin_lat=41&origin_lng=71.2&dest_lat=41.01&dest_lng=71.21", tok, "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	var r struct {
+		Steps []geohttp.RouteStep `json:"steps"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &r); err != nil {
+		t.Fatal(err)
+	}
+	want := []geohttp.RouteStep{
+		{Maneuver: "left", Lat: 41.002, Lng: 71.2, DistanceMeters: 400, Name: "Navoiy"},
+		{Maneuver: "roundabout", Lat: 41.006, Lng: 71.205, DistanceMeters: 400, Name: "Bobur", Exit: 2},
+	}
+	if len(r.Steps) != len(want) {
+		t.Fatalf("manevrlar: %+v", r.Steps)
+	}
+	for i := range want {
+		if r.Steps[i] != want[i] {
+			t.Errorf("%d: kutilgan %+v, keldi %+v", i, want[i], r.Steps[i])
+		}
+	}
+}
 func TestRouteOndexFailureWithoutGoogleKeepsRealReason(t *testing.T) {
 	t.Setenv("GOOGLE_GEOCODING_API_KEY", "")
 	q := "/geocode/route?origin_lat=41&origin_lng=71.2&dest_lat=41.01&dest_lng=71.21"

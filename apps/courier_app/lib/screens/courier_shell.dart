@@ -22,6 +22,7 @@ import '../route_throttle.dart';
 import '../theme.dart';
 import '../voice_navigation.dart';
 import '../widgets/courier_panel.dart';
+import '../widgets/nav_banner.dart';
 import '../widgets/order_cards.dart';
 import '../widgets/slide_to_confirm.dart';
 import 'login_screen.dart';
@@ -130,6 +131,10 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
   // ---- Ovozli yo'l ko'rsatish (Kore ovozi, `voice_navigation.dart`) ----
   final _voiceNav = VoiceNavigator();
   final _voicePlayer = AudioPlayer();
+  // Ekrandagi "keyingi burilish" paneli (ovoz o'chiq bo'lsa ham).
+  final _navUpcoming = ValueNotifier<NavUpcoming?>(null);
+  // Ovoz bo'laklari xotirada: har ibora uchun asset qayta o'qilmaydi.
+  final _voiceClips = <String, Uint8List>{};
   // Har yangi ibora oldingisini to'xtatadi (bo'laklar orasida tekshiriladi).
   int _cueSeq = 0;
   bool _voiceEnabled = true;
@@ -412,6 +417,7 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
     if (reporter != null) unawaited(reporter.stop());
     _offerPlayer.dispose();
     _voicePlayer.dispose();
+    _navUpcoming.dispose();
     _countdown.dispose();
     super.dispose();
   }
@@ -932,6 +938,7 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
     _routeThrottle.reset();
     // Buyurtma tugadi — ovozli yo'l ko'rsatish va tezkor GPS o'chadi.
     _voiceNav.reset();
+    _navUpcoming.value = null;
     _arrivalClip = null;
     _arrivalClipOrderId = null;
     unawaited(_voicePlayer.stop());
@@ -960,9 +967,17 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
 
   /// Har GPS nuqtasida: aytiladigan ibora bo'lsa — aytadi.
   void _speakNavigation(LatLng position) {
-    if (!_voiceEnabled || _activeOrder == null) return;
+    if (_activeOrder == null) return;
     final cue = _voiceNav.update(position, DateTime.now());
-    if (cue != null) unawaited(_playCue(cue));
+    _navUpcoming.value = _voiceNav.upcoming;
+    if (_voiceEnabled && cue != null) unawaited(_playCue(cue));
+  }
+
+  Future<Uint8List> _voiceClip(String key) async {
+    final cached = _voiceClips[key];
+    if (cached != null) return cached;
+    final data = await rootBundle.load('assets/voice/$key.wav');
+    return _voiceClips[key] = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
   }
 
   Future<void> _playCue(NavCue cue) async {
@@ -974,7 +989,16 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
         await _voicePlayer.play(BytesSource(clip, mimeType: 'audio/wav'));
         return;
       }
-      // Bo'laklar ketma-ket: "Ikki yuz metrdan keyin" + "O'ngga buriling."
+      // "Ikki yuz metrdan keyin" + "O'ngga buriling" — BITTA faylga qo'shilib
+      // bir marta chalinadi (alohida chalinganda ikkinchisi jim qolardi).
+      final parts = <Uint8List>[for (final key in cue.assetKeys) await _voiceClip(key)];
+      if (seq != _cueSeq || !mounted) return;
+      final joined = joinWav(parts);
+      if (joined != null) {
+        await _voicePlayer.play(BytesSource(joined, mimeType: 'audio/wav'));
+        return;
+      }
+      // Format mos kelmadi — zaxira: ketma-ket.
       for (final key in cue.assetKeys) {
         if (seq != _cueSeq || !mounted) return;
         final done = _voicePlayer.onPlayerComplete.first;
@@ -1494,6 +1518,19 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
                 ),
               ),
             ),
+            // Keyingi burilish: strelka, masofa, ko'cha (faqat faol buyurtmada).
+            if (_activeOrder != null)
+              Positioned(
+                left: 12,
+                right: 68,
+                top: topInset,
+                child: ValueListenableBuilder<NavUpcoming?>(
+                  valueListenable: _navUpcoming,
+                  builder: (context, up, _) => up == null
+                      ? const SizedBox.shrink()
+                      : PointerInterceptor(child: NavBanner(upcoming: up)),
+                ),
+              ),
             // Ovozli yo'l ko'rsatishni o'chirish/yoqish (faqat faol buyurtmada).
             if (_activeOrder != null)
               Positioned(

@@ -149,7 +149,14 @@ class CourierApi extends ApiClient {
           final lat = s['lat'];
           final lng = s['lng'];
           if (m is String && lat is num && lng is num && lat.isFinite && lng.isFinite) {
-            steps.add(NavStep(m, LatLng(lat.toDouble(), lng.toDouble())));
+            final name = s['name'];
+            final exit = s['exit'];
+            steps.add(NavStep(
+              m,
+              LatLng(lat.toDouble(), lng.toDouble()),
+              name: name is String ? name : '',
+              exit: exit is num ? exit.toInt() : 0,
+            ));
           }
         }
       }

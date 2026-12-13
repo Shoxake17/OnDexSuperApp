@@ -37,6 +37,10 @@ type RouteStep struct {
 	Lat            float64 `json:"lat"`
 	Lng            float64 `json:"lng"`
 	DistanceMeters int     `json:"distance_meters"`
+	// Name — burilishdan keyingi ko'cha (ekranda ko'rsatiladi); Exit —
+	// aylanma yo'ldagi chiqish raqami. Ikkalasi faqat OnDexMap (OSRM) yo'lida.
+	Name string `json:"name,omitempty"`
+	Exit int    `json:"exit,omitempty"`
 }
 
 // maxRouteSteps — javobdagi eng ko'p manevr (shahar ichi yo'li uchun juda ko'p).

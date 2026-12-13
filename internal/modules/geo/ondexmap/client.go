@@ -82,11 +82,27 @@ type Place struct {
 	Text string `json:"text"`
 }
 
-// Route — marshrut: nuqtalar, masofa (m), vaqt (s).
+// Route — marshrut: nuqtalar, masofa (m), vaqt (s) va OSRM burilishlari.
 type Route struct {
 	Points    []Point
 	DistanceM float64
 	DurationS float64
+	// Steps — OSRM manevrlari (`steps=true`). Eski OnDexMap ularni bermaydi —
+	// bo'sh bo'lsa burilishlar chiziq shaklidan chiqariladi.
+	Steps []Step
+}
+
+// Step — OSRM manevri: turi (turn, roundabout, fork...), yo'nalish (right,
+// slight left...), aylanma chiqishi, bajariladigan nuqta, keyingi manevrgacha
+// masofa (m) va ko'cha nomi.
+type Step struct {
+	Type      string  `json:"type"`
+	Modifier  string  `json:"modifier"`
+	Exit      int     `json:"exit"`
+	Lat       float64 `json:"lat"`
+	Lng       float64 `json:"lng"`
+	DistanceM float64 `json:"distance_m"`
+	Name      string  `json:"name"`
 }
 
 // API — ChustApp ishlatadigan OnDexMap amallari. Testlarda soxtasi beriladi.
@@ -155,6 +171,7 @@ func (c *Client) Route(ctx context.Context, from, to Point) (Route, error) {
 		"from_lng": {strconv.FormatFloat(from.Lng, 'f', 6, 64)},
 		"to_lat":   {strconv.FormatFloat(to.Lat, 'f', 6, 64)},
 		"to_lng":   {strconv.FormatFloat(to.Lng, 'f', 6, 64)},
+		"steps":    {"true"},
 	}
 	var raw struct {
 		DistanceM float64 `json:"distance_m"`
@@ -162,6 +179,7 @@ func (c *Client) Route(ctx context.Context, from, to Point) (Route, error) {
 		Geometry  struct {
 			Coordinates [][]float64 `json:"coordinates"`
 		} `json:"geometry"`
+		Steps []Step `json:"steps"`
 	}
 	if err := c.get(ctx, "/v1/route?"+v.Encode(), &raw); err != nil {
 		return Route{}, err
@@ -176,7 +194,7 @@ func (c *Client) Route(ctx context.Context, from, to Point) (Route, error) {
 		// Bo'sh geometriya — "yo'l bor" deb aldamasdan Google'ga o'tamiz.
 		return Route{}, fmt.Errorf("%w: marshrut geometriyasi bo'sh", ErrUnavailable)
 	}
-	return Route{Points: pts, DistanceM: raw.DistanceM, DurationS: raw.DurationS}, nil
+	return Route{Points: pts, DistanceM: raw.DistanceM, DurationS: raw.DurationS, Steps: raw.Steps}, nil
 }
 
 // get — bitta GET so'rov: to'xtatgich, vaqt/hajm chegarasi va xatolarni

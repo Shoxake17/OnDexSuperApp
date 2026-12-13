@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 
 import 'route_throttle.dart' show metersBetween;
@@ -48,7 +51,89 @@ List<String> allVoiceAssetKeys() => [
 class NavStep {
   final String maneuver;
   final LatLng point;
-  const NavStep(this.maneuver, this.point);
+
+  /// Burilishdan keyingi ko'cha (OnDexMap/OSRM); bo'sh bo'lishi mumkin.
+  final String name;
+
+  /// Aylanma yo'ldagi chiqish raqami (0 — noma'lum).
+  final int exit;
+  const NavStep(this.maneuver, this.point, {this.name = '', this.exit = 0});
+}
+
+/// Bir xil formatdagi (PCM WAV) bo'laklarni BITTA WAV faylga qo'shadi.
+///
+/// Bo'laklar ketma-ket alohida chalinganda ikkinchisi ("O'ngga buriling")
+/// ba'zi qurilmalarda jim qolardi — kuryer faqat "200 metrdan keyin"ni
+/// eshitardi. Bitta fayl bitta chalinadi, bo'linmaydi. Format mos kelmasa
+/// yoki fayl buzuq bo'lsa — `null` (chaqiruvchi ketma-ket chalishga o'tadi).
+Uint8List? joinWav(List<Uint8List> parts) {
+  if (parts.isEmpty) return null;
+  Uint8List? fmt;
+  final pcm = <Uint8List>[];
+  for (final b in parts) {
+    if (b.length < 12) return null;
+    final d = ByteData.sublistView(b);
+    if (String.fromCharCodes(b, 0, 4) != 'RIFF' || String.fromCharCodes(b, 8, 12) != 'WAVE') return null;
+    Uint8List? f;
+    Uint8List? data;
+    var off = 12;
+    while (off + 8 <= b.length) {
+      final id = String.fromCharCodes(b, off, off + 4);
+      final size = d.getUint32(off + 4, Endian.little);
+      final end = math.min(off + 8 + size, b.length);
+      if (id == 'fmt ') f = Uint8List.sublistView(b, off + 8, end);
+      if (id == 'data') data = Uint8List.sublistView(b, off + 8, end);
+      off = off + 8 + size + (size & 1);
+    }
+    if (f == null || data == null || f.length < 16) return null;
+    if (fmt == null) {
+      fmt = f;
+    } else if (!_sameBytes(fmt.sublist(0, 16), f.sublist(0, 16))) {
+      return null;
+    }
+    pcm.add(data);
+  }
+  final dataLen = pcm.fold<int>(0, (s, p) => s + p.length);
+  final out = BytesBuilder(copy: false);
+  final h = ByteData(12 + 8 + fmt!.length + 8);
+  void tag(int at, String s) {
+    for (var i = 0; i < 4; i++) {
+      h.setUint8(at + i, s.codeUnitAt(i));
+    }
+  }
+
+  tag(0, 'RIFF');
+  h.setUint32(4, 4 + 8 + fmt.length + 8 + dataLen, Endian.little);
+  tag(8, 'WAVE');
+  tag(12, 'fmt ');
+  h.setUint32(16, fmt.length, Endian.little);
+  out.add(h.buffer.asUint8List(0, 20));
+  out.add(fmt);
+  final tail = ByteData(8);
+  for (var i = 0; i < 4; i++) {
+    tail.setUint8(i, 'data'.codeUnitAt(i));
+  }
+  tail.setUint32(4, dataLen, Endian.little);
+  out.add(tail.buffer.asUint8List());
+  for (final p in pcm) {
+    out.add(p);
+  }
+  return out.toBytes();
+}
+
+bool _sameBytes(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// Ekrandagi "keyingi burilish" paneli uchun: manevr va ungacha masofa.
+class NavUpcoming {
+  final NavStep step;
+  final double meters;
+  const NavUpcoming(this.step, this.meters);
 }
 
 class NavCue {
@@ -82,7 +167,11 @@ class VoiceNavigator {
   bool _arrived = false;
   DateTime? _lastCueAt;
 
+  /// Keyingi bajariladigan manevr va ungacha masofa (oxirgi `update` bo'yicha).
+  NavUpcoming? upcoming;
+
   void reset() {
+    upcoming = null;
     _steps = const [];
     _next = 0;
     _closest = double.infinity;
@@ -114,10 +203,14 @@ class VoiceNavigator {
   NavCue? update(LatLng position, DateTime now) {
     final dest = _destination;
     final target = _target;
-    if (dest == null || target == null || _arrived) return null;
+    if (dest == null || target == null || _arrived) {
+      upcoming = null;
+      return null;
+    }
 
     if (metersBetween(position, dest) <= arrivalMeters) {
       _arrived = true;
+      upcoming = null;
       _lastCueAt = now;
       return target == NavTarget.restaurant
           ? const NavCue([kArrivedRestaurantKey], arrivedAtRestaurant: true)
@@ -135,10 +228,14 @@ class VoiceNavigator {
       _next++;
       _closest = double.infinity;
     }
-    if (_next >= _steps.length) return null;
+    if (_next >= _steps.length) {
+      upcoming = null;
+      return null;
+    }
 
     final step = _steps[_next];
     final d = metersBetween(position, step.point);
+    upcoming = NavUpcoming(step, d);
     var level = 0;
     for (var i = 0; i < _levelMeters.length; i++) {
       if (d <= _levelMeters[i]) level = i + 1;
