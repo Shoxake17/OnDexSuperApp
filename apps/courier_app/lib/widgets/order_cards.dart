@@ -16,10 +16,11 @@ import '../theme.dart';
 
 /// Xarita ustidagi dumaloq tugma (3D, joriy joylashuv).
 class MapRoundButton extends StatelessWidget {
-  const MapRoundButton({super.key, required this.icon, required this.onTap, this.tooltip});
+  const MapRoundButton({super.key, required this.icon, required this.onTap, this.tooltip, this.onLongPress});
 
   final IconData icon;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final String? tooltip;
 
   @override
@@ -31,6 +32,7 @@ class MapRoundButton extends StatelessWidget {
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.all(11),
           child: Icon(icon, size: 22, color: kInk),
