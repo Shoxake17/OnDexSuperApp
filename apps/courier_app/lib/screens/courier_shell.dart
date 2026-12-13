@@ -1014,6 +1014,11 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
       // bir marta chalinadi (alohida chalinganda ikkinchisi jim qolardi).
       final parts = <Uint8List>[for (final key in cue.assetKeys) await _voiceClip(key)];
       if (seq != _cueSeq || !mounted) return;
+      // Eskirgan ibora aytilmaydi: panel boshqa burilishga o'tgan bo'lsa
+      // (ONDEXECOSY-665 - "110 m chapga" ustida "o'ngga" eshitilardi).
+      final point = cue.stepPoint;
+      final up = _voiceNav.upcoming;
+      if (point != null && (up == null || metersBetween(up.step.point, point) > 15)) return;
       final joined = joinWav(parts);
       if (joined != null) {
         await _voicePlayer.play(BytesSource(joined, mimeType: 'audio/wav'));
@@ -1061,14 +1066,15 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
     });
     _simLastCue.value = null;
     _simTimer?.cancel();
-    _simTimer = Timer.periodic(const Duration(seconds: 1), (_) => _simTick());
+    // Yarim soniyalik qadam: 4x da ham burilish nuqtasidan sakrab o'tmaydi.
+    _simTimer = Timer.periodic(const Duration(milliseconds: 500), (_) => _simTick());
     unawaited(_animateTo(sim.position, 17));
   }
 
   void _simTick() {
     final sim = _sim;
     if (sim == null || !mounted) return;
-    final pos = sim.advance(Duration(seconds: _simSpeed));
+    final pos = sim.advance(Duration(milliseconds: 500 * _simSpeed));
     setState(() {
       _myPosition = pos;
       _trimRoute();
@@ -1076,7 +1082,7 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
     unawaited(_updateRoute());
     _speakNavigation(pos);
     // Kamera har 3 soniyada virtual kuryerga ergashadi.
-    if (++_simTicks % 3 == 0) unawaited(_animateTo(pos, _currentZoom));
+    if (++_simTicks % 6 == 0) unawaited(_animateTo(pos, _currentZoom));
   }
 
   void _stopSimulation() {

@@ -38,19 +38,47 @@ void main() {
     expect(n.update(north(1310), at(10)), isNull);
   });
 
-  test('iboralar orasi kamida 4 soniya — keyinroq aytiladi, yo\'qolmaydi', () {
+  test('yaqin ketma-ket burilishlar birga: "Hozir chapga buriling. O\'ngga buriling"', () {
     final n = VoiceNavigator()
       ..setRoute(
         steps: [NavStep('left', north(200)), NavStep('right', north(260))],
         destination: dest,
         target: NavTarget.customer,
       );
-    expect(n.update(north(160), at(0))?.assetKeys, ['dist_now', 'man_left']);
-    // Chap burilish bajarildi; o'ng burilishgacha 80 m ("200 m" bosqichi),
-    // lekin oldingi iboradan 4 s o'tmagan — aytilmaydi.
+    final first = n.update(north(160), at(0));
+    expect(first?.assetKeys, ['dist_now', 'man_left', 'man_right']);
+    expect(first?.stepPoint, north(200));
+    // Chap burilish bajarildi; o'ng burilish allaqachon aytilgan - "200 m"
+    // qaytarilmaydi.
     expect(n.update(north(180), at(1)), isNull);
-    // 4 s o'tdi, burilishgacha 55 m — eng yaqin bosqich ("hozir") aytiladi.
-    expect(n.update(north(205), at(4))?.assetKeys, ['dist_now', 'man_right']);
+    // Burilishgacha 55 m - "Hozir o'ngga" (yangi burilish 4 s kutmaydi).
+    expect(n.update(north(205), at(2))?.assetKeys, ['dist_now', 'man_right']);
+  });
+
+  test('masofa bo\'lagi faqat haqiqiy masofaga mos bo\'lsa: 110 m da "200 metrdan keyin" emas', () {
+    final n = VoiceNavigator()
+      ..setRoute(steps: [NavStep('left', north(1110))], destination: dest, target: NavTarget.customer);
+    expect(n.update(north(1000), at(0))?.assetKeys, ['man_left']); // 110 m
+    expect(n.update(north(1060), at(10))?.assetKeys, ['dist_now', 'man_left']); // 50 m
+    final far = VoiceNavigator()
+      ..setRoute(steps: [NavStep('right', north(1300))], destination: dest, target: NavTarget.customer);
+    expect(far.update(north(1000), at(0))?.assetKeys, ['man_right']); // 300 m: "500 m" ham, "200 m" ham noto'g'ri
+    expect(far.update(north(1060), at(10))?.assetKeys, ['dist_m200', 'man_right']); // 240 m
+  });
+
+  test('"Hozir" va yangi burilish 4 soniya kutmaydi, bir burilish ogohlantirishlari kutadi', () {
+    final n = VoiceNavigator()
+      ..setRoute(
+        steps: [NavStep('left', north(800)), NavStep('right', north(1240))],
+        destination: dest,
+        target: NavTarget.customer,
+      );
+    expect(n.update(north(240), at(0))?.assetKeys, ['dist_m500', 'man_left']); // 560 m
+    expect(n.update(north(560), at(2)), isNull); // 240 m ("200 m"), lekin 2 s - kutadi
+    expect(n.update(north(565), at(4))?.assetKeys, ['dist_m200', 'man_left']); // 235 m
+    expect(n.update(north(750), at(5))?.assetKeys, ['dist_now', 'man_left']); // 50 m - darhol
+    // Chap bajarildi; o'ng burilish 440 m - darhol, kutilmaydi.
+    expect(n.update(north(800), at(6))?.assetKeys, ['dist_m500', 'man_right']);
   });
 
   test('marshrut yangilansa o\'sha burilish qayta aytilmaydi', () {

@@ -66,14 +66,15 @@ void main() {
     }
     final said = cues.map((c) => c.join('+')).toList();
 
-    // Burilish iborasi DOIM ikki bo'lak: masofa + yo'nalish (yo'nalishsiz
-    // "200 metrdan keyin" yolg'iz aytilmaydi).
-    for (final c in cues.where((c) => c.first.startsWith('dist_'))) {
-      expect(c, hasLength(2), reason: said.join('\n'));
-      expect(c.last, startsWith('man_'), reason: said.join('\n'));
+    // Burilish iborasida DOIM yo'nalish bor (yo'nalishsiz "200 metrdan keyin"
+    // yolg'iz aytilmaydi); masofa bo'lagi bo'lsa - birinchi.
+    for (final c in cues.where((c) => c.first != kArrivedCustomerKey)) {
+      expect(c.where((k) => k.startsWith('man_')), isNotEmpty, reason: said.join('\n'));
+      expect(c.skip(1).every((k) => k.startsWith('man_')), isTrue, reason: said.join('\n'));
     }
-    // Har burilish oldidan "Hozir ..." aytiladi (oxirgi ibora - yetib kelish).
-    expect(said.where((s) => s.startsWith('dist_now+')).map((s) => s.split('+').last).toList(),
+    // Har burilish oldidan "Hozir ..." aytiladi: o'ng, o'ng, chap, o'ng, chap,
+    // o'ng (yaqin ikkinchisi birinchisiga qo'shilishi mumkin).
+    expect(said.where((s) => s.startsWith('dist_now+')).map((s) => s.split('+')[1]).toList(),
         ['man_right', 'man_right', 'man_left', 'man_right', 'man_left', 'man_right'],
         reason: said.join('\n'));
     expect(said.where((s) => s.contains('man_left')), isNotEmpty);
@@ -85,4 +86,39 @@ void main() {
     expect(cueLabel(const NavCue(['dist_now', 'man_left'])), 'Hozir chapga buriling');
     expect(cueLabel(const NavCue([kArrivedCustomerKey])), 'Mijozga yetib keldingiz');
   });
+
+  // ONDEXECOSY-665: panelda "110 m chapga", ovozda "200 metrdan keyin
+  // o'ngga" bo'lmasligi - har tezlikda, yarim soniyalik qadam bilan.
+  for (final speed in [1, 2, 4]) {
+    test('x$speed: ibora aytilgan paytda panel bilan bir xil burilish va mos masofa', () {
+      final nav = VoiceNavigator()..setRoute(steps: steps, destination: path.last, target: NavTarget.customer);
+      final sim = NavSimulator(path);
+      final t0 = DateTime(2026, 12, 13);
+      const ranges = {'dist_km1': (750.0, 1200.0), 'dist_m500': (375.0, 600.0), 'dist_m200': (150.0, 260.0)};
+      final turnsSaid = <String>[];
+      var arrived = false;
+      for (var i = 0; i < 4000 && !arrived; i++) {
+        final pos = sim.advance(Duration(milliseconds: 500 * speed));
+        final cue = nav.update(pos, t0.add(Duration(milliseconds: 500 * i)));
+        if (cue == null) continue;
+        if (cue.assetKeys.first == kArrivedCustomerKey) {
+          arrived = true;
+          continue;
+        }
+        final up = nav.upcoming!;
+        expect(metersBetween(up.step.point, cue.stepPoint!), lessThan(1));
+        final man = cue.assetKeys.firstWhere((k) => k.startsWith('man_'));
+        expect(man, 'man_${up.step.maneuver}', reason: 'ovoz va panel boshqa burilish');
+        final range = ranges[cue.assetKeys.first];
+        if (range != null) {
+          expect(up.meters, inInclusiveRange(range.$1, range.$2), reason: '${cue.assetKeys} ${up.meters.round()} m');
+        }
+        if (cue.assetKeys.first == 'dist_now') turnsSaid.addAll(cue.assetKeys.skip(1));
+      }
+      expect(arrived, isTrue);
+      // Oltita burilishning har biri "Hozir ..." da (yolg'iz yoki qo'shib) aytiladi.
+      expect(turnsSaid.where((k) => k == 'man_left').length, 2, reason: '$turnsSaid');
+      expect(turnsSaid.where((k) => k == 'man_right').length, greaterThanOrEqualTo(4), reason: '$turnsSaid');
+    });
+  }
 }
