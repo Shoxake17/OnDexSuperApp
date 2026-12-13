@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -131,14 +132,15 @@ func (w *World) posterURL(t *testing.T) string {
 		case "access.getTablets":
 			_ = json.NewEncoder(rw).Encode(map[string]any{"response": []map[string]any{{"tablet_id": "1", "spot_id": "1", "type": "default"}}})
 		case "transactions.updateTransaction":
-			var b map[string]any
-			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&b) != nil || b["spot_tablet_id"] != "1" {
-				_ = json.NewEncoder(rw).Encode(map[string]any{"error": 32, "message": "bad request"})
+			if r.Method != http.MethodPost || r.ParseForm() != nil || r.PostForm.Get("spot_tablet_id") != "1" ||
+				r.PostForm.Get("processing_status") == "" {
+				_ = json.NewEncoder(rw).Encode(map[string]any{"error": 32, "message": "processing_status is undefined"})
 				return
 			}
 			for _, io := range f.Incoming {
-				if io["transaction_id"] == b["transaction_id"] {
-					io["pushed_stage"] = int(b["processing_status"].(float64))
+				if io["transaction_id"] == r.PostForm.Get("transaction_id") {
+					n, _ := strconv.Atoi(r.PostForm.Get("processing_status"))
+					io["pushed_stage"] = n
 				}
 			}
 			_ = json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"error_code": 0}})

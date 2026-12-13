@@ -422,3 +422,32 @@ func TestStatusFallbackToSingleLookup(t *testing.T) {
 		t.Fatalf("qabul aniqlanmadi: %v", e.orders.accepted)
 	}
 }
+
+// Chek yopilgan (to'langan) bo'lsa Poster'ga bosqich yozilmaydi; yetkazilgach
+// kuzatuv tugaydi. Poster rad etsa (API xatosi) har aylanishda qayta urinilmaydi.
+func TestClosedCheckNotPushedAndAPIErrorNotRetried(t *testing.T) {
+	e := newOrderEnv(t, true)
+	e.addOrder(t, "20", nil)
+	e.addOrder(t, "21", nil)
+	e.tick(5 * time.Second)
+	tx1, tx2 := e.fp.accept(0), e.fp.accept(1)
+	e.fp.setTx(tx1, 2, 60)
+	e.tick(5 * time.Second)
+	e.orders.SetStatus("o-20", "delivered")
+	e.tick(5 * time.Second)
+	p, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-20")
+	if !p.Done || len(e.fp.stages) != 0 {
+		t.Fatalf("yopilgan chek: %+v, yozilgan: %v", p, e.fp.stages)
+	}
+
+	tablets.Store("r1", "999") // noto'g'ri kassa apparati -> Poster rad etadi
+	defer tablets.Delete("r1")
+	e.orders.SetStatus("o-21", "picked_up")
+	for range 4 {
+		e.tick(5 * time.Second)
+	}
+	p, _ = e.st.GetOrderPush(context.Background(), ProviderPoster, "o-21")
+	if p.PushedStage != 40 || !strings.Contains(p.Warning, "yozilmadi") || len(e.fp.stages) != 0 {
+		t.Fatalf("rad etilgan yozuv: %+v %v (tx %s)", p, e.fp.stages, tx2)
+	}
+}
