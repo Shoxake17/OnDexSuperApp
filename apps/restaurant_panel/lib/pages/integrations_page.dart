@@ -19,6 +19,7 @@ class IntegrationsPage extends StatefulWidget {
 class _IntegrationsPageState extends State<IntegrationsPage> {
   Map<String, dynamic>? _status;
   List<Map<String, dynamic>> _spots = [];
+  List<Map<String, dynamic>> _orders = [];
   String? _error;
   bool _loading = true;
   bool _busy = false;
@@ -45,9 +46,17 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     });
     try {
       final s = await api.posterStatus();
+      var orders = <Map<String, dynamic>>[];
+      if (s['connected'] == true && s['orders_enabled'] == true) {
+        final r = await api.posterOrders();
+        orders = ((r['items'] as List?) ?? const [])
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+      }
       if (!mounted) return;
       setState(() {
         _status = s;
+        _orders = orders;
         _spotId = (s['connection'] as Map?)?['spot_id'] as String? ?? '';
       });
     } on ApiException catch (e) {
@@ -89,9 +98,11 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     setState(() => _busy = true);
     try {
       final r = await api.posterSync();
-      _snack('Yangilandi: ${r['created'] ?? 0} ta yangi, '
-          '${r['updated'] ?? 0} ta yangilandi, '
-          '${r['unavailable'] ?? 0} ta mavjud emas qilindi');
+      _snack(
+        'Yangilandi: ${r['created'] ?? 0} ta yangi, '
+        '${r['updated'] ?? 0} ta yangilandi, '
+        '${r['unavailable'] ?? 0} ta mavjud emas qilindi',
+      );
       await _load();
     } on ApiException catch (e) {
       _snack(e.message);
@@ -107,14 +118,17 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
       builder: (c) => AlertDialog(
         title: const Text('Poster ulanishini uzish'),
         content: const Text(
-            'Token OnDex\'dan o\'chiriladi. Import qilingan taomlar menyuda qoladi.'),
+          'Token OnDex\'dan o\'chiriladi. Import qilingan taomlar menyuda qoladi.',
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Bekor')),
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Bekor'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Uzish')),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Uzish'),
+          ),
         ],
       ),
     );
@@ -123,6 +137,19 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     try {
       await api.posterDisconnect();
       _spots = [];
+      await _load();
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _retry(String orderId) async {
+    setState(() => _busy = true);
+    try {
+      await api.posterRetryOrder(orderId);
+      _snack('Qayta yuborish navbatga qo\'yildi');
       await _load();
     } on ApiException catch (e) {
       _snack(e.message);
@@ -148,23 +175,128 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
         const SizedBox(height: 16),
         if (_loading)
           const Center(
-              child: Padding(
-                  padding: EdgeInsets.all(32),
-                  child: CircularProgressIndicator()))
+            child: Padding(
+              padding: EdgeInsets.all(32),
+              child: CircularProgressIndicator(),
+            ),
+          )
         else if (_disabled)
-          _info(Icons.lock_clock_rounded,
-              'Kassa integratsiyasi hali siz uchun yoqilmagan. OnDex bilan bog\'laning.')
+          _info(
+            Icons.lock_clock_rounded,
+            'Kassa integratsiyasi hali siz uchun yoqilmagan. OnDex bilan bog\'laning.',
+          )
         else if (_error != null)
           _info(Icons.error_outline_rounded, _error!)
-        else
+        else ...[
           _posterCard(context),
+          if (_status?['connected'] == true &&
+              _status?['orders_enabled'] == true) ...[
+            const SizedBox(height: 16),
+            _ordersCard(Theme.of(context)),
+          ],
+        ],
       ],
     );
   }
 
+  /// Kassaga yuborilgan buyurtmalar (oxirgi 30 ta).
+  Widget _ordersCard(ThemeData theme) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.receipt_long_rounded),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Kassaga yuborilgan buyurtmalar',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Yangilash',
+                  onPressed: _busy ? null : _load,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Yetkazish va olib ketish buyurtmalari Poster kassasiga darhol tushadi. '
+              'Kassir Poster\'da qabul qilsa, OnDex\'da ham "qabul qilindi" bo\'ladi. '
+              'Poster\'da bekor qilingan buyurtma OnDex\'da avtomatik bekor bo\'lmaydi — '
+              'buyurtmani o\'zingiz tekshiring.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            if (_orders.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text('Hali buyurtma yuborilmagan'),
+              )
+            else
+              for (final o in _orders) _orderTile(theme, o),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _orderTile(ThemeData theme, Map<String, dynamic> o) {
+    final state = o['state'] as String? ?? '';
+    final ps = (o['poster_status'] as num?)?.toInt() ?? -1;
+    final warn = (o['warning'] as String?) ?? '';
+    final err = (o['last_error'] as String?) ?? '';
+    final at = DateTime.tryParse(o['created_at'] as String? ?? '')?.toLocal();
+    final (String label, IconData icon, bool bad) = switch (state) {
+      'sent' when ps == 7 => (
+        'Poster\'da bekor qilindi',
+        Icons.cancel_rounded,
+        true,
+      ),
+      'sent' when ps == 1 => (
+        'Kassada qabul qilindi',
+        Icons.check_circle_rounded,
+        false,
+      ),
+      'sent' => ('Kassaga tushdi', Icons.point_of_sale_rounded, false),
+      'sending' => ('Yuborilmoqda…', Icons.schedule_rounded, false),
+      'failed' => (
+        'Yuborilmadi — qayta urinilmoqda',
+        Icons.error_outline_rounded,
+        true,
+      ),
+      'skipped' => ('Yuborilmadi', Icons.block_rounded, true),
+      _ => (state, Icons.help_outline_rounded, false),
+    };
+    final canRetry = state == 'failed' || state == 'skipped';
+    final sub = [
+      if (at != null) _fmt(at),
+      if (err.isNotEmpty) err,
+      if (warn.isNotEmpty) warn,
+    ].join('\n');
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: bad ? theme.colorScheme.error : null),
+      title: Text('#${o['order_number'] ?? ''} — $label'),
+      subtitle: sub.isEmpty ? null : Text(sub),
+      isThreeLine: sub.contains('\n'),
+      trailing: canRetry
+          ? TextButton(
+              onPressed: _busy ? null : () => _retry(o['order_id'] as String),
+              child: const Text('Qayta yuborish'),
+            )
+          : null,
+    );
+  }
+
   Widget _info(IconData icon, String text) => Card(
-        child: ListTile(leading: Icon(icon), title: Text(text)),
-      );
+    child: ListTile(leading: Icon(icon), title: Text(text)),
+  );
 
   Widget _posterCard(BuildContext context) {
     final s = _status ?? const {};
@@ -178,22 +310,28 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              const Icon(Icons.point_of_sale_rounded, size: 28),
-              const SizedBox(width: 12),
-              Text('Poster', style: theme.textTheme.titleLarge),
-              const SizedBox(width: 12),
-              Chip(
-                label: Text(connected ? 'Ulangan' : 'Ulanmagan'),
-                avatar: Icon(
-                    connected ? Icons.check_circle : Icons.radio_button_unchecked,
-                    size: 18),
-              ),
-            ]),
+            Row(
+              children: [
+                const Icon(Icons.point_of_sale_rounded, size: 28),
+                const SizedBox(width: 12),
+                Text('Poster', style: theme.textTheme.titleLarge),
+                const SizedBox(width: 12),
+                Chip(
+                  label: Text(connected ? 'Ulangan' : 'Ulanmagan'),
+                  avatar: Icon(
+                    connected
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                    size: 18,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             if (!available)
               const Text(
-                  'Kassa integratsiyasi OnDex tomonida hali sozlanmagan — OnDex bilan bog\'laning.')
+                'Kassa integratsiyasi OnDex tomonida hali sozlanmagan — OnDex bilan bog\'laning.',
+              )
             else if (!connected)
               _connectForm(theme)
             else
@@ -209,7 +347,8 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-            'Poster > Access > Integrations bo\'limidagi "Personal integration" tokenini nusxalab qo\'ying.'),
+          'Poster > Access > Integrations bo\'limidagi "Personal integration" tokenini nusxalab qo\'ying.',
+        ),
         const SizedBox(height: 12),
         TextField(
           controller: _token,
@@ -223,10 +362,7 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
           ),
           onSubmitted: (_) => _busy ? null : _connect(),
         ),
-        if (_spots.length > 1) ...[
-          const SizedBox(height: 12),
-          _spotPicker(),
-        ],
+        if (_spots.length > 1) ...[const SizedBox(height: 12), _spotPicker()],
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: _busy ? null : _connect,
@@ -238,21 +374,27 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
   }
 
   Widget _spotPicker() => DropdownButtonFormField<String>(
-        initialValue: _spots.any((s) => s['spot_id'] == _spotId) ? _spotId : null,
-        decoration: const InputDecoration(
-            labelText: 'Filial', border: OutlineInputBorder()),
-        items: [
-          for (final s in _spots)
-            DropdownMenuItem(
-                value: s['spot_id'] as String,
-                child: Text((s['spot_name'] as String?) ?? s['spot_id'] as String)),
-        ],
-        onChanged: (v) => setState(() => _spotId = v ?? ''),
-      );
+    initialValue: _spots.any((s) => s['spot_id'] == _spotId) ? _spotId : null,
+    decoration: const InputDecoration(
+      labelText: 'Filial',
+      border: OutlineInputBorder(),
+    ),
+    items: [
+      for (final s in _spots)
+        DropdownMenuItem(
+          value: s['spot_id'] as String,
+          child: Text((s['spot_name'] as String?) ?? s['spot_id'] as String),
+        ),
+    ],
+    onChanged: (v) => setState(() => _spotId = v ?? ''),
+  );
 
   Widget _connectedView(ThemeData theme, Map<String, dynamic> c) {
-    final last = Map<String, dynamic>.from((c['last_sync'] as Map?) ?? const {});
-    final lastAt = DateTime.tryParse(c['last_sync_at'] as String? ?? '')?.toLocal();
+    final last = Map<String, dynamic>.from(
+      (c['last_sync'] as Map?) ?? const {},
+    );
+    final lastAt = DateTime.tryParse(c['last_sync_at'] as String? ?? '')
+        ?.toLocal();
     final err = (c['last_error'] as String?) ?? '';
     final every = (_status?['auto_sync_minutes'] as num?)?.toInt() ?? 0;
     final imgErr = (last['image_errors'] as num?)?.toInt() ?? 0;
@@ -260,44 +402,57 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _row('Akkaunt', c['account'] as String? ?? ''),
-        _row('Filial', (c['spot_name'] as String?)?.isNotEmpty == true
-            ? c['spot_name'] as String
-            : c['spot_id'] as String? ?? ''),
-        _row('Token', c['token_masked'] as String? ?? ''),
-        _row('Avtomatik sinxron',
-            every > 0 ? 'yoqilgan — har $every daqiqada' : 'o\'chiq'),
         _row(
-            'Oxirgi sinxron',
-            lastAt == null
-                ? 'hali bo\'lmagan'
-                : '${_fmt(lastAt)} — ${last['created'] ?? 0} yangi, '
+          'Filial',
+          (c['spot_name'] as String?)?.isNotEmpty == true
+              ? c['spot_name'] as String
+              : c['spot_id'] as String? ?? '',
+        ),
+        _row('Token', c['token_masked'] as String? ?? ''),
+        _row(
+          'Avtomatik sinxron',
+          every > 0 ? 'yoqilgan — har $every daqiqada' : 'o\'chiq',
+        ),
+        _row(
+          'Oxirgi sinxron',
+          lastAt == null
+              ? 'hali bo\'lmagan'
+              : '${_fmt(lastAt)} — ${last['created'] ?? 0} yangi, '
                     '${last['updated'] ?? 0} yangilangan, '
                     '${last['unchanged'] ?? 0} o\'zgarishsiz, '
                     '${last['unavailable'] ?? 0} mavjud emas'
-                    '${imgErr > 0 ? ', $imgErr ta rasm keyinroq yuklanadi' : ''}'),
+                    '${imgErr > 0 ? ', $imgErr ta rasm keyinroq yuklanadi' : ''}',
+        ),
         if (err.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text('Oxirgi xato: $err',
-              style: TextStyle(color: theme.colorScheme.error)),
+          Text(
+            'Oxirgi xato: $err',
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
         ],
         const SizedBox(height: 16),
-        Wrap(spacing: 12, runSpacing: 12, children: [
-          FilledButton.icon(
-            onPressed: _busy ? null : _sync,
-            icon: _busy
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.sync_rounded),
-            label: const Text('Hozir yangilash'),
-          ),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _disconnect,
-            icon: const Icon(Icons.link_off_rounded),
-            label: const Text('Uzish'),
-          ),
-        ]),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            FilledButton.icon(
+              onPressed: _busy ? null : _sync,
+              icon: _busy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.sync_rounded),
+              label: const Text('Hozir yangilash'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _disconnect,
+              icon: const Icon(Icons.link_off_rounded),
+              label: const Text('Uzish'),
+            ),
+          ],
+        ),
         const SizedBox(height: 12),
         Text(
           'Menyu Poster\'dan avtomatik yangilanib turadi: narx, nom, turkum, rasm va '
@@ -311,13 +466,17 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
   }
 
   Widget _row(String k, String v) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 140, child: Text(k)),
-          Expanded(
-              child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600))),
-        ]),
-      );
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: 140, child: Text(k)),
+        Expanded(
+          child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600)),
+        ),
+      ],
+    ),
+  );
 
   static String _fmt(DateTime d) {
     String two(int n) => n.toString().padLeft(2, '0');

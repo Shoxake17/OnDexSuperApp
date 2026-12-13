@@ -1,8 +1,10 @@
 package e2e
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"chustapp/internal/modules/kassa"
 )
@@ -106,6 +108,8 @@ func TestModuleKassa(t *testing.T) {
 		t.Fatalf("auto_sync_minutes: %d", st.AutoSyncMinutes)
 	}
 
+	kassaOrders(t, w, base, byName["Kapuchino"]["id"].(string))
+
 	w.Poster.SetProducts(PosterProduct("101", "Kapuchino", "Ichimliklar", 2700000, true))
 	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
 	if sr.Updated != 1 || sr.Unavailable != 1 || sr.Created != 0 {
@@ -117,5 +121,97 @@ func TestModuleKassa(t *testing.T) {
 	w.Do(t, w.Owner, "GET", base, nil).Expect(t, 200).JSON(t, &st)
 	if st.Connected {
 		t.Fatal("uzilgandan keyin ham ulangan")
+	}
+}
+
+// kassaOrders (ONDEXECOSY-655..657): OnDex buyurtmasi Poster kassasiga.
+//   - kassa.orders flagi o'chiq: buyurtma yuborilmaydi, panel enabled=false;
+//   - flag yoqilgach (boshlanish nuqtasidan keyingi) naqd buyurtma bir marta
+//     tushadi: filial, Poster taom ID'si, soni, narxi, izohda raqam;
+//   - kassir Poster'da qabul qilsa OnDex buyurtmasi "accepted";
+//   - panel ro'yxati: holat "sent"; yuborilganini qayta yuborish 409;
+//     boshqa restoran ro'yxatni ko'rmaydi, yo'q buyurtma 404.
+func kassaOrders(t *testing.T, w *World, base, productID string) {
+	t.Helper()
+	ctx := context.Background()
+	svc := w.api.KassaSvc
+
+	var ol struct {
+		Enabled bool              `json:"enabled"`
+		Items   []kassa.OrderPush `json:"items"`
+	}
+	w.Do(t, w.Customer, "GET", base+"/orders", nil).Expect(t, 403)
+	w.Do(t, w.Owner, "GET", base+"/orders", nil).Expect(t, 200).JSON(t, &ol)
+	if ol.Enabled || len(ol.Items) != 0 {
+		t.Fatalf("flag o'chiq: %+v", ol)
+	}
+	off := w.PlaceOrder(t, w.Customer, Cart(productID, 1), "cash", "e2e-kassa-off")
+	svc.SyncOrdersAll(ctx)
+	if n := len(w.Poster.IncomingOrders()); n != 0 {
+		t.Fatalf("flag o'chiq - Poster'ga tushmasligi kerak: %d", n)
+	}
+
+	w.Do(t, w.Admin.WithReason("e2e: kassa buyurtmalari A"), "PUT", "/admin/flags/"+kassa.OrdersFlagKey,
+		map[string]any{"enabled": true, "allow_businesses": []string{RestA}}).Expect(t, 200)
+	svc.SyncOrdersAll(ctx) // boshlanish nuqtasi: flagdan oldingi buyurtma yuborilmaydi
+	w.Advance(time.Second)
+
+	o := w.PlaceOrder(t, w.Customer, Cart(productID, 2), "cash", "e2e-kassa-1")
+	oid, _ := o["id"].(string)
+	svc.SyncOrdersAll(ctx)
+	svc.SyncOrdersAll(ctx)
+	in := w.Poster.IncomingOrders()
+	if len(in) != 1 {
+		t.Fatalf("bitta buyurtma bir marta tushishi kerak: %d", len(in))
+	}
+	prods, _ := in[0]["products"].([]any)
+	if in[0]["spot_id"] != "1" || len(prods) != 1 {
+		t.Fatalf("Poster so'rovi: %+v", in[0])
+	}
+	line, _ := prods[0].(map[string]any)
+	if line["product_id"] != "101" || line["count"] != float64(2) || line["price"] != float64(2500000) {
+		t.Fatalf("qator: %+v", line)
+	}
+	if c, _ := in[0]["comment"].(string); !strings.Contains(c, "OnDex #"+o["order_number"].(string)) {
+		t.Fatalf("izohda raqam yo'q: %q", c)
+	}
+
+	w.Do(t, w.Owner, "GET", base+"/orders", nil).Expect(t, 200).JSON(t, &ol)
+	if !ol.Enabled || len(ol.Items) != 1 || ol.Items[0].OrderID != oid || ol.Items[0].State != kassa.PushSent {
+		t.Fatalf("panel ro'yxati: %+v", ol)
+	}
+	for _, it := range ol.Items {
+		if it.OrderID == off["id"] {
+			t.Fatal("flagdan oldingi buyurtma yuborildi")
+		}
+	}
+	w.Do(t, w.Owner, "POST", base+"/orders/"+oid+"/retry", nil).Expect(t, 409)
+	w.Do(t, w.Owner, "POST", base+"/orders/yoq/retry", nil).Expect(t, 404)
+	w.Do(t, w.OwnerB, "GET", base+"/orders", nil).Expect(t, 200).JSON(t, &ol)
+	if len(ol.Items) != 0 {
+		t.Fatal("B restoran A ning buyurtmalarini ko'rdi")
+	}
+	w.Do(t, w.OwnerB, "POST", base+"/orders/"+oid+"/retry", nil).Expect(t, 404)
+
+	// Poster menyusida yo'q taom: yuborilmaydi (skipped), panelda sababi va
+	// "qayta yuborish" (taom Poster'ga qo'shilgach) - 202.
+	w.Advance(time.Second) // ro'yxat tartibi aniq bo'lsin
+	sk := w.PlaceOrder(t, w.Customer, Cart(ProdOsh, 1), "cash", "e2e-kassa-skip")
+	skID, _ := sk["id"].(string)
+	svc.SyncOrdersAll(ctx)
+	if n := len(w.Poster.IncomingOrders()); n != 1 {
+		t.Fatalf("Poster'da yo'q taom yuborilmasligi kerak: %d", n)
+	}
+	w.Do(t, w.Owner, "GET", base+"/orders", nil).Expect(t, 200).JSON(t, &ol)
+	if len(ol.Items) != 2 || ol.Items[0].OrderID != skID || ol.Items[0].State != kassa.PushSkipped || ol.Items[0].LastError == "" {
+		t.Fatalf("o'tkazib yuborilgan: %+v", ol.Items)
+	}
+	w.Do(t, w.Owner, "POST", base+"/orders/"+skID+"/retry", nil).Expect(t, 202)
+
+	w.Poster.SetIncomingStatus(0, 1)
+	svc.SyncOrdersAll(ctx)
+	got := w.Do(t, w.Owner, "GET", "/orders/"+oid, nil).Expect(t, 200).Map(t)
+	if got["status"] != "accepted" {
+		t.Fatalf("Poster'da qabul qilindi, OnDex'da: %v", got["status"])
 	}
 }

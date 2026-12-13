@@ -39,7 +39,13 @@ type Deps struct {
 	Images Images
 	// Allowed — avtomatik sinxron uchun biznesda flag yoqilganmi. nil = hammasi.
 	Allowed func(ctx context.Context, businessID string) bool
-	Now     func() time.Time
+	// Orders — buyurtmalar porti (nil = buyurtmalar Poster'ga yuborilmaydi).
+	Orders Orders
+	// OrdersAllowed — biznesda OrdersFlagKey yoqilganmi (nil = hech kimda).
+	OrdersAllowed func(ctx context.Context, businessID string) bool
+	// TZ — Poster akkaunti vaqt zonasi (sana filtrlari uchun). nil = UTC+5.
+	TZ  *time.Location
+	Now func() time.Time
 }
 
 // Service — kassa integratsiyasi mantiqi.
@@ -276,6 +282,13 @@ func (s *Service) upsert(ctx context.Context, restaurantID string, it MenuItem, 
 		}
 		// Restoran taomni OnDex'da o'chirgan - qaytadan yaratiladi.
 		old = Photo{}
+	} else if linked, err := s.linkExisting(ctx, restaurantID, it, known); err != nil {
+		return err
+	} else if linked != "" {
+		// Birinchi import: OnDex'da shu nomli taom bor edi - dublikat
+		// yaratilmaydi, o'sha bog'lanadi (tarix, tavsif, rasm saqlanadi).
+		known[it.ExternalID] = linked
+		return s.upsert(ctx, restaurantID, it, known, old, res)
 	}
 	p := CatalogProduct{Name: it.Name, Category: it.Category, PriceTiyin: it.PriceTiyin, Available: it.Visible}
 	ph := s.applyPhoto(ctx, restaurantID, it, &p, old, res)
@@ -289,6 +302,27 @@ func (s *Service) upsert(ctx context.Context, restaurantID string, it MenuItem, 
 	s.savePhoto(ctx, restaurantID, it.ExternalID, ph)
 	res.Created++
 	return nil
+}
+
+// linkExisting — Poster taomi bilan nomi bir xil, hali hech qaysi Poster
+// taomiga bog'lanmagan OnDex taomini topib bog'laydi. Topilmasa "".
+func (s *Service) linkExisting(ctx context.Context, restaurantID string, it MenuItem, known map[string]string) (string, error) {
+	cur, err := s.d.Menu.FindByName(ctx, restaurantID, it.Name)
+	if errors.Is(err, ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	for _, pid := range known {
+		if pid == cur.ID {
+			return "", nil // boshqa Poster taomiga bog'langan
+		}
+	}
+	if err := s.d.Store.SaveProductMap(ctx, restaurantID, ProviderPoster, it.ExternalID, cur.ID); err != nil {
+		return "", err
+	}
+	return cur.ID, nil
 }
 
 // applyPhoto — taom rasmini Poster bilan moslaydi va saqlanadigan yangi

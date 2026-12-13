@@ -44,6 +44,7 @@ func TestPGStoreRoundTrip(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM kassa.product_map WHERE restaurant_id = $1`, rid)
 		_, _ = pool.Exec(ctx, `DELETE FROM kassa.connection WHERE restaurant_id = $1`, rid)
+		_, _ = pool.Exec(ctx, `DELETE FROM kassa.order_push WHERE restaurant_id = $1`, rid)
 	})
 
 	now := time.Now().UTC().Truncate(time.Second)
@@ -92,5 +93,48 @@ func TestPGStoreRoundTrip(t *testing.T) {
 	m, err := st.ProductMap(ctx, rid, kassa.ProviderPoster)
 	if err != nil || m["101"] != "p1" {
 		t.Fatalf("xarita: %v %v", m, err)
+	}
+
+	// 0092: orders_from bir marta yoziladi - eski nusxa bilan saqlash uni o'chirmaydi.
+	c.OrdersFrom = now
+	if err := st.SaveConnection(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	c.OrdersFrom = time.Time{}
+	if err := st.SaveConnection(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.GetConnection(ctx, rid, kassa.ProviderPoster); !got.OrdersFrom.Equal(now) {
+		t.Fatalf("orders_from: %v", got.OrdersFrom)
+	}
+
+	oid := "o-" + rid
+	op := kassa.OrderPush{RestaurantID: rid, Provider: kassa.ProviderPoster, OrderID: oid, OrderNumber: "1",
+		State: kassa.PushSending, PosterStatus: -1, CreatedAt: now, UpdatedAt: now}
+	if ok, err := st.ClaimOrderPush(ctx, op); err != nil || !ok {
+		t.Fatalf("claim: %v %v", ok, err)
+	}
+	if ok, _ := st.ClaimOrderPush(ctx, op); ok {
+		t.Fatal("ikkinchi claim o'tdi")
+	}
+	op.State, op.ExternalID, op.PosterStatus, op.Attempts, op.Warning = kassa.PushSent, "55", 0, 1, "ogoh"
+	op.NextAttemptAt = now.Add(time.Minute)
+	if err := st.SaveOrderPush(ctx, op); err != nil {
+		t.Fatal(err)
+	}
+	gp, err := st.GetOrderPush(ctx, kassa.ProviderPoster, oid)
+	if err != nil || gp.ExternalID != "55" || gp.Warning != "ogoh" || !gp.NextAttemptAt.Equal(now.Add(time.Minute)) {
+		t.Fatalf("push: %+v %v", gp, err)
+	}
+	open, err := st.OpenOrderPushes(ctx, rid, kassa.ProviderPoster, now.Add(-time.Hour))
+	if err != nil || len(open) != 1 {
+		t.Fatalf("ochiq: %v %v", open, err)
+	}
+	list, err := st.OrderPushes(ctx, rid, kassa.ProviderPoster, 10)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("ro'yxat: %v %v", list, err)
+	}
+	if _, err := st.GetOrderPush(ctx, kassa.ProviderPoster, "yo'q"); err != kassa.ErrNotFound {
+		t.Fatalf("yo'q: %v", err)
 	}
 }

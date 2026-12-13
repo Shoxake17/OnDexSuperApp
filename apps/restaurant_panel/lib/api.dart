@@ -36,7 +36,9 @@ class RestaurantApi extends ApiClient {
   /// "Restoran sozlamalari". Nomi, turi, telefoni, manzili — faqat ko'rish
   /// uchun (`locked`): ularni faqat OnDex administratori o'zgartiradi.
   Future<Map<String, dynamic>> restaurantSettings() async =>
-      Map<String, dynamic>.from(await send('GET', '/restaurants/$rid/settings') as Map);
+      Map<String, dynamic>.from(
+        await send('GET', '/restaurants/$rid/settings') as Map,
+      );
 
   /// "Moliya" — to'lov shlyuzidagi tushum reestri (`routes_finance.go`).
   ///
@@ -49,11 +51,13 @@ class RestaurantApi extends ApiClient {
   Future<Map<String, dynamic>> finance({
     required DateTime from,
     required DateTime to,
-  }) async =>
-      Map<String, dynamic>.from(await send(
-          'GET',
-          '/restaurants/$rid/finance'
-              '?from=${_apiDate(from)}&to=${_apiDate(to)}') as Map);
+  }) async => Map<String, dynamic>.from(
+    await send(
+      'GET',
+      '/restaurants/$rid/finance'
+          '?from=${_apiDate(from)}&to=${_apiDate(to)}',
+    ) as Map,
+  );
 
   /// To'lov hisobini ULASH: restoran o'z shlyuz kalitlarini kiritadi.
   ///
@@ -64,12 +68,13 @@ class RestaurantApi extends ApiClient {
     required String applicationId,
     required String secret,
     required String storeId,
-  }) async =>
-      Map<String, dynamic>.from(await send('POST', '/restaurants/$rid/finance/connect', {
-        'application_id': applicationId,
-        'secret': secret,
-        'store_id': storeId,
-      }) as Map);
+  }) async => Map<String, dynamic>.from(
+    await send('POST', '/restaurants/$rid/finance/connect', {
+      'application_id': applicationId,
+      'secret': secret,
+      'store_id': storeId,
+    }) as Map,
+  );
 
   /// "Integratsiyalar" — Poster kassasi (`internal/modules/kassa`).
   /// Merchant sessiyasida tanlangan restoran bo'yicha ishlaydi; flag
@@ -79,17 +84,34 @@ class RestaurantApi extends ApiClient {
 
   /// ⚠️ [token] server tomonda Poster'da tekshirilib SHIFRLANIB saqlanadi
   /// va hech qachon qaytarilmaydi.
-  Future<Map<String, dynamic>> posterConnect({required String token, String spotId = ''}) async =>
-      Map<String, dynamic>.from(await send('POST', '/v2/kassa/poster/connect', {
-        'token': token,
-        if (spotId.isNotEmpty) 'spot_id': spotId,
-      }) as Map);
+  Future<Map<String, dynamic>> posterConnect({
+    required String token,
+    String spotId = '',
+  }) async => Map<String, dynamic>.from(
+    await send('POST', '/v2/kassa/poster/connect', {
+      'token': token,
+      if (spotId.isNotEmpty) 'spot_id': spotId,
+    }) as Map,
+  );
 
   Future<void> posterDisconnect() => send('DELETE', '/v2/kassa/poster/connect');
 
   /// Poster menyusini OnDex menyusiga import qiladi.
-  Future<Map<String, dynamic>> posterSync() async =>
-      Map<String, dynamic>.from(await send('POST', '/v2/kassa/poster/sync') as Map);
+  Future<Map<String, dynamic>> posterSync() async => Map<String, dynamic>.from(
+    await send('POST', '/v2/kassa/poster/sync') as Map,
+  );
+
+  /// Poster kassasiga yuborilgan buyurtmalar: {enabled, items[]}.
+  Future<Map<String, dynamic>> posterOrders() async =>
+      Map<String, dynamic>.from(
+        await send('GET', '/v2/kassa/poster/orders') as Map,
+      );
+
+  /// Yuborilmagan buyurtmani qayta navbatga qo'yadi.
+  Future<void> posterRetryOrder(String orderId) => send(
+    'POST',
+    '/v2/kassa/poster/orders/${Uri.encodeComponent(orderId)}/retry',
+  );
 
   /// Ulanishni uzish — kalitlar bazadan butunlay o'chadi.
   Future<void> disconnectFinance() =>
@@ -103,9 +125,11 @@ class RestaurantApi extends ApiClient {
   /// usulidan kelib chiqadi ("Xodimlar" sahifasi).
   ///
   /// To'lov hisobi bu yerdan O'ZGARMAYDI — [connectFinance] ga qarang.
-  Future<Map<String, dynamic>> updateRestaurantSettings(Map<String, Object?> patch) async =>
-      Map<String, dynamic>.from(
-          await send('PATCH', '/restaurants/$rid/settings', patch) as Map);
+  Future<Map<String, dynamic>> updateRestaurantSettings(
+    Map<String, Object?> patch,
+  ) async => Map<String, dynamic>.from(
+    await send('PATCH', '/restaurants/$rid/settings', patch) as Map,
+  );
 
   Future<List<dynamic>> orders() async =>
       (await send('GET', '/restaurants/$rid/orders')) as List<dynamic>? ?? [];
@@ -114,15 +138,17 @@ class RestaurantApi extends ApiClient {
   /// tayyorlash vaqti (daqiqada). Backend shu payt kuryer qidirishni
   /// AVTOMATIK boshlaydi (ETA-asoslangan matching engine) — qo'lda
   /// "Kuryer chaqirish" tugmasi endi shart emas.
-  Future<void> transition(String orderId, String to,
-          {int? preparationMinutes, String? pickupCode}) =>
-      send('POST', '/orders/$orderId/transition', {
-        'to': to,
-        if (preparationMinutes != null)
-          'preparation_minutes': preparationMinutes,
-        // Olib ketish: mijoz aytgan 4 xonali kod (server tekshiradi).
-        if (pickupCode != null) 'pickup_code': pickupCode,
-      });
+  Future<void> transition(
+    String orderId,
+    String to, {
+    int? preparationMinutes,
+    String? pickupCode,
+  }) => send('POST', '/orders/$orderId/transition', {
+    'to': to,
+    if (preparationMinutes != null) 'preparation_minutes': preparationMinutes,
+    // Olib ketish: mijoz aytgan 4 xonali kod (server tekshiradi).
+    if (pickupCode != null) 'pickup_code': pickupCode,
+  });
 
   /// "Kuryer topilmadi" holatida kuryer qidiruvini qayta boshlaydi (yangi
   /// 10 daqiqa). Bekor qilish — oddiy `transition(id, 'cancelled')`:
@@ -147,13 +173,14 @@ class RestaurantApi extends ApiClient {
     required String zone,
     required String kind,
     int? capacity,
-  }) async =>
-      Map<String, dynamic>.from(await send('POST', '/restaurants/$rid/tables', {
-        'label': label,
-        'zone': zone,
-        'kind': kind,
-        if (capacity != null) 'capacity': capacity,
-      }));
+  }) async => Map<String, dynamic>.from(
+    await send('POST', '/restaurants/$rid/tables', {
+      'label': label,
+      'zone': zone,
+      'kind': kind,
+      if (capacity != null) 'capacity': capacity,
+    }),
+  );
 
   /// Bir nechta ketma-ket raqamli joy birdaniga (hammasi yoki hech biri).
   Future<List<dynamic>> createTablesBatch({
@@ -176,7 +203,10 @@ class RestaurantApi extends ApiClient {
 
   /// Qisman tahrir: `label`, `zone`, `kind`, `capacity` (null — olib
   /// tashlash), `active`, `cleaning`. Server hammasini BITTA yozuvda saqlaydi.
-  Future<Map<String, dynamic>> updateTable(String tableId, Map<String, Object?> patch) async =>
+  Future<Map<String, dynamic>> updateTable(
+    String tableId,
+    Map<String, Object?> patch,
+  ) async =>
       Map<String, dynamic>.from(await send('PATCH', '/tables/$tableId', patch));
 
   // Eslatma: QR tokenni YANGILASH metodi ATAYLAB yo'q. QR kod menyu
@@ -192,22 +222,33 @@ class RestaurantApi extends ApiClient {
   /// "Xodimlar": ro'yxat, kartalar, lavozimlar taqsimoti va so'nggi
   /// faoliyat — bitta javobda.
   Future<Map<String, dynamic>> staffOverview() async =>
-      Map<String, dynamic>.from(await send('GET', '/restaurants/$rid/staff') as Map);
+      Map<String, dynamic>.from(
+        await send('GET', '/restaurants/$rid/staff') as Map,
+      );
 
   /// Yangi xodim. Ofitsiantga `app_access: true` berilsa "OnDexPro"
   /// akkaunti ochiladi — parolsiz, xodim SMS/Telegram kod bilan kiradi.
   Future<Map<String, dynamic>> createStaff(Map<String, dynamic> body) async =>
-      Map<String, dynamic>.from(await send('POST', '/restaurants/$rid/staff', body) as Map);
+      Map<String, dynamic>.from(
+        await send('POST', '/restaurants/$rid/staff', body) as Map,
+      );
 
   /// Faqat o'zgargan maydonlar (`schedule: null` — jadvalni olib tashlash).
-  Future<Map<String, dynamic>> updateStaff(String id, Map<String, dynamic> patch) async =>
-      Map<String, dynamic>.from(await send('PATCH', '/restaurants/$rid/staff/$id', patch) as Map);
+  Future<Map<String, dynamic>> updateStaff(
+    String id,
+    Map<String, dynamic> patch,
+  ) async => Map<String, dynamic>.from(
+    await send('PATCH', '/restaurants/$rid/staff/$id', patch) as Map,
+  );
 
   /// `active` / `on_leave` / `dismissed`. Ta'til va ishdan bo'shatishda
   /// ilovaga kirish serverda DARHOL yopiladi; yozuv o'chirilmaydi.
   Future<Map<String, dynamic>> setStaffStatus(String id, String status) async =>
       Map<String, dynamic>.from(
-          await send('POST', '/restaurants/$rid/staff/$id/status', {'status': status}) as Map);
+        await send('POST', '/restaurants/$rid/staff/$id/status', {
+          'status': status,
+        }) as Map,
+      );
 
   /// "Bildirishnomalar" ro'yxati. `after` — jonli kanal uzilganda
   /// o'tkazib yuborilganlar (o'sish tartibida), `before` — sahifalash.
@@ -228,19 +269,32 @@ class RestaurantApi extends ApiClient {
       'limit': '$limit',
     };
     final qs = Uri(queryParameters: params).query;
-    return Map<String, dynamic>.from(await send('GET', '/restaurants/$rid/notifications?$qs') as Map);
+    return Map<String, dynamic>.from(
+      await send('GET', '/restaurants/$rid/notifications?$qs') as Map,
+    );
   }
 
   /// O'qilmaganlar soni va oxirgi tartib raqami (qo'ng'iroq belgisi).
   Future<Map<String, dynamic>> notificationsSummary() async =>
-      Map<String, dynamic>.from(await send('GET', '/restaurants/$rid/notifications/summary') as Map);
+      Map<String, dynamic>.from(
+        await send('GET', '/restaurants/$rid/notifications/summary') as Map,
+      );
 
-  Future<Map<String, dynamic>> markNotificationRead(String id) async => Map<String, dynamic>.from(
-      await send('POST', '/restaurants/$rid/notifications/${Uri.encodeComponent(id)}/read') as Map);
+  Future<Map<String, dynamic>> markNotificationRead(String id) async =>
+      Map<String, dynamic>.from(
+        await send(
+          'POST',
+          '/restaurants/$rid/notifications/${Uri.encodeComponent(id)}/read',
+        ) as Map,
+      );
 
   /// Faqat `upToSeq` gacha — bosish paytida kelgan yangi xabar o'qilmagan qoladi.
-  Future<Map<String, dynamic>> markAllNotificationsRead(int upToSeq) async => Map<String, dynamic>.from(
-      await send('POST', '/restaurants/$rid/notifications/read-all', {'up_to_seq': upToSeq}) as Map);
+  Future<Map<String, dynamic>> markAllNotificationsRead(int upToSeq) async =>
+      Map<String, dynamic>.from(
+        await send('POST', '/restaurants/$rid/notifications/read-all', {
+          'up_to_seq': upToSeq,
+        }) as Map,
+      );
 
   Future<List<dynamic>> staffActivity(String id) async {
     final res = await send('GET', '/restaurants/$rid/staff/$id/activity');
@@ -250,8 +304,14 @@ class RestaurantApi extends ApiClient {
   /// Oylik hisobot (`month` — "2026-09"): har bir xodimning ish kunlari,
   /// soatlari, ta'tili va hisoblangan maoshi — ish jadvali va holatlar
   /// tarixi bo'yicha.
-  Future<Map<String, dynamic>> staffReport(String month) async => Map<String, dynamic>.from(
-      await send('GET', '/restaurants/$rid/staff/report?month=${Uri.encodeQueryComponent(month)}') as Map);
+  Future<Map<String, dynamic>> staffReport(
+    String month,
+  ) async => Map<String, dynamic>.from(
+    await send(
+      'GET',
+      '/restaurants/$rid/staff/report?month=${Uri.encodeQueryComponent(month)}',
+    ) as Map,
+  );
 
   /// Menyu — panel uchun TO'LIQ ro'yxat.
   ///
@@ -260,8 +320,7 @@ class RestaurantApi extends ApiClient {
   /// qaytadi — mijozga ko'rinadigan javobdan ular kesilgan
   /// (`catalog.Product.PublicView`).
   Future<List<dynamic>> menu() async =>
-      (await send('GET', '/restaurants/$rid/products')) as List<dynamic>? ??
-      [];
+      (await send('GET', '/restaurants/$rid/products')) as List<dynamic>? ?? [];
 
   /// Barcha restoranlar uchun umumiy, standart taom turkumlari (backend'da
   /// bitta joyda saqlanadi — mijoz ilovasi ham xuddi shu ro'yxatdan
@@ -290,7 +349,9 @@ class RestaurantApi extends ApiClient {
   /// server — bo'sh xarita: bilinmagan modul "o'chiq" deb olinadi.
   Future<Map<String, dynamic>> features() async {
     try {
-      return Map<String, dynamic>.from(await send('GET', '/config/features') as Map);
+      return Map<String, dynamic>.from(
+        await send('GET', '/config/features') as Map,
+      );
     } catch (_) {
       return const {};
     }
@@ -325,22 +386,22 @@ class RestaurantApi extends ApiClient {
     String description = '',
     String prepTimeText = '',
     String imageUrl = '',
-  }) async =>
-      Map<String, dynamic>.from(
-          await send('POST', '/restaurants/$rid/products', {
-        if (id != null) 'id': id,
-        'name': name,
-        'price_tiyin': priceTiyin,
-        'wholesale_price_tiyin': wholesalePriceTiyin,
-        'available': available,
-        'category': category,
-        'stock': stock,
-        'weight': weight,
-        'weight_unit': weightUnit,
-        'description': description,
-        'prep_time_text': prepTimeText,
-        'image_url': imageUrl,
-      }) as Map);
+  }) async => Map<String, dynamic>.from(
+    await send('POST', '/restaurants/$rid/products', {
+      if (id != null) 'id': id,
+      'name': name,
+      'price_tiyin': priceTiyin,
+      'wholesale_price_tiyin': wholesalePriceTiyin,
+      'available': available,
+      'category': category,
+      'stock': stock,
+      'weight': weight,
+      'weight_unit': weightUnit,
+      'description': description,
+      'prep_time_text': prepTimeText,
+      'image_url': imageUrl,
+    }) as Map,
+  );
 
   Future<List<dynamic>> promotions() async =>
       (await send('GET', '/restaurants/$rid/promotions')) as List<dynamic>? ??
@@ -362,12 +423,14 @@ class RestaurantApi extends ApiClient {
     required DateTime from,
     required DateTime to,
     String granularity = 'day',
-  }) async =>
-      Map<String, dynamic>.from(await send(
-          'GET',
-          '/restaurants/$rid/stats'
-              '?from=${_apiDate(from)}&to=${_apiDate(to)}'
-              '&granularity=${Uri.encodeQueryComponent(granularity)}') as Map);
+  }) async => Map<String, dynamic>.from(
+    await send(
+      'GET',
+      '/restaurants/$rid/stats'
+          '?from=${_apiDate(from)}&to=${_apiDate(to)}'
+          '&granularity=${Uri.encodeQueryComponent(granularity)}',
+    ) as Map,
+  );
 
   /// "Barcha buyurtmalar" — eng yangisidan, sahifalab. [status] — `all` |
   /// `in_progress` | `completed` | `cancelled`, [cursor] — oldingi
@@ -382,13 +445,15 @@ class RestaurantApi extends ApiClient {
     int limit = 30,
     DateTime? from,
     DateTime? to,
-  }) async =>
-      Map<String, dynamic>.from(await send(
-          'GET',
-          '/restaurants/$rid/orders/history'
-              '?status=${Uri.encodeQueryComponent(status)}&limit=$limit'
-              '${from == null || to == null ? '' : '&from=${_apiDate(from)}&to=${_apiDate(to)}'}'
-              '${cursor == null || cursor.isEmpty ? '' : '&cursor=${Uri.encodeQueryComponent(cursor)}'}') as Map);
+  }) async => Map<String, dynamic>.from(
+    await send(
+      'GET',
+      '/restaurants/$rid/orders/history'
+          '?status=${Uri.encodeQueryComponent(status)}&limit=$limit'
+          '${from == null || to == null ? '' : '&from=${_apiDate(from)}&to=${_apiDate(to)}'}'
+          '${cursor == null || cursor.isEmpty ? '' : '&cursor=${Uri.encodeQueryComponent(cursor)}'}',
+    ) as Map,
+  );
 
   /// [startAt]/[endAt] — RFC3339 (masalan "2026-08-02T10:00:00.000Z"),
   /// backend shu formatni kutadi. [endAt] indefinite=true bo'lsa e'tiborga
@@ -454,34 +519,60 @@ class RestaurantApi extends ApiClient {
 
   /// Chat xabarlari (eskisidan yangisiga) + suhbat xulosasi. [before] —
   /// eskiroq sahifa, [after] — uzilishdan keyingi to'ldirish.
-  Future<Map<String, dynamic>> supportMessages({int? before, int? after, int limit = 50}) async {
+  Future<Map<String, dynamic>> supportMessages({
+    int? before,
+    int? after,
+    int limit = 50,
+  }) async {
     final q = [
       'limit=$limit',
       if (before != null && before > 0) 'before=$before',
       if (after != null && after > 0) 'after=$after',
     ].join('&');
-    return Map<String, dynamic>.from(await send('GET', '/restaurants/$rid/support/messages?$q') as Map);
+    return Map<String, dynamic>.from(
+      await send('GET', '/restaurants/$rid/support/messages?$q') as Map,
+    );
   }
 
   Future<Map<String, dynamic>> supportSummary() async =>
-      Map<String, dynamic>.from(await send('GET', '/restaurants/$rid/support/summary') as Map);
+      Map<String, dynamic>.from(
+        await send('GET', '/restaurants/$rid/support/summary') as Map,
+      );
 
   /// [clientId] — qayta urinishda AYNI qiymat: server ikkinchi xabar yaratmaydi.
-  Future<Map<String, dynamic>> sendSupportMessage(String body, String clientId) async =>
-      Map<String, dynamic>.from(await send('POST', '/restaurants/$rid/support/messages',
-          {'body': body, 'client_id': clientId}) as Map);
+  Future<Map<String, dynamic>> sendSupportMessage(
+    String body,
+    String clientId,
+  ) async => Map<String, dynamic>.from(
+    await send('POST', '/restaurants/$rid/support/messages', {
+      'body': body,
+      'client_id': clientId,
+    }) as Map,
+  );
 
   Future<Map<String, dynamic>> markSupportRead(int upToSeq) async =>
       Map<String, dynamic>.from(
-          await send('POST', '/restaurants/$rid/support/read', {'up_to_seq': upToSeq}) as Map);
+        await send('POST', '/restaurants/$rid/support/read', {
+          'up_to_seq': upToSeq,
+        }) as Map,
+      );
 
   /// Rasm + ixtiyoriy izoh (multipart). Server rasmni tekshiradi va qayta
   /// kodlaydi; [clientId] qayta urinishda AYNI qiymat.
   Future<Map<String, dynamic>> sendSupportImage(
-      String body, String clientId, List<int> bytes, String filename) async {
-    final data = await sendMultipart('POST', '/restaurants/$rid/support/messages', bytes, filename,
-        fields: {'client_id': clientId, if (body.isNotEmpty) 'body': body},
-        errorText: 'Rasm yuborilmadi — internetni tekshiring');
+    String body,
+    String clientId,
+    List<int> bytes,
+    String filename,
+  ) async {
+    final data = await sendMultipart(
+      'POST',
+      '/restaurants/$rid/support/messages',
+      bytes,
+      filename,
+      fields: {'client_id': clientId, if (body.isNotEmpty) 'body': body},
+      errorText: 'Rasm yuborilmadi — internetni tekshiring',
+    );
     return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
   }
 

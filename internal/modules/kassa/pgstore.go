@@ -16,16 +16,19 @@ type PGStore struct{ pool *pgxpool.Pool }
 func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
 
 const connCols = `restaurant_id, business_id, provider, account, token_enc, token_masked, spot_id, spot_name,
-	last_sync_at, last_error, last_sync, created_at, updated_at`
+	last_sync_at, last_error, last_sync, created_at, updated_at, orders_from`
 
 func scanConn(row pgx.Row) (*Connection, error) {
 	var c Connection
 	var last []byte
-	var lastAt *time.Time
+	var lastAt, ordersFrom *time.Time
 	err := row.Scan(&c.RestaurantID, &c.BusinessID, &c.Provider, &c.Account, &c.TokenEnc, &c.TokenMasked,
-		&c.SpotID, &c.SpotName, &lastAt, &c.LastError, &last, &c.CreatedAt, &c.UpdatedAt)
+		&c.SpotID, &c.SpotName, &lastAt, &c.LastError, &last, &c.CreatedAt, &c.UpdatedAt, &ordersFrom)
 	if err != nil {
 		return nil, err
+	}
+	if ordersFrom != nil {
+		c.OrdersFrom = *ordersFrom
 	}
 	if lastAt != nil {
 		c.LastSyncAt = *lastAt
@@ -68,20 +71,24 @@ func (p *PGStore) SaveConnection(ctx context.Context, c Connection) error {
 	if err != nil {
 		return err
 	}
-	var lastAt any
+	var lastAt, ordersFrom any
 	if !c.LastSyncAt.IsZero() {
 		lastAt = c.LastSyncAt
 	}
+	if !c.OrdersFrom.IsZero() {
+		ordersFrom = c.OrdersFrom
+	}
 	_, err = p.pool.Exec(ctx, `
 		INSERT INTO kassa.connection (restaurant_id, provider, account, token_enc, token_masked, spot_id,
-		    spot_name, last_sync_at, last_error, last_sync, created_at, updated_at, business_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+		    spot_name, last_sync_at, last_error, last_sync, created_at, updated_at, business_id, orders_from)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
 		ON CONFLICT (restaurant_id, provider) DO UPDATE SET
-		    business_id = EXCLUDED.business_id, account = EXCLUDED.account, token_enc = EXCLUDED.token_enc, token_masked = EXCLUDED.token_masked,
+		    business_id = EXCLUDED.business_id,
+		    orders_from = COALESCE(kassa.connection.orders_from, EXCLUDED.orders_from), account = EXCLUDED.account, token_enc = EXCLUDED.token_enc, token_masked = EXCLUDED.token_masked,
 		    spot_id = EXCLUDED.spot_id, spot_name = EXCLUDED.spot_name, last_sync_at = EXCLUDED.last_sync_at,
 		    last_error = EXCLUDED.last_error, last_sync = EXCLUDED.last_sync, updated_at = EXCLUDED.updated_at`,
 		c.RestaurantID, c.Provider, c.Account, c.TokenEnc, c.TokenMasked, c.SpotID, c.SpotName,
-		lastAt, c.LastError, last, c.CreatedAt, c.UpdatedAt, c.BusinessID)
+		lastAt, c.LastError, last, c.CreatedAt, c.UpdatedAt, c.BusinessID, ordersFrom)
 	return err
 }
 
@@ -145,4 +152,93 @@ func (p *PGStore) SavePhoto(ctx context.Context, restaurantID, provider, externa
 		WHERE restaurant_id = $1 AND provider = $2 AND external_id = $3`,
 		restaurantID, provider, externalID, ph.Src, ph.URL)
 	return err
+}
+
+const pushCols = `restaurant_id, provider, order_id, order_number, external_id, state, poster_status,
+	attempts, next_attempt_at, last_error, warning, created_at, updated_at`
+
+func scanPush(row pgx.Row) (*OrderPush, error) {
+	var p OrderPush
+	var next *time.Time
+	if err := row.Scan(&p.RestaurantID, &p.Provider, &p.OrderID, &p.OrderNumber, &p.ExternalID, &p.State,
+		&p.PosterStatus, &p.Attempts, &next, &p.LastError, &p.Warning, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		return nil, err
+	}
+	if next != nil {
+		p.NextAttemptAt = *next
+	}
+	return &p, nil
+}
+
+func pushArgs(p OrderPush) []any {
+	var next any
+	if !p.NextAttemptAt.IsZero() {
+		next = p.NextAttemptAt
+	}
+	return []any{p.RestaurantID, p.Provider, p.OrderID, p.OrderNumber, p.ExternalID, p.State, p.PosterStatus,
+		p.Attempts, next, truncate(p.LastError, 500), truncate(p.Warning, 1000), p.CreatedAt, p.UpdatedAt}
+}
+
+func truncate(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+func (p *PGStore) ClaimOrderPush(ctx context.Context, op OrderPush) (bool, error) {
+	tag, err := p.pool.Exec(ctx, `INSERT INTO kassa.order_push (`+pushCols+`)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+		ON CONFLICT (provider, order_id) DO NOTHING`, pushArgs(op)...)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (p *PGStore) GetOrderPush(ctx context.Context, provider, orderID string) (*OrderPush, error) {
+	op, err := scanPush(p.pool.QueryRow(ctx, `SELECT `+pushCols+` FROM kassa.order_push
+		WHERE provider = $1 AND order_id = $2`, provider, orderID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return op, err
+}
+
+func (p *PGStore) SaveOrderPush(ctx context.Context, op OrderPush) error {
+	_, err := p.pool.Exec(ctx, `INSERT INTO kassa.order_push (`+pushCols+`)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+		ON CONFLICT (provider, order_id) DO UPDATE SET
+		    external_id = EXCLUDED.external_id, state = EXCLUDED.state, poster_status = EXCLUDED.poster_status,
+		    attempts = EXCLUDED.attempts, next_attempt_at = EXCLUDED.next_attempt_at,
+		    last_error = EXCLUDED.last_error, warning = EXCLUDED.warning, updated_at = EXCLUDED.updated_at`,
+		pushArgs(op)...)
+	return err
+}
+
+func (p *PGStore) listPushes(ctx context.Context, q string, args ...any) ([]OrderPush, error) {
+	rows, err := p.pool.Query(ctx, `SELECT `+pushCols+` FROM kassa.order_push `+q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []OrderPush
+	for rows.Next() {
+		op, err := scanPush(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *op)
+	}
+	return out, rows.Err()
+}
+
+func (p *PGStore) OrderPushes(ctx context.Context, restaurantID, provider string, limit int) ([]OrderPush, error) {
+	return p.listPushes(ctx, `WHERE restaurant_id = $1 AND provider = $2 ORDER BY created_at DESC LIMIT $3`,
+		restaurantID, provider, limit)
+}
+
+func (p *PGStore) OpenOrderPushes(ctx context.Context, restaurantID, provider string, since time.Time) ([]OrderPush, error) {
+	return p.listPushes(ctx, `WHERE restaurant_id = $1 AND provider = $2 AND state = 'sent'
+		AND poster_status <= 0 AND created_at >= $3`, restaurantID, provider, since)
 }

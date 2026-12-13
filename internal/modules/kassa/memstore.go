@@ -2,7 +2,9 @@ package kassa
 
 import (
 	"context"
+	"sort"
 	"sync"
+	"time"
 )
 
 // MemStore — xotiradagi ombor (testlar va bazasiz dev rejimi).
@@ -11,10 +13,11 @@ type MemStore struct {
 	conns  map[string]Connection
 	maps   map[string]map[string]string
 	photos map[string]map[string]Photo
+	pushes map[string]OrderPush // provider\x00orderID
 }
 
 func NewMemStore() *MemStore {
-	return &MemStore{conns: map[string]Connection{}, maps: map[string]map[string]string{}, photos: map[string]map[string]Photo{}}
+	return &MemStore{conns: map[string]Connection{}, maps: map[string]map[string]string{}, photos: map[string]map[string]Photo{}, pushes: map[string]OrderPush{}}
 }
 
 func key(restaurantID, provider string) string { return restaurantID + "\x00" + provider }
@@ -32,7 +35,11 @@ func (m *MemStore) GetConnection(_ context.Context, restaurantID, provider strin
 func (m *MemStore) SaveConnection(_ context.Context, c Connection) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.conns[key(c.RestaurantID, c.Provider)] = c
+	k := key(c.RestaurantID, c.Provider)
+	if old, ok := m.conns[k]; ok && !old.OrdersFrom.IsZero() {
+		c.OrdersFrom = old.OrdersFrom // bir marta yoziladi (pgstore bilan bir xil)
+	}
+	m.conns[k] = c
 	return nil
 }
 
@@ -95,4 +102,61 @@ func (m *MemStore) SaveProductMap(_ context.Context, restaurantID, provider, ext
 	}
 	m.maps[k][externalID] = productID
 	return nil
+}
+
+func (m *MemStore) ClaimOrderPush(_ context.Context, p OrderPush) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := key(p.Provider, p.OrderID)
+	if _, ok := m.pushes[k]; ok {
+		return false, nil
+	}
+	m.pushes[k] = p
+	return true, nil
+}
+
+func (m *MemStore) GetOrderPush(_ context.Context, provider, orderID string) (*OrderPush, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.pushes[key(provider, orderID)]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return &p, nil
+}
+
+func (m *MemStore) SaveOrderPush(_ context.Context, p OrderPush) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.pushes[key(p.Provider, p.OrderID)] = p
+	return nil
+}
+
+func (m *MemStore) OrderPushes(_ context.Context, restaurantID, provider string, limit int) ([]OrderPush, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []OrderPush
+	for _, p := range m.pushes {
+		if p.RestaurantID == restaurantID && p.Provider == provider {
+			out = append(out, p)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (m *MemStore) OpenOrderPushes(_ context.Context, restaurantID, provider string, since time.Time) ([]OrderPush, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []OrderPush
+	for _, p := range m.pushes {
+		if p.RestaurantID == restaurantID && p.Provider == provider && p.State == PushSent &&
+			p.PosterStatus <= 0 && !p.CreatedAt.Before(since) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
