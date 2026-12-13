@@ -1730,13 +1730,16 @@ func main() {
 		} else {
 			st = kassa.NewMemStore()
 		}
-		deps := kassa.Deps{Store: st, Menu: api.KassaMenu(), Images: api.KassaImages(nil)}
+		deps := kassa.Deps{Store: st, Menu: api.KassaMenu(), Images: api.KassaImages(nil), Orders: api.KassaOrders()}
 		if secrets != nil { // nil *Box interfeysga tushsa nil emas bo'lib qoladi
 			deps.Secrets = secrets
 		}
 		if fs := api.FlagsSvc; fs != nil {
 			deps.Allowed = func(ctx context.Context, businessID string) bool {
 				return fs.Enabled(ctx, kassa.FlagKey, flags.Subject{BusinessID: businessID})
+			}
+			deps.OrdersAllowed = func(ctx context.Context, businessID string) bool {
+				return fs.Enabled(ctx, kassa.OrdersFlagKey, flags.Subject{BusinessID: businessID})
 			}
 		}
 		kassaSvc := kassa.New(deps)
@@ -1750,6 +1753,17 @@ func main() {
 			for ; ; <-t.C {
 				ctx, cancel := context.WithTimeout(context.Background(), kassa.AutoSyncInterval-30*time.Second)
 				kassaSvc.SyncAll(ctx)
+				cancel()
+			}
+		})
+		// Buyurtmalar -> Poster va Poster holatlari (flag kassa.orders bilan).
+		safego.Go("kassa.orders", func() {
+			time.Sleep(time.Minute)
+			t := time.NewTicker(kassa.OrderSyncInterval)
+			defer t.Stop()
+			for ; ; <-t.C {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				kassaSvc.SyncOrdersAll(ctx)
 				cancel()
 			}
 		})

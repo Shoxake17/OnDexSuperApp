@@ -23,6 +23,22 @@ type FakePoster struct {
 	mu       sync.Mutex
 	Products []map[string]any
 	Calls    map[string]int
+	// Incoming — Poster'ga tushgan onlayn buyurtmalar (so'rov tanasi + holat).
+	Incoming []map[string]any
+}
+
+// IncomingOrders — tushgan buyurtmalar nusxasi.
+func (f *FakePoster) IncomingOrders() []map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]map[string]any(nil), f.Incoming...)
+}
+
+// SetIncomingStatus — kassir buyurtmani qabul qildi (1) yoki bekor qildi (7).
+func (f *FakePoster) SetIncomingStatus(i, status int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Incoming[i]["status"] = status
 }
 
 func (f *FakePoster) SetProducts(p ...map[string]any) {
@@ -66,6 +82,23 @@ func (w *World) posterURL(t *testing.T) string {
 				{"spot_id": "1", "spot_name": "Book Cafe", "spot_adress": ""}}})
 		case "menu.getProducts":
 			_ = json.NewEncoder(rw).Encode(map[string]any{"response": f.Products})
+		case "incomingOrders.createIncomingOrder":
+			var req map[string]any
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil || req["spot_id"] == nil {
+				_ = json.NewEncoder(rw).Encode(map[string]any{"error": 32, "message": "bad request"})
+				return
+			}
+			id := itoa(int64(500 + len(f.Incoming)))
+			req["incoming_order_id"], req["status"] = id, 0
+			f.Incoming = append(f.Incoming, req)
+			_ = json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"incoming_order_id": id, "status": 0}})
+		case "incomingOrders.getIncomingOrders":
+			out := make([]map[string]any, 0, len(f.Incoming))
+			for _, io := range f.Incoming {
+				out = append(out, map[string]any{"incoming_order_id": io["incoming_order_id"], "status": io["status"],
+					"comment": io["comment"]})
+			}
+			_ = json.NewEncoder(rw).Encode(map[string]any{"response": out})
 		default:
 			rw.WriteHeader(http.StatusNotFound)
 		}

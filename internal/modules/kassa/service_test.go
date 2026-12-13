@@ -52,10 +52,28 @@ func (m *fakeMenu) SaveProduct(_ context.Context, restaurantID string, p Catalog
 	return p.ID, nil
 }
 
+func (m *fakeMenu) FindByName(_ context.Context, restaurantID, name string) (*CatalogProduct, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	want := strings.ToLower(strings.TrimSpace(name))
+	for id, p := range m.byID {
+		if m.rest[id] == restaurantID && strings.ToLower(strings.TrimSpace(p.Name)) == want {
+			return &p, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
 type fakePoster struct {
 	mu       sync.Mutex
 	products []map[string]any
 	down     bool
+	// Onlayn buyurtmalar.
+	incoming   []map[string]any
+	created    []poster.IncomingOrderRequest
+	createFail bool // so'rov qabul qilinadi-yu javob 502 (javobsiz yuborish)
+	// hideAccepted — ro'yxat faqat yangi (0) buyurtmalarni qaytaradi.
+	hideAccepted bool
 }
 
 func (f *fakePoster) server(t *testing.T) string {
@@ -76,6 +94,36 @@ func (f *fakePoster) server(t *testing.T) string {
 				{"spot_id": "1", "spot_name": "Markaz"}, {"spot_id": "2", "spot_name": "Chilonzor"}}})
 		case "/menu.getProducts":
 			_ = json.NewEncoder(w).Encode(map[string]any{"response": f.products})
+		case "/incomingOrders.createIncomingOrder":
+			var req poster.IncomingOrderRequest
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			f.created = append(f.created, req)
+			id := strconv.Itoa(100 + len(f.incoming))
+			f.incoming = append(f.incoming, map[string]any{"incoming_order_id": id, "status": 0, "comment": req.Comment})
+			if f.createFail {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"incoming_order_id": id, "status": 0}})
+		case "/incomingOrders.getIncomingOrders":
+			out := []map[string]any{}
+			for _, io := range f.incoming {
+				if !f.hideAccepted || io["status"] == 0 {
+					out = append(out, io)
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": out})
+		case "/incomingOrders.getIncomingOrder":
+			for _, io := range f.incoming {
+				if io["incoming_order_id"] == r.URL.Query().Get("incoming_order_id") {
+					_ = json.NewEncoder(w).Encode(map[string]any{"response": io})
+					return
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": 404, "message": "not found"})
 		}
 	}))
 	t.Cleanup(srv.Close)

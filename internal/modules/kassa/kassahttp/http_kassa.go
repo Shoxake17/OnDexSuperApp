@@ -33,6 +33,14 @@ type StatusResponse struct {
 	Connection *kassa.Connection `json:"connection,omitempty"`
 	// AutoSyncMinutes — menyu necha daqiqada bir avtomatik yangilanadi.
 	AutoSyncMinutes int `json:"auto_sync_minutes"`
+	// OrdersEnabled — OnDex buyurtmalari Poster kassasiga yuboriladimi.
+	OrdersEnabled bool `json:"orders_enabled"`
+}
+
+// OrdersResponse — GET /v2/kassa/poster/orders.
+type OrdersResponse struct {
+	Enabled bool              `json:"enabled"`
+	Items   []kassa.OrderPush `json:"items"`
 }
 
 // ConnectResponse — ulash natijasi: restoran to'g'ri akkaunt va filialni
@@ -60,7 +68,7 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, StatusResponse{Available: h.Svc.Available(), Connected: c != nil, Connection: c,
-			AutoSyncMinutes: int(kassa.AutoSyncInterval / time.Minute)})
+			AutoSyncMinutes: int(kassa.AutoSyncInterval / time.Minute), OrdersEnabled: h.Svc.OrdersEnabled(r.Context(), biz)})
 	}))
 
 	mux.HandleFunc("POST /v2/kassa/poster/connect", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
@@ -114,6 +122,47 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, res)
+	}))
+
+	h.registerOrders(mux)
+}
+
+// registerOrders — Poster'ga yuborilgan buyurtmalar (panel ro'yxati va qayta yuborish).
+func (h *HTTP) registerOrders(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v2/kassa/poster/orders", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, biz, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		items, err := h.Svc.OrderPushes(r.Context(), rid)
+		if err != nil {
+			httpx.Error(w, http.StatusInternalServerError, errors.New("o'qib bo'lmadi"))
+			return
+		}
+		if items == nil {
+			items = []kassa.OrderPush{}
+		}
+		httpx.WriteJSON(w, http.StatusOK, OrdersResponse{Enabled: h.Svc.OrdersEnabled(r.Context(), biz), Items: items})
+	}))
+
+	mux.HandleFunc("POST /v2/kassa/poster/orders/{id}/retry", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, _, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		err := h.Svc.RetryOrder(r.Context(), rid, r.PathValue("id"))
+		switch {
+		case errors.Is(err, kassa.ErrNotFound):
+			http.NotFound(w, r)
+		case errors.Is(err, kassa.ErrPushNotRetryable):
+			httpx.Error(w, http.StatusConflict, err)
+		case err != nil:
+			writeErr(w, err)
+		default:
+			slog.Info("kassa: buyurtma qayta navbatga qo'yildi", "restaurant", rid, "order", r.PathValue("id"),
+				"by", identity.ClaimsFrom(r).Subject)
+			w.WriteHeader(http.StatusAccepted)
+		}
 	}))
 }
 

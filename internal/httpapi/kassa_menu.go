@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"chustapp/internal/kit/httpx"
+	"chustapp/internal/kit/safego"
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/kassa"
 	"chustapp/internal/modules/media/images"
+	"chustapp/internal/modules/orders"
 )
 
 // kassaMenu — kassa modulining Menu porti katalog ustida (kompozitsiya
@@ -61,6 +63,130 @@ func (m kassaMenu) SaveProduct(ctx context.Context, restaurantID string, in kass
 	m.s.sendPublicRestaurantEvent(restaurantID, map[string]any{"type": "menu_updated"})
 	return p.ID, nil
 }
+
+func (m kassaMenu) FindByName(ctx context.Context, restaurantID, name string) (*kassa.CatalogProduct, error) {
+	list, err := m.s.CatalogRepo.ListProducts(ctx, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	want := strings.ToLower(strings.TrimSpace(name))
+	for _, p := range list {
+		if p.RestaurantID == restaurantID && strings.ToLower(strings.TrimSpace(p.Name)) == want {
+			return &kassa.CatalogProduct{ID: p.ID, Name: p.Name, Category: p.Category, PriceTiyin: p.PriceTiyin,
+				ImageURL: p.ImageURL, Available: p.Available}, nil
+		}
+	}
+	return nil, kassa.ErrNotFound
+}
+
+// kassaOrders — kassa.Orders porti orders moduli ustida.
+type kassaOrders struct{ s *Server }
+
+// errNoOrders — buyurtmalar moduli ulanmagan.
+var errNoOrders = errors.New("kassa: buyurtmalar moduli ulanmagan")
+
+// KassaOrders — kassa.Deps.Orders uchun. Server maydonlari chaqiruv paytida
+// o'qiladi (kompozitsiya tartibiga bog'liq emas).
+func (s *Server) KassaOrders() kassa.Orders { return kassaOrders{s: s} }
+
+func (k kassaOrders) Recent(ctx context.Context, restaurantID string, since time.Time) ([]kassa.OrderInfo, error) {
+	if k.s.OrderRepo == nil {
+		return nil, errNoOrders
+	}
+	list, err := k.s.OrderRepo.ListByRestaurant(ctx, restaurantID, 50)
+	if err != nil {
+		return nil, err
+	}
+	users := map[string][2]string{}
+	var out []kassa.OrderInfo
+	for _, o := range list {
+		if o.CreatedAt.Before(since) {
+			continue
+		}
+		info := kassa.OrderInfo{
+			ID: o.ID, Number: o.OrderNumber, Status: string(o.Status), Type: string(o.Type),
+			AddressText: o.DeliveryAddress.Text, AddressComment: o.DeliveryAddress.Comment,
+			AddressExtra: addressExtra(o.DeliveryAddress),
+			Lat:          o.DeliveryLat, Lng: o.DeliveryLng,
+			DeliveryFeeTiyin: o.DeliveryFeeTiyin, DiscountTiyin: o.DiscountTiyin, TotalTiyin: o.TotalTiyin,
+			Prepaid: (o.PaymentMethod == orders.PaymentCard || o.PaymentMethod == orders.PaymentWallet) &&
+				(o.PaymentState == orders.PaymentHeld || o.PaymentState == orders.PaymentPaid),
+			CreatedAt: o.CreatedAt,
+		}
+		online := o.PaymentMethod == orders.PaymentCard || o.PaymentMethod == orders.PaymentWallet
+		info.AwaitingPayment = online && !info.Prepaid
+		if info.Type == "" {
+			info.Type = string(orders.TypeDelivery)
+		}
+		for _, it := range o.Items {
+			price := it.PriceTiyin
+			if it.DiscountPriceTiyin > 0 && it.DiscountPriceTiyin < price {
+				price = it.DiscountPriceTiyin
+			}
+			info.Lines = append(info.Lines, kassa.OrderLine{ProductID: it.ProductID, Name: it.Name, Qty: it.Qty, PriceTiyin: price})
+		}
+		if o.CustomerID != "" && k.s.UserRepo != nil {
+			u, ok := users[o.CustomerID]
+			if !ok {
+				if usr, err := k.s.UserRepo.GetByID(ctx, o.CustomerID); err == nil && usr != nil {
+					name := strings.TrimSpace(usr.FirstName + " " + usr.LastName)
+					if name == "" {
+						name = usr.Name
+					}
+					u = [2]string{name, usr.Phone}
+				}
+				users[o.CustomerID] = u
+			}
+			info.CustomerName, info.CustomerPhone = u[0], u[1]
+		}
+		out = append(out, info)
+	}
+	return out, nil
+}
+
+func addressExtra(a orders.Address) string {
+	var parts []string
+	for _, kv := range [][2]string{{"podyezd", a.Entrance}, {"qavat", a.Floor}, {"kv.", a.Apartment}, {"domofon", a.Intercom}} {
+		if v := strings.TrimSpace(kv[1]); v != "" {
+			parts = append(parts, kv[0]+" "+v)
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// Accept — Poster'da qabul qilindi: OnDex buyurtmasi hali "created" bo'lsa
+// restoran nomidan "accepted" ga o'tadi (mijozga odatiy bildirishnoma ketadi).
+func (k kassaOrders) Accept(ctx context.Context, orderID string) error {
+	if k.s.OrderSvc == nil {
+		return errNoOrders
+	}
+	o, err := k.s.OrderSvc.Get(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	if o.Status != orders.StatusCreated {
+		return nil
+	}
+	o, err = k.s.OrderSvc.ChangeStatus(ctx, orderID, orders.StatusAccepted, orders.ActorRestaurant)
+	if err != nil {
+		return err
+	}
+	// Panel "qabul qilish" tugmasi bilan bir xil yon ta'sirlar: tayyorlash
+	// vaqti va (yetkazishda) kuryer qidiruvi. Busiz buyurtma "accepted"
+	// holatida kuryersiz osilib qolardi.
+	if updated, perr := k.s.OrderSvc.SetPreparationTime(ctx, orderID, kassaPrepMinutes); perr == nil {
+		o = updated
+	}
+	if o.NeedsCourier() {
+		oID, rID := o.ID, o.RestaurantID
+		safego.Go("dispatch:"+oID, func() { k.s.dispatchOrder(oID, rID, kassaPrepMinutes) })
+	}
+	return nil
+}
+
+// kassaPrepMinutes — Poster'da qabul qilingan buyurtmaning taxminiy
+// tayyorlash vaqti (Poster bu ma'lumotni bermaydi).
+const kassaPrepMinutes = 20
 
 // kassaImages — kassa.Images porti media/images ustida: Poster rasmini
 // yuklab oladi, odatiy taom rasmi kabi qayta ishlaydi (kvadrat WebP) va o'z

@@ -9,6 +9,7 @@
 package poster
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -94,13 +95,33 @@ func ValidToken(token string) bool {
 }
 
 func (c *Client) get(ctx context.Context, method string, q url.Values, out any) error {
+	return c.do(ctx, http.MethodGet, method, q, nil, out)
+}
+
+// post — JSON tanali so'rov (Poster API application/json qabul qiladi).
+func (c *Client) post(ctx context.Context, method string, body, out any) error {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("poster %s: %w", method, err)
+	}
+	return c.do(ctx, http.MethodPost, method, nil, b, out)
+}
+
+func (c *Client) do(ctx context.Context, httpMethod, method string, q url.Values, reqBody []byte, out any) error {
 	if q == nil {
 		q = url.Values{}
 	}
 	q.Set("token", c.Token)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/"+method+"?"+q.Encode(), nil)
+	var rd io.Reader
+	if reqBody != nil {
+		rd = bytes.NewReader(reqBody)
+	}
+	req, err := http.NewRequestWithContext(ctx, httpMethod, c.BaseURL+"/"+method+"?"+q.Encode(), rd)
 	if err != nil {
 		return fmt.Errorf("poster %s: %w", method, err)
+	}
+	if reqBody != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
@@ -273,4 +294,116 @@ func (p Product) PhotoURL() string {
 		return PhotoBaseURL + ph
 	}
 	return ""
+}
+
+// ── Onlayn buyurtmalar (incomingOrders) ────────────────────────────────
+// Hujjat: dev.joinposter.com/docs/v3/web/incomingOrders (2026-12-13 da o'qilgan).
+// Pul - tiyinda (delivery_price, products[].price, payment.sum).
+
+// Service mode — buyurtma turi.
+const (
+	ServiceDineIn   = 1
+	ServiceTakeaway = 2
+	ServiceDelivery = 3
+)
+
+// Onlayn buyurtma holatlari.
+const (
+	IncomingNew      = 0
+	IncomingAccepted = 1
+	IncomingCanceled = 7
+)
+
+// IncomingProduct — buyurtma qatori.
+type IncomingProduct struct {
+	ProductID string `json:"product_id"`
+	Count     int    `json:"count"`
+	// Price — tiyinda. Berilsa Poster narxi o'rniga shu olinadi (mijoz
+	// OnDex'da qancha to'lagan bo'lsa kassada ham shu).
+	Price int64 `json:"price,omitempty"`
+}
+
+// ClientAddress — yetkazish manzili.
+type ClientAddress struct {
+	Address1 string  `json:"address1,omitempty"`
+	Address2 string  `json:"address2,omitempty"`
+	Comment  string  `json:"comment,omitempty"`
+	Lat      float64 `json:"lat,omitempty"`
+	Lng      float64 `json:"lng,omitempty"`
+}
+
+// Payment — oldindan to'lov (faqat to'langan bo'lsa yuboriladi).
+type Payment struct {
+	Type     int    `json:"type"`
+	Sum      int64  `json:"sum"`
+	Currency string `json:"currency"`
+}
+
+// IncomingOrderRequest — incomingOrders.createIncomingOrder tanasi.
+type IncomingOrderRequest struct {
+	SpotID        string            `json:"spot_id"`
+	Phone         string            `json:"phone,omitempty"`
+	FirstName     string            `json:"first_name,omitempty"`
+	ClientAddress *ClientAddress    `json:"client_address,omitempty"`
+	ServiceMode   int               `json:"service_mode"`
+	DeliveryPrice int64             `json:"delivery_price,omitempty"`
+	Comment       string            `json:"comment,omitempty"`
+	Products      []IncomingProduct `json:"products"`
+	Payment       *Payment          `json:"payment,omitempty"`
+}
+
+// IncomingOrder — Poster'dagi onlayn buyurtma (bizga kerakli maydonlar).
+type IncomingOrder struct {
+	ID            flexString `json:"incoming_order_id"`
+	Status        flexString `json:"status"`
+	Comment       string     `json:"comment"`
+	TransactionID flexString `json:"transaction_id"`
+}
+
+// StatusCode — holat raqami (noma'lum bo'lsa -1).
+func (o IncomingOrder) StatusCode() int {
+	n, err := strconv.Atoi(string(o.Status))
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+// OrderID — Poster buyurtma ID'si.
+func (o IncomingOrder) OrderID() string { return string(o.ID) }
+
+// CreateIncomingOrder — Poster'da onlayn buyurtma yaratadi.
+func (c *Client) CreateIncomingOrder(ctx context.Context, req IncomingOrderRequest) (*IncomingOrder, error) {
+	var out IncomingOrder
+	if err := c.post(ctx, "incomingOrders.createIncomingOrder", req, &out); err != nil {
+		return nil, err
+	}
+	if out.OrderID() == "" {
+		return nil, fmt.Errorf("%w: incomingOrders.createIncomingOrder: ID yo'q", ErrUpstream)
+	}
+	return &out, nil
+}
+
+// IncomingOrders — [from, to] oralig'idagi onlayn buyurtmalar (holat
+// kuzatuvi va "javob kelmay qolgan" yuborishni topish uchun).
+func (c *Client) IncomingOrders(ctx context.Context, from, to time.Time) ([]IncomingOrder, error) {
+	q := url.Values{}
+	q.Set("date_from", from.Format("2006-01-02 15:04:05"))
+	q.Set("date_to", to.Format("2006-01-02 15:04:05"))
+	var out []IncomingOrder
+	if err := c.get(ctx, "incomingOrders.getIncomingOrders", q, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// IncomingOrder — bitta onlayn buyurtma (ro'yxatda chiqmay qolganda holatini bilish uchun).
+func (c *Client) IncomingOrder(ctx context.Context, id string) (*IncomingOrder, error) {
+	q := url.Values{}
+	q.Set("incoming_order_id", id)
+	var out IncomingOrder
+	if err := c.get(ctx, "incomingOrders.getIncomingOrder", q, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }

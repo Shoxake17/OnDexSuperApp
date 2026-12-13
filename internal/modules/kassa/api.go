@@ -56,6 +56,9 @@ type Connection struct {
 	LastSync  SyncResult `json:"last_sync"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
+	// OrdersFrom — buyurtmalarni Poster'ga yuborish shu vaqtdan boshlangan
+	// (flag yoqilgan birinchi aylanish). Undan oldingi buyurtmalar yuborilmaydi.
+	OrdersFrom time.Time `json:"-"`
 }
 
 // SyncResult — menyu importi natijasi (panelga ko'rsatiladi).
@@ -96,6 +99,10 @@ type Menu interface {
 	Product(ctx context.Context, restaurantID, productID string) (*CatalogProduct, error)
 	// SaveProduct — yangi (ID bo'sh) yoki mavjud taomni saqlaydi, ID qaytaradi.
 	SaveProduct(ctx context.Context, restaurantID string, p CatalogProduct) (string, error)
+	// FindByName — restoranning shu nomli taomi (katta-kichik harf va chetdagi
+	// bo'shliqlar farqsiz). Yo'q bo'lsa ErrNotFound. Birinchi importda
+	// mavjud taomni dublikat qilmasdan bog'lash uchun.
+	FindByName(ctx context.Context, restaurantID, name string) (*CatalogProduct, error)
 }
 
 // Photo — tashqi rasmning OnDex'dagi nusxasi: Src o'zgarsa qayta ko'chiriladi,
@@ -131,6 +138,17 @@ type Store interface {
 	SavePhoto(ctx context.Context, restaurantID, provider, externalID string, p Photo) error
 	// Connections — provayderning barcha ulanishlari (avtomatik sinxron uchun).
 	Connections(ctx context.Context, provider string) ([]Connection, error)
+
+	// ClaimOrderPush — yangi yuborish yozuvini qo'shadi; allaqachon bo'lsa
+	// false (ikki aylanish bitta buyurtmani ikki marta yubormasin).
+	ClaimOrderPush(ctx context.Context, p OrderPush) (bool, error)
+	GetOrderPush(ctx context.Context, provider, orderID string) (*OrderPush, error)
+	SaveOrderPush(ctx context.Context, p OrderPush) error
+	// OrderPushes — restoranning oxirgi yuborishlari (yangisi birinchi).
+	OrderPushes(ctx context.Context, restaurantID, provider string, limit int) ([]OrderPush, error)
+	// OpenOrderPushes — yuborilgan, lekin Poster'da hali yakunlanmagan
+	// (yangi/noma'lum holatdagi) buyurtmalar, since dan keyin yaratilgan.
+	OpenOrderPushes(ctx context.Context, restaurantID, provider string, since time.Time) ([]OrderPush, error)
 }
 
 var (
