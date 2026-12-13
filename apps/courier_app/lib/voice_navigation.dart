@@ -17,6 +17,17 @@ import 'route_throttle.dart' show metersBetween;
 /// Marshrut yangilanganda (har 90 s / 300 m) aytilganlar manevr NUQTASI
 /// bo'yicha eslab qolinadi — o'sha burilish qayta aytilmaydi.
 ///
+/// OVOZ VA PANEL BIR XIL (ONDEXECOSY-665, 2026-12-13): kuryer panelda
+/// "110 m · Chapga" ni ko'rib, "200 metrdan keyin o'ngga" ni eshitardi:
+///   * masofa bo'lagi faqat haqiqiy masofa unga yaqin bo'lsa aytiladi
+///     ("200 metrdan keyin" - 150..260 m). Yaqinroqdan ko'rilgan burilishda
+///     masofasiz: "Chapga buriling" (panelda aniq metr turadi);
+///   * yangi burilish va "Hozir ..." 4 soniya kutmaydi - eskirgan ibora to'xtatilib,
+///     o'rniga hozirgisi aytiladi; ilova ham chalishdan oldin ibora hali
+///     paneldagi burilishga tegishli ekanini tekshiradi ([NavCue.stepPoint]);
+///   * ketma-ket yaqin burilishlar (150 m ichida) birga: "Hozir o'ngga
+///     buriling. Chapga buriling".
+///
 /// Ibora BO'LAKLARDAN iborat (masofa + manevr, ketma-ket chalinadi): Gemini
 /// TTS bepul tarifi kuniga 10 so'rov, 46 ta yaxlit ibora o'rniga 17 ta bo'lak
 /// (egasining qarori). Kalitlar serverdagi `internal/voice` bilan bir xil:
@@ -143,7 +154,11 @@ class NavCue {
   /// Restoranga yetib kelindi — restoran nomi bor ibora bo'lsa o'sha aytiladi.
   final bool arrivedAtRestaurant;
 
-  const NavCue(this.assetKeys, {this.arrivedAtRestaurant = false});
+  /// Ibora qaysi burilish haqida (yetib kelishda `null`). Chalishdan oldin
+  /// panel hali shu burilishni ko'rsatmasa - ibora eskirgan, aytilmaydi.
+  final LatLng? stepPoint;
+
+  const NavCue(this.assetKeys, {this.arrivedAtRestaurant = false, this.stepPoint});
 }
 
 class VoiceNavigator {
@@ -154,6 +169,13 @@ class VoiceNavigator {
 
   /// Bosqich chegaralari (km1, m500, m200, now) — GPS xatosi uchun zaxira bilan.
   static const _levelMeters = [1200.0, 600.0, 260.0, 60.0];
+
+  /// Masofa bo'lagi ("1 km", "500 m", "200 m") shundan yaqinda aytilMAYDI -
+  /// haqiqiy masofaga mos kelmaydi; o'rniga faqat yo'nalish.
+  static const _phraseMinMeters = [750.0, 375.0, 150.0, 0.0];
+
+  /// Shundan yaqin keyingi burilish "Hozir ..." iborasiga qo'shib aytiladi.
+  static const followMeters = 150.0;
 
   /// Manevr nuqtasiga shuncha yaqinlashsa — bajarildi.
   static const _passMeters = 25.0;
@@ -166,6 +188,7 @@ class VoiceNavigator {
   NavTarget? _target;
   bool _arrived = false;
   DateTime? _lastCueAt;
+  LatLng? _lastCuePoint;
 
   /// Keyingi bajariladigan manevr va ungacha masofa (oxirgi `update` bo'yicha).
   NavUpcoming? upcoming;
@@ -180,6 +203,7 @@ class VoiceNavigator {
     _target = null;
     _arrived = false;
     _lastCueAt = null;
+    _lastCuePoint = null;
   }
 
   /// Yangi (yoki yangilangan) marshrut.
@@ -241,11 +265,30 @@ class VoiceNavigator {
       if (d <= _levelMeters[i]) level = i + 1;
     }
     if (level == 0 || level <= _levelOf(step.point)) return null;
-    final last = _lastCueAt;
-    if (last != null && now.difference(last) < minGap) return null;
+    // 4 soniya oralig'i faqat BIR burilishning oldindan ogohlantirishlari
+    // orasida. Yangi burilish va "Hozir ..." kutmaydi - oldingi ibora endi
+    // eskirgan (ilova uni to'xtatib, buni aytadi).
+    final last = _lastCueAt, lastPoint = _lastCuePoint;
+    final sameStep = lastPoint != null && metersBetween(lastPoint, step.point) <= 15;
+    final isNow = level == kNavBuckets.length;
+    if (last != null && sameStep && !isNow && now.difference(last) < minGap) return null;
     _remember(step.point, level);
     _lastCueAt = now;
-    return NavCue([distanceAssetKey(kNavBuckets[level - 1]), maneuverAssetKey(step.maneuver)]);
+    _lastCuePoint = step.point;
+    final keys = <String>[
+      if (d >= _phraseMinMeters[level - 1]) distanceAssetKey(kNavBuckets[level - 1]),
+      maneuverAssetKey(step.maneuver),
+    ];
+    // "Hozir o'ngga buriling. Chapga buriling" - keyingisi juda yaqin bo'lsa
+    // (uning "200 m" iborasi endi aytilmaydi, "Hozir" i aytiladi).
+    if (isNow && _next + 1 < _steps.length) {
+      final follow = _steps[_next + 1];
+      if (metersBetween(step.point, follow.point) <= followMeters) {
+        keys.add(maneuverAssetKey(follow.maneuver));
+        _remember(follow.point, kNavBuckets.length - 1);
+      }
+    }
+    return NavCue(keys, stepPoint: step.point);
   }
 
   int _levelOf(LatLng point) {
