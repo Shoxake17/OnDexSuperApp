@@ -33,15 +33,20 @@ func TestPGDeviceStats(t *testing.T) {
 	clean := func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM flow.devices WHERE app_id = $1`, app)
 		_, _ = pool.Exec(ctx, `DELETE FROM flow.releases WHERE app_id = $1`, app)
+		_, _ = pool.Exec(ctx, `DELETE FROM flow.apps WHERE id = $1`, app)
 	}
 	clean()
 	t.Cleanup(clean)
+	s := NewPGStore(pool)
+	if err := s.CreateApp(ctx, &App{ID: app, Name: app, Platform: PlatformAndroid, PublicKey: "k", KeyID: "k",
+		CreatedAt: time.Now(), CreatedBy: "t"}); err != nil {
+		t.Fatal(err)
+	}
 	for _, id := range []string{r1, r2} {
 		if _, err := pool.Exec(ctx, `INSERT INTO flow.releases (id, app_id, version, platform) VALUES ($1,$2,$1,'android')`, id, app); err != nil {
 			t.Fatal(err)
 		}
 	}
-	s := NewPGStore(pool)
 	now := time.Now().UTC().Truncate(time.Second)
 	touch := func(dev, rel string, patch, offered int, at time.Time) {
 		t.Helper()
