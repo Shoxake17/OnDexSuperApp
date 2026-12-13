@@ -281,6 +281,10 @@ func kassaAcceptInOnDex(t *testing.T, w *World, base, productID string) {
 	if ch["spotId"] != "1" || ch["autoAccept"] != true || len(prods) != 1 {
 		t.Fatalf("chek so'rovi: %+v", ch)
 	}
+	// ONDEXECOSY-674: kuryersiz chekka Poster 40/50 yozdirmaydi.
+	if d, _ := ch["delivery"].(map[string]any); d == nil || d["courierId"] != float64(5) {
+		t.Fatalf("chekka Poster kuryeri biriktirilishi kerak: %+v", ch["delivery"])
+	}
 	line, _ := prods[0].(map[string]any)
 	if line["id"] != "101" || line["count"] != float64(3) || line["price"] != float64(25000) {
 		t.Fatalf("chek qatori (narx so'mda): %+v", line)
