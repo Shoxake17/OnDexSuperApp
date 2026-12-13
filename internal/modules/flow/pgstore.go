@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -206,4 +207,53 @@ func (p *PGStore) AddStat(ctx context.Context, releaseID string, number int, kin
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (p *PGStore) TouchDevice(ctx context.Context, d Device) error {
+	_, err := p.pool.Exec(ctx, `INSERT INTO flow.devices (app_id, device, release_id, arch, patch, offered, first_seen, last_seen)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$7)
+		ON CONFLICT (app_id, device) DO UPDATE SET
+			release_id = EXCLUDED.release_id, arch = EXCLUDED.arch, patch = EXCLUDED.patch,
+			offered = EXCLUDED.offered, last_seen = EXCLUDED.last_seen,
+			-- yangi reliz (APK yangilandi) - eski yiqilish hisobga olinmaydi
+			failed = CASE WHEN flow.devices.release_id = EXCLUDED.release_id THEN flow.devices.failed ELSE 0 END`,
+		d.AppID, d.ID, d.ReleaseID, d.Arch, d.Patch, d.Offered, d.SeenAt)
+	return err
+}
+
+func (p *PGStore) MarkDevice(ctx context.Context, appID, device string, number int, installed bool, at time.Time) error {
+	q := `UPDATE flow.devices SET patch = GREATEST(patch, $3), last_seen = $4 WHERE app_id = $1 AND device = $2`
+	if !installed {
+		q = `UPDATE flow.devices SET failed = $3, last_seen = $4 WHERE app_id = $1 AND device = $2`
+	}
+	_, err := p.pool.Exec(ctx, q, appID, device, number, at)
+	return err
+}
+
+func (p *PGStore) DeviceStats(ctx context.Context, releaseID string, since, active time.Time) (DeviceStats, error) {
+	st := DeviceStats{Patches: map[int]PatchDevices{}}
+	rows, err := p.pool.Query(ctx, `SELECT patch, offered, failed, last_seen FROM flow.devices
+		WHERE release_id = $1 AND last_seen >= $2`, releaseID, since)
+	if err != nil {
+		return st, err
+	}
+	defer rows.Close()
+	var list []Device
+	var failed []int
+	for rows.Next() {
+		var d Device
+		var f int
+		if err := rows.Scan(&d.Patch, &d.Offered, &f, &d.SeenAt); err != nil {
+			return st, err
+		}
+		list = append(list, d)
+		failed = append(failed, f)
+	}
+	if err := rows.Err(); err != nil {
+		return st, err
+	}
+	for i, d := range list {
+		addDevice(&st, d, failed[i], active)
+	}
+	return st, nil
 }

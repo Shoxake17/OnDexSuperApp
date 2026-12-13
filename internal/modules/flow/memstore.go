@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"sync"
+	"time"
 )
 
 // MemStore — test va bazasiz rejim uchun.
@@ -12,10 +13,58 @@ type MemStore struct {
 	apps     map[string]*App
 	releases map[string]*Release
 	patches  map[string]*Patch
+	devices  map[string]*memDevice
+}
+
+type memDevice struct {
+	Device
+	failed int
 }
 
 func NewMemStore() *MemStore {
-	return &MemStore{apps: map[string]*App{}, releases: map[string]*Release{}, patches: map[string]*Patch{}}
+	return &MemStore{apps: map[string]*App{}, releases: map[string]*Release{}, patches: map[string]*Patch{},
+		devices: map[string]*memDevice{}}
+}
+
+func (m *MemStore) TouchDevice(_ context.Context, d Device) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := d.AppID + "/" + d.ID
+	old := m.devices[k]
+	nd := &memDevice{Device: d}
+	if old != nil && old.ReleaseID == d.ReleaseID {
+		nd.failed = old.failed
+	}
+	m.devices[k] = nd
+	return nil
+}
+
+func (m *MemStore) MarkDevice(_ context.Context, appID, device string, number int, installed bool, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d := m.devices[appID+"/"+device]
+	if d == nil {
+		return nil
+	}
+	if installed {
+		d.Patch = max(d.Patch, number)
+	} else {
+		d.failed = number
+	}
+	d.SeenAt = at
+	return nil
+}
+
+func (m *MemStore) DeviceStats(_ context.Context, releaseID string, since, active time.Time) (DeviceStats, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := DeviceStats{Patches: map[int]PatchDevices{}}
+	for _, d := range m.devices {
+		if d.ReleaseID == releaseID && !d.SeenAt.Before(since) {
+			addDevice(&st, d.Device, d.failed, active)
+		}
+	}
+	return st, nil
 }
 
 func cpApp(a *App) *App { c := *a; return &c }
