@@ -89,7 +89,7 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     setState(() => _busy = true);
     try {
       final r = await api.posterSync();
-      _snack('Import tugadi: ${r['created'] ?? 0} ta yangi, '
+      _snack('Yangilandi: ${r['created'] ?? 0} ta yangi, '
           '${r['updated'] ?? 0} ta yangilandi, '
           '${r['unavailable'] ?? 0} ta mavjud emas qilindi');
       await _load();
@@ -254,6 +254,8 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     final last = Map<String, dynamic>.from((c['last_sync'] as Map?) ?? const {});
     final lastAt = DateTime.tryParse(c['last_sync_at'] as String? ?? '')?.toLocal();
     final err = (c['last_error'] as String?) ?? '';
+    final every = (_status?['auto_sync_minutes'] as num?)?.toInt() ?? 0;
+    final imgErr = (last['image_errors'] as num?)?.toInt() ?? 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -262,14 +264,17 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
             ? c['spot_name'] as String
             : c['spot_id'] as String? ?? ''),
         _row('Token', c['token_masked'] as String? ?? ''),
+        _row('Avtomatik sinxron',
+            every > 0 ? 'yoqilgan — har $every daqiqada' : 'o\'chiq'),
         _row(
-            'Oxirgi import',
+            'Oxirgi sinxron',
             lastAt == null
                 ? 'hali bo\'lmagan'
                 : '${_fmt(lastAt)} — ${last['created'] ?? 0} yangi, '
                     '${last['updated'] ?? 0} yangilangan, '
                     '${last['unchanged'] ?? 0} o\'zgarishsiz, '
-                    '${last['unavailable'] ?? 0} mavjud emas'),
+                    '${last['unavailable'] ?? 0} mavjud emas'
+                    '${imgErr > 0 ? ', $imgErr ta rasm keyinroq yuklanadi' : ''}'),
         if (err.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text('Oxirgi xato: $err',
@@ -285,7 +290,7 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.sync_rounded),
-            label: const Text('Menyuni import qilish'),
+            label: const Text('Hozir yangilash'),
           ),
           OutlinedButton.icon(
             onPressed: _busy ? null : _disconnect,
@@ -295,9 +300,10 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
         ]),
         const SizedBox(height: 12),
         Text(
-          'Import Poster menyusini OnDex menyusiga ko\'chiradi: narx, nom, turkum va '
-          'ko\'rinish Poster\'dan olinadi. Poster\'dan o\'chirilgan taom OnDex\'da '
-          '"mavjud emas" bo\'ladi. O\'zingiz qo\'ygan rasmlar saqlanadi.',
+          'Menyu Poster\'dan avtomatik yangilanib turadi: narx, nom, turkum, rasm va '
+          'ko\'rinish Poster\'dan olinadi. Poster\'da yashirilgan yoki o\'chirilgan taom '
+          'OnDex\'da "mavjud emas" bo\'ladi. OnDex\'da o\'zingiz qo\'ygan rasmlar saqlanadi. '
+          '"Hozir yangilash" — kutmasdan darhol yangilash uchun.',
           style: theme.textTheme.bodySmall,
         ),
       ],

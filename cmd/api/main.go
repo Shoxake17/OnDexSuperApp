@@ -1730,11 +1730,29 @@ func main() {
 		} else {
 			st = kassa.NewMemStore()
 		}
-		deps := kassa.Deps{Store: st, Menu: api.KassaMenu()}
+		deps := kassa.Deps{Store: st, Menu: api.KassaMenu(), Images: api.KassaImages(nil)}
 		if secrets != nil { // nil *Box interfeysga tushsa nil emas bo'lib qoladi
 			deps.Secrets = secrets
 		}
-		api.KassaSvc = kassa.New(deps)
+		if fs := api.FlagsSvc; fs != nil {
+			deps.Allowed = func(ctx context.Context, businessID string) bool {
+				return fs.Enabled(ctx, kassa.FlagKey, flags.Subject{BusinessID: businessID})
+			}
+		}
+		kassaSvc := kassa.New(deps)
+		api.KassaSvc = kassaSvc
+		// Avtomatik menyu sinxroni (Poster webhook bermaydi). Bitta API nusxasi
+		// ishlaydi; bir restoranda parallel import ichki qulf bilan to'silgan.
+		safego.Go("kassa.autosync", func() {
+			time.Sleep(time.Minute) // ishga tushish yuklamasi bilan to'qnashmasin
+			t := time.NewTicker(kassa.AutoSyncInterval)
+			defer t.Stop()
+			for ; ; <-t.C {
+				ctx, cancel := context.WithTimeout(context.Background(), kassa.AutoSyncInterval-30*time.Second)
+				kassaSvc.SyncAll(ctx)
+				cancel()
+			}
+		})
 	}
 	// newmodule:services
 

@@ -92,7 +92,30 @@ func prod(id, name string, spot1, spot2 int64, visible2 string) map[string]any {
 	}
 }
 
+// fakeImages — Images porti: ko'chirishlarni sanaydi, kerak bo'lsa xato beradi.
+type fakeImages struct {
+	mu    sync.Mutex
+	calls []string
+	fail  bool
+}
+
+func (f *fakeImages) Mirror(_ context.Context, _, src string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, src)
+	if f.fail {
+		return "", errors.New("tarmoq")
+	}
+	return "https://cdn.ondex.uz/products/m" + strconv.Itoa(len(f.calls)) + ".webp", nil
+}
+
 func newSvc(t *testing.T) (*Service, *fakeMenu, *fakePoster) {
+	t.Helper()
+	s, menu, fp, _ := newSvcImg(t, nil)
+	return s, menu, fp
+}
+
+func newSvcImg(t *testing.T, allowed func(context.Context, string) bool) (*Service, *fakeMenu, *fakePoster, *fakeImages) {
 	t.Helper()
 	box, err := secretstore.New(strings.Repeat("ab", 32))
 	if err != nil {
@@ -100,24 +123,25 @@ func newSvc(t *testing.T) (*Service, *fakeMenu, *fakePoster) {
 	}
 	fp := &fakePoster{}
 	menu := newFakeMenu()
-	s := New(Deps{Store: NewMemStore(), Menu: menu, Secrets: box, PosterBaseURL: fp.server(t),
-		Now: func() time.Time { return time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC) }})
-	return s, menu, fp
+	img := &fakeImages{}
+	s := New(Deps{Store: NewMemStore(), Menu: menu, Secrets: box, PosterBaseURL: fp.server(t), Images: img,
+		Allowed: allowed, Now: func() time.Time { return time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC) }})
+	return s, menu, fp, img
 }
 
 func TestConnectValidatesAndHidesToken(t *testing.T) {
 	s, _, _ := newSvc(t)
 	ctx := context.Background()
-	if _, _, err := s.Connect(ctx, "r1", "abc", ""); !errors.Is(err, ErrInvalid) {
+	if _, _, err := s.Connect(ctx, "r1", "b1", "abc", ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("format: %v", err)
 	}
-	if _, _, err := s.Connect(ctx, "r1", "777:ffffffffffffffffffffffffffffffff", ""); !errors.Is(err, ErrBadToken) {
+	if _, _, err := s.Connect(ctx, "r1", "b1", "777:ffffffffffffffffffffffffffffffff", ""); !errors.Is(err, ErrBadToken) {
 		t.Fatalf("rad etilgan token: %v", err)
 	}
-	if _, _, err := s.Connect(ctx, "r1", testToken, "9"); !errors.Is(err, ErrSpot) {
+	if _, _, err := s.Connect(ctx, "r1", "b1", testToken, "9"); !errors.Is(err, ErrSpot) {
 		t.Fatalf("yo'q filial: %v", err)
 	}
-	c, spots, err := s.Connect(ctx, "r1", testToken, "2")
+	c, spots, err := s.Connect(ctx, "r1", "b1", testToken, "2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +152,7 @@ func TestConnectValidatesAndHidesToken(t *testing.T) {
 	if strings.Contains(string(b), testToken[4:]) || strings.Contains(string(b), c.TokenEnc) {
 		t.Fatalf("token JSON'ga chiqdi: %s", b)
 	}
-	if got, _ := s.Status(ctx, "r2"); got != nil {
+	if got, _ := s.Status(ctx, "r2", ""); got != nil {
 		t.Fatal("boshqa restoran ulanishni ko'rdi")
 	}
 }
@@ -138,7 +162,7 @@ func TestUnavailableWithoutKey(t *testing.T) {
 	if s.Available() {
 		t.Fatal("kalitsiz Available bo'lmasligi kerak")
 	}
-	if _, _, err := s.Connect(context.Background(), "r1", testToken, ""); !errors.Is(err, ErrUnavailable) {
+	if _, _, err := s.Connect(context.Background(), "r1", "b1", testToken, ""); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
 }
@@ -149,7 +173,7 @@ func TestSyncMenuUsesSpotPriceAndIsIdempotent(t *testing.T) {
 	if _, err := s.SyncMenu(ctx, "r1"); !errors.Is(err, ErrNotConnected) {
 		t.Fatalf("ulanmasdan: %v", err)
 	}
-	if _, _, err := s.Connect(ctx, "r1", testToken, "2"); err != nil {
+	if _, _, err := s.Connect(ctx, "r1", "b1", testToken, "2"); err != nil {
 		t.Fatal(err)
 	}
 	fp.products = []map[string]any{
@@ -173,7 +197,7 @@ func TestSyncMenuUsesSpotPriceAndIsIdempotent(t *testing.T) {
 			somsa = p
 		}
 	}
-	if osh.PriceTiyin != 3500000 || osh.Category != "Boshqa" || !osh.Available || osh.ImageURL != poster.PhotoBaseURL+"/upload/x.jpg" {
+	if osh.PriceTiyin != 3500000 || osh.Category != "Boshqa" || !osh.Available || !strings.HasPrefix(osh.ImageURL, "https://cdn.ondex.uz/products/") {
 		t.Fatalf("2-filial narxi olinishi kerak: %+v", osh)
 	}
 	if somsa.Available {
@@ -203,7 +227,7 @@ func TestSyncMenuUsesSpotPriceAndIsIdempotent(t *testing.T) {
 	if _, err := s.SyncMenu(ctx, "r1"); !errors.Is(err, ErrUpstream) {
 		t.Fatalf("Poster ishlamasa: %v", err)
 	}
-	c, _ := s.Status(ctx, "r1")
+	c, _ := s.Status(ctx, "r1", "")
 	if c.LastError == "" || c.LastSync.Updated != 1 {
 		t.Fatalf("xato yozilishi, oxirgi muvaffaqiyatli natija saqlanishi kerak: %+v", c)
 	}
@@ -217,5 +241,121 @@ func TestValidToken(t *testing.T) {
 		if poster.ValidToken(tok) != want {
 			t.Errorf("ValidToken(%q) != %v", tok, want)
 		}
+	}
+}
+
+func TestPhotoMirroring(t *testing.T) {
+	s, menu, fp, img := newSvcImg(t, nil)
+	ctx := context.Background()
+	if _, _, err := s.Connect(ctx, "r1", "b1", testToken, "1"); err != nil {
+		t.Fatal(err)
+	}
+	fp.products = []map[string]any{prod("1", "Osh", 3000000, 0, "1")}
+	if _, err := s.SyncMenu(ctx, "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(img.calls) != 1 || img.calls[0] != poster.PhotoBaseURL+"/upload/x.jpg" {
+		t.Fatalf("rasm bir marta Poster manzilidan ko'chirilishi kerak: %v", img.calls)
+	}
+	var id string
+	for k := range menu.byID {
+		id = k
+	}
+	// O'zgarmagan rasm qayta yuklanmaydi (har 5 daqiqada CDN'ni to'ldirmaslik).
+	res, _ := s.SyncMenu(ctx, "r1")
+	if len(img.calls) != 1 || res.Unchanged != 1 {
+		t.Fatalf("qayta yuklandi: %v %+v", img.calls, res)
+	}
+	// Poster'da rasm almashdi - yangisi ko'chiriladi.
+	p := prod("1", "Osh", 3000000, 0, "1")
+	p["photo"] = "/upload/y.jpg"
+	fp.products = []map[string]any{p}
+	_, _ = s.SyncMenu(ctx, "r1")
+	got, _ := menu.Product(ctx, "r1", id)
+	if len(img.calls) != 2 || got.ImageURL != "https://cdn.ondex.uz/products/m2.webp" {
+		t.Fatalf("yangi rasm: %v %+v", img.calls, got)
+	}
+	// Restoran o'z rasmini qo'ydi - Poster rasmi o'zgarsa ham tegilmaydi.
+	got.ImageURL = "https://cdn.ondex.uz/products/own.webp"
+	_, _ = menu.SaveProduct(ctx, "r1", *got)
+	p["photo"] = "/upload/z.jpg"
+	_, _ = s.SyncMenu(ctx, "r1")
+	got, _ = menu.Product(ctx, "r1", id)
+	if len(img.calls) != 2 || got.ImageURL != "https://cdn.ondex.uz/products/own.webp" {
+		t.Fatalf("restoran rasmi bosib yozildi: %v %+v", img.calls, got)
+	}
+}
+
+func TestPhotoHotlinkReplacedAndErrorsCounted(t *testing.T) {
+	s, menu, fp, img := newSvcImg(t, nil)
+	ctx := context.Background()
+	if _, _, err := s.Connect(ctx, "r1", "b1", testToken, "1"); err != nil {
+		t.Fatal(err)
+	}
+	fp.products = []map[string]any{prod("1", "Osh", 3000000, 0, "1")}
+	img.fail = true
+	res, err := s.SyncMenu(ctx, "r1")
+	if err != nil || res.Created != 1 || res.ImageErrors != 1 {
+		t.Fatalf("rasm xatosi importni to'xtatmasligi kerak: %v %+v", err, res)
+	}
+	var id string
+	for k, p := range menu.byID {
+		id = k
+		if p.ImageURL != "" {
+			t.Fatalf("ko'chirilmagan rasm o'rniga Poster havolasi qo'yilmasligi kerak: %q", p.ImageURL)
+		}
+	}
+	// P1 dan qolgan Poster havolasi (brauzerda ko'rinmaydi) - almashtiriladi.
+	p, _ := menu.Product(ctx, "r1", id)
+	p.ImageURL = poster.PhotoBaseURL + "/upload/x.jpg"
+	_, _ = menu.SaveProduct(ctx, "r1", *p)
+	img.fail = false
+	if _, err := s.SyncMenu(ctx, "r1"); err != nil {
+		t.Fatal(err)
+	}
+	p, _ = menu.Product(ctx, "r1", id)
+	if !strings.HasPrefix(p.ImageURL, "https://cdn.ondex.uz/products/") {
+		t.Fatalf("eski havola almashtirilmadi: %q", p.ImageURL)
+	}
+}
+
+func TestSyncAllRespectsFlagAndBusiness(t *testing.T) {
+	allowed := map[string]bool{"b1": true}
+	s, _, fp, _ := newSvcImg(t, func(_ context.Context, biz string) bool { return allowed[biz] })
+	ctx := context.Background()
+	fp.products = []map[string]any{prod("1", "Osh", 3000000, 0, "1")}
+	for rid, biz := range map[string]string{"r1": "b1", "r2": "b2", "r3": ""} {
+		if _, _, err := s.Connect(ctx, rid, biz, testToken, "1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// r1: flag yoqiq; r2: flag o'chiq; r3: business_id hali yo'q.
+	if n := s.SyncAll(ctx); n != 1 {
+		t.Fatalf("faqat r1 sinxronlanishi kerak, bo'ldi: %d", n)
+	}
+	for rid, want := range map[string]bool{"r1": true, "r2": false, "r3": false} {
+		c, _ := s.Status(ctx, rid, "")
+		if got := !c.LastSyncAt.IsZero(); got != want {
+			t.Errorf("%s sinxron: %v, kutilgan %v", rid, got, want)
+		}
+	}
+	// Panel ochilganda business_id yoziladi - keyingi aylanishda r3 ham.
+	allowed["b3"] = true
+	if _, err := s.Status(ctx, "r3", "b3"); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.SyncAll(ctx); n != 2 {
+		t.Fatalf("r1 va r3: %d", n)
+	}
+	// Token rad etilgan ulanish darhol qayta so'ralmaydi.
+	fp.mu.Lock()
+	fp.down = false
+	fp.mu.Unlock()
+	c, _ := s.Status(ctx, "r1", "")
+	c.LastError = ErrBadToken.Error()
+	c.UpdatedAt = time.Date(2026, 12, 12, 9, 30, 0, 0, time.UTC)
+	_ = s.d.Store.SaveConnection(ctx, *c)
+	if n := s.SyncAll(ctx); n != 1 {
+		t.Fatalf("rad etilgan token o'tkazib yuborilishi kerak: %d", n)
 	}
 }

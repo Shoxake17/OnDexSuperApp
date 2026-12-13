@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"chustapp/internal/kit/httpx"
 	"chustapp/internal/modules/flags"
@@ -30,6 +31,8 @@ type StatusResponse struct {
 	Connected bool `json:"connected"`
 	// Connection — token HECH QACHON yo'q, faqat oxirgi 4 belgi.
 	Connection *kassa.Connection `json:"connection,omitempty"`
+	// AutoSyncMinutes — menyu necha daqiqada bir avtomatik yangilanadi.
+	AutoSyncMinutes int `json:"auto_sync_minutes"`
 }
 
 // ConnectResponse — ulash natijasi: restoran to'g'ri akkaunt va filialni
@@ -47,20 +50,21 @@ type ConnectResponse struct {
 // Affitsiant va admin ATAYLAB yo'q: kassa tokeni - restoran egasining siri.
 func (h *HTTP) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v2/kassa/poster", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
-		rid, ok := h.gate(w, r)
+		rid, biz, ok := h.gate(w, r)
 		if !ok {
 			return
 		}
-		c, err := h.Svc.Status(r.Context(), rid)
+		c, err := h.Svc.Status(r.Context(), rid, biz)
 		if err != nil {
 			httpx.Error(w, http.StatusInternalServerError, errors.New("o'qib bo'lmadi"))
 			return
 		}
-		httpx.WriteJSON(w, http.StatusOK, StatusResponse{Available: h.Svc.Available(), Connected: c != nil, Connection: c})
+		httpx.WriteJSON(w, http.StatusOK, StatusResponse{Available: h.Svc.Available(), Connected: c != nil, Connection: c,
+			AutoSyncMinutes: int(kassa.AutoSyncInterval / time.Minute)})
 	}))
 
 	mux.HandleFunc("POST /v2/kassa/poster/connect", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
-		rid, ok := h.gate(w, r)
+		rid, biz, ok := h.gate(w, r)
 		if !ok {
 			return
 		}
@@ -74,7 +78,7 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 			httpx.Error(w, http.StatusBadRequest, errors.New("so'rov tanasi noto'g'ri"))
 			return
 		}
-		c, spots, err := h.Svc.Connect(r.Context(), rid, in.Token, in.SpotID)
+		c, spots, err := h.Svc.Connect(r.Context(), rid, biz, in.Token, in.SpotID)
 		if err != nil {
 			writeErr(w, err)
 			return
@@ -87,7 +91,7 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 	}))
 
 	mux.HandleFunc("DELETE /v2/kassa/poster/connect", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
-		rid, ok := h.gate(w, r)
+		rid, _, ok := h.gate(w, r)
 		if !ok {
 			return
 		}
@@ -100,7 +104,7 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 	}))
 
 	mux.HandleFunc("POST /v2/kassa/poster/sync", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
-		rid, ok := h.gate(w, r)
+		rid, _, ok := h.gate(w, r)
 		if !ok {
 			return
 		}
@@ -133,24 +137,27 @@ func writeErr(w http.ResponseWriter, err error) {
 
 // gate — xizmat yo'q: 503; restoran tanlanmagan: 403; flag o'chiq: modul
 // "yo'q" (404). O'tsa — so'rov egasining restorani (katalog ID).
-func (h *HTTP) gate(w http.ResponseWriter, r *http.Request) (string, bool) {
+//
+// biz — flag tekshiruvi qilingan biznes ID; avtomatik sinxron ham aynan shu
+// qiymat bilan tekshiradi (ulanishga yoziladi).
+func (h *HTTP) gate(w http.ResponseWriter, r *http.Request) (rid, biz string, ok bool) {
 	if h.Svc == nil || h.Flags == nil {
 		httpx.Error(w, http.StatusServiceUnavailable, errors.New("kassa xizmati ulanmagan"))
-		return "", false
+		return "", "", false
 	}
 	c := identity.ClaimsFrom(r)
-	rid := c.EntityID
+	rid = c.EntityID
 	if c.Role != identity.RoleRestaurant || rid == "" {
 		httpx.Error(w, http.StatusForbidden, errors.New("restoran tanlanmagan"))
-		return "", false
+		return "", "", false
 	}
-	biz := c.BusinessID
+	biz = c.BusinessID
 	if biz == "" {
 		biz = rid
 	}
 	if !h.Flags.Enabled(r.Context(), kassa.FlagKey, flags.Subject{UserID: c.Subject, BusinessID: biz}) {
 		http.NotFound(w, r)
-		return "", false
+		return "", "", false
 	}
-	return rid, true
+	return rid, biz, true
 }

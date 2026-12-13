@@ -565,7 +565,8 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 	api.FlagsSvc = flags.New(flags.NewMemStore())
 	lsPhones, lsNotifier := api.ListingsPorts()
 	api.ListingsSvc = listings.New(listings.Deps{Store: listings.NewMemStore(), Phones: lsPhones, Notifier: lsNotifier, NewID: httpapi.NewID, Now: w.now})
-	api.KassaSvc = kassa.New(kassa.Deps{Store: kassa.NewMemStore(), Menu: api.KassaMenu(), Secrets: mfaBox, PosterBaseURL: w.posterURL(t), Now: w.now})
+	api.KassaSvc = kassa.New(kassa.Deps{Store: kassa.NewMemStore(), Menu: api.KassaMenu(), Secrets: mfaBox, PosterBaseURL: w.posterURL(t),
+		Images: api.KassaImages(w.posterImageClient()), Now: w.now})
 	// newmodule:world
 	api.PickupCodeKey = httpapi.DerivePickupCodeKey("e2e-pickup")
 	w.api = api

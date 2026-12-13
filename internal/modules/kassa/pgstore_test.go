@@ -1,0 +1,96 @@
+package kassa_test
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"chustapp/internal/kit/storage"
+	"chustapp/internal/modules/kassa"
+)
+
+func pgPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		if os.Getenv("CI") != "" {
+			t.Fatal("CI'da TEST_DATABASE_URL BO'LISHI SHART")
+		}
+		t.Skip("TEST_DATABASE_URL berilmagan — Postgres testi o'tkazib yuborildi")
+	}
+	ctx := context.Background()
+	pool, err := storage.NewPool(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := storage.Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	return pool
+}
+
+// Haqiqiy bazada: ulanish (business_id, oxirgi natija), ro'yxat, taom
+// xaritasi va rasm nusxasi holati (0090 + 0091 migratsiyalari).
+func TestPGStoreRoundTrip(t *testing.T) {
+	pool := pgPool(t)
+	ctx := context.Background()
+	st := kassa.NewPGStore(pool)
+	rid := fmt.Sprintf("r-%d", time.Now().UnixNano())
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM kassa.product_map WHERE restaurant_id = $1`, rid)
+		_, _ = pool.Exec(ctx, `DELETE FROM kassa.connection WHERE restaurant_id = $1`, rid)
+	})
+
+	now := time.Now().UTC().Truncate(time.Second)
+	c := kassa.Connection{RestaurantID: rid, BusinessID: "biz1", Provider: kassa.ProviderPoster, Account: "1",
+		TokenEnc: "enc", TokenMasked: "••••abcd", SpotID: "1", SpotName: "Markaz", CreatedAt: now, UpdatedAt: now}
+	if err := st.SaveConnection(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	c.LastSyncAt = now
+	c.LastSync = kassa.SyncResult{Created: 2, ImageErrors: 1}
+	if err := st.SaveConnection(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetConnection(ctx, rid, kassa.ProviderPoster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.BusinessID != "biz1" || got.LastSync.Created != 2 || got.LastSync.ImageErrors != 1 || !got.LastSyncAt.Equal(now) {
+		t.Fatalf("ulanish: %+v", got)
+	}
+	all, err := st.Connections(ctx, kassa.ProviderPoster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, x := range all {
+		found = found || x.RestaurantID == rid
+	}
+	if !found {
+		t.Fatal("Connections ro'yxatida yo'q")
+	}
+
+	if err := st.SaveProductMap(ctx, rid, kassa.ProviderPoster, "101", "p1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SavePhoto(ctx, rid, kassa.ProviderPoster, "101", kassa.Photo{Src: "https://joinposter.com/upload/a.png", URL: "https://cdn/x.webp"}); err != nil {
+		t.Fatal(err)
+	}
+	ph, err := st.Photos(ctx, rid, kassa.ProviderPoster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ph["101"].URL != "https://cdn/x.webp" {
+		t.Fatalf("rasm holati: %+v", ph)
+	}
+	m, err := st.ProductMap(ctx, rid, kassa.ProviderPoster)
+	if err != nil || m["101"] != "p1" {
+		t.Fatalf("xarita: %v %v", m, err)
+	}
+}

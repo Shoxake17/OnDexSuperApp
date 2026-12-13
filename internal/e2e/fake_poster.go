@@ -1,9 +1,15 @@
 package e2e
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -67,3 +73,36 @@ func (w *World) posterURL(t *testing.T) string {
 	t.Cleanup(srv.Close)
 	return srv.URL
 }
+
+// posterImageClient — Poster rasm serverining (joinposter.com/upload/...)
+// soxtasi: tarmoqqa chiqmaydi, har so'rovga kichik PNG qaytaradi va
+// Calls["image"] ni sanaydi. Faqat transport soxta - host tekshiruvi
+// (SSRF himoyasi) haqiqiy kod bilan o'tadi.
+func (w *World) posterImageClient() *http.Client {
+	img := image.NewRGBA(image.Rect(0, 0, 64, 48))
+	for x := range 64 {
+		for y := range 48 {
+			img.Set(x, y, color.RGBA{R: uint8(x * 4), G: 120, B: uint8(y * 5), A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	body := buf.Bytes()
+	return &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if w.Poster != nil {
+			w.Poster.mu.Lock()
+			w.Poster.Calls["image"]++
+			w.Poster.mu.Unlock()
+		}
+		status, b := http.StatusOK, body
+		if r.URL.Host != "joinposter.com" || !strings.HasPrefix(r.URL.Path, "/upload/") {
+			status, b = http.StatusNotFound, nil
+		}
+		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"image/png"}},
+			Body: io.NopCloser(bytes.NewReader(b)), Request: r}, nil
+	})}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
