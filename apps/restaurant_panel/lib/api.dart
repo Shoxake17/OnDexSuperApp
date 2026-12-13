@@ -107,6 +107,11 @@ class RestaurantApi extends ApiClient {
         await send('GET', '/v2/kassa/poster/orders') as Map,
       );
 
+  /// Buyurtma qayerda qabul qilinadi: 'poster' (kassir Poster'da) yoki
+  /// 'ondex' (OnDex panelida qabul qilinganda Poster'da tayyor chek ochiladi).
+  Future<void> posterSetAcceptIn(String acceptIn) =>
+      send('PUT', '/v2/kassa/poster/accept-in', {'accept_in': acceptIn});
+
   /// Yuborilmagan buyurtmani qayta navbatga qo'yadi.
   Future<void> posterRetryOrder(String orderId) => send(
     'POST',

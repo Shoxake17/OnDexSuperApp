@@ -59,7 +59,21 @@ type Connection struct {
 	// OrdersFrom — buyurtmalarni Poster'ga yuborish shu vaqtdan boshlangan
 	// (flag yoqilgan birinchi aylanish). Undan oldingi buyurtmalar yuborilmaydi.
 	OrdersFrom time.Time `json:"-"`
+	// AcceptIn — buyurtma qayerda qabul qilinadi: AcceptInPoster (standart)
+	// yoki AcceptInOnDex. Faqat SetAcceptIn bilan o'zgaradi (qayta ulash
+	// tanlovni o'chirmaydi).
+	AcceptIn string `json:"accept_in"`
 }
+
+// Buyurtma qabul qilinadigan joy (ONDEXECOSY-673).
+const (
+	// AcceptInPoster — onlayn buyurtma bo'lib tushadi, kassir Poster'da
+	// qabul qiladi, OnDex ergashadi.
+	AcceptInPoster = "poster"
+	// AcceptInOnDex — restoran OnDex panelida qabul qilganda Poster'da
+	// darhol qabul qilingan chek yaratiladi (POST /api/orders).
+	AcceptInOnDex = "ondex"
+)
 
 // SyncResult — menyu importi natijasi (panelga ko'rsatiladi).
 type SyncResult struct {
@@ -138,6 +152,8 @@ type Store interface {
 	SavePhoto(ctx context.Context, restaurantID, provider, externalID string, p Photo) error
 	// Connections — provayderning barcha ulanishlari (avtomatik sinxron uchun).
 	Connections(ctx context.Context, provider string) ([]Connection, error)
+	// SetAcceptIn — buyurtma qabul qilinadigan joy (ulanish yo'q bo'lsa ErrNotFound).
+	SetAcceptIn(ctx context.Context, restaurantID, provider, acceptIn string) error
 
 	// ClaimOrderPush — yangi yuborish yozuvini qo'shadi; allaqachon bo'lsa
 	// false (ikki aylanish bitta buyurtmani ikki marta yubormasin).

@@ -145,6 +145,21 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     }
   }
 
+  Future<void> _setAcceptIn(String mode) async {
+    setState(() => _busy = true);
+    try {
+      await api.posterSetAcceptIn(mode);
+      _snack(mode == 'ondex'
+          ? 'Endi buyurtmani OnDex panelida qabul qilasiz - Poster\'da chek o\'zi ochiladi'
+          : 'Endi buyurtmani Poster kassasida qabul qilasiz');
+      await _load();
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _retry(String orderId) async {
     setState(() => _busy = true);
     try {
@@ -200,6 +215,13 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
   }
 
   /// Kassaga yuborilgan buyurtmalar (oxirgi 30 ta).
+  /// Ulanishdagi qabul qilish joyi (server standarti - 'poster').
+  String get _acceptIn {
+    final c = _status?['connection'];
+    final v = c is Map ? c['accept_in'] : null;
+    return v == 'ondex' ? 'ondex' : 'poster';
+  }
+
   Widget _ordersCard(ThemeData theme) {
     return Card(
       child: Padding(
@@ -224,13 +246,44 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
+            Text('Buyurtmani qayerda qabul qilasiz?',
+                style: theme.textTheme.labelLarge),
+            const SizedBox(height: 8),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(
+                  value: 'ondex',
+                  icon: Icon(Icons.storefront_rounded),
+                  label: Text('OnDex panelida'),
+                ),
+                ButtonSegment(
+                  value: 'poster',
+                  icon: Icon(Icons.point_of_sale_rounded),
+                  label: Text('Poster kassasida'),
+                ),
+              ],
+              selected: {_acceptIn},
+              onSelectionChanged: _busy
+                  ? null
+                  : (s) {
+                      if (s.first != _acceptIn) _setAcceptIn(s.first);
+                    },
+            ),
+            const SizedBox(height: 8),
             Text(
-              'Yetkazish va olib ketish buyurtmalari Poster kassasiga darhol tushadi va '
-              'faqat Poster\'da ishlash kifoya: qabul qilish, "tayyorlanmoqda", "tayyor" va '
-              'chekni yopish OnDex\'da o\'zi yangilanadi (bir necha soniyada). Kuryer olib '
-              'ketgani va yetkazgani Poster chekida ko\'rinadi. Poster\'da bekor qilingan yangi '
-              'buyurtma OnDex\'da rad etiladi; qabul qilinganini OnDex qo\'llab-quvvatlashi bekor qiladi.',
+              _acceptIn == 'ondex'
+                  ? 'Buyurtmani OnDex panelida qabul qilasiz - shu zahoti Poster\'da tayyor '
+                      '(qabul qilingan) chek ochiladi: taomlar, mijoz, manzil va yetkazish narxi bilan. '
+                      'Rad etilgan buyurtma Poster\'ga tushmaydi; qabul qilingandan keyin bekor '
+                      'bo\'lsa chek Poster\'da o\'chiriladi. Poster\'da "tayyorlanmoqda"/"tayyor" '
+                      'qilsangiz OnDex\'da ham o\'zgaradi.'
+                  : 'Yetkazish va olib ketish buyurtmalari Poster kassasiga darhol tushadi va '
+                      'faqat Poster\'da ishlash kifoya: qabul qilish, "tayyorlanmoqda", "tayyor" va '
+                      'chekni yopish OnDex\'da o\'zi yangilanadi (bir necha soniyada). Poster\'da bekor '
+                      'qilingan yangi buyurtma OnDex\'da rad etiladi. DIQQAT: bu rejimda OnDex '
+                      'panelida qabul qilsangiz, Poster\'dagi buyurtma "yangi" bo\'lib qoladi - '
+                      'Poster API uni qabul qila olmaydi.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 8),

@@ -111,8 +111,14 @@ func (s *Service) syncOne(ctx context.Context, cl *poster.Client, conn *Connecti
 	}
 	// OnDex buyurtmasi Poster'dan tashqari yakunlangan (OnDex'da rad etildi va h.k.).
 	if ondexTerminal(st) && st != "delivered" {
-		if p.PosterStatus <= 0 {
+		switch {
+		case p.PosterStatus <= 0:
 			p.Warning = appendNote(p.Warning, "OnDex'da yakunlandi ("+st+") — Poster'dagi onlayn buyurtmani qo'lda bekor qiling")
+		case p.TransactionID != "" && p.CheckStatus != poster.CheckClosed && p.CheckStatus != poster.CheckRemoved:
+			// Qabul qilingan chek OnDex'da bekor bo'ldi - Poster'da ham o'chiriladi.
+			if !s.removeCheck(ctx, cl, conn, p, st) {
+				return // tarmoq xatosi - keyingi aylanishda qayta
+			}
 		}
 		p.Done = true
 		return
@@ -262,20 +268,52 @@ func (s *Service) posterCancelled(ctx context.Context, p *OrderPush, st string) 
 	}
 }
 
-// pushStage — chekka 40/50 yozadi (kassa apparati ID'si keshlanadi).
+// pushStage — chekka 40/50 yozadi.
 func (s *Service) pushStage(ctx context.Context, cl *poster.Client, conn *Connection, p *OrderPush, stage int) error {
-	tab, _ := tablets.Load(conn.RestaurantID)
-	tabletID, _ := tab.(string)
-	if tabletID == "" {
-		id, err := cl.TabletFor(ctx, conn.SpotID)
-		if err != nil {
-			return err
-		}
-		if id == "" {
-			return errors.New("filialda kassa apparati topilmadi")
-		}
-		tablets.Store(conn.RestaurantID, id)
-		tabletID = id
+	tabletID, err := tabletOf(ctx, cl, conn)
+	if err != nil {
+		return err
 	}
 	return cl.SetDeliveryStage(ctx, conn.SpotID, tabletID, p.TransactionID, stage)
+}
+
+// tabletOf — filialning kassa apparati ID'si (keshlanadi).
+func tabletOf(ctx context.Context, cl *poster.Client, conn *Connection) (string, error) {
+	if tab, ok := tablets.Load(conn.RestaurantID); ok {
+		if id, _ := tab.(string); id != "" {
+			return id, nil
+		}
+	}
+	id, err := cl.TabletFor(ctx, conn.SpotID)
+	if err != nil {
+		return "", err
+	}
+	if id == "" {
+		return "", &poster.APIError{Method: "access.getTablets", Message: "filialda kassa apparati topilmadi"}
+	}
+	tablets.Store(conn.RestaurantID, id)
+	return id, nil
+}
+
+// removeCheck — OnDex'da bekor bo'lgan buyurtmaning Poster chekini o'chiradi.
+// false - tarmoq xatosi (keyingi aylanishda qayta urinish kerak).
+func (s *Service) removeCheck(ctx context.Context, cl *poster.Client, conn *Connection, p *OrderPush, st string) bool {
+	tabletID, err := tabletOf(ctx, cl, conn)
+	if err == nil {
+		err = cl.RemoveTransaction(ctx, tabletID, p.TransactionID)
+	}
+	var apiErr *poster.APIError
+	switch {
+	case err == nil:
+		p.CheckStatus, p.PosterStage = poster.CheckRemoved, poster.StageDeleted
+		slog.Info("kassa: OnDex'da bekor bo'lgan buyurtma cheki Poster'da o'chirildi", "order", p.OrderID, "status", st)
+		return true
+	case errors.As(err, &apiErr):
+		p.Warning = appendNote(p.Warning, "OnDex'da yakunlandi ("+st+"), Poster cheki o'chirilmadi: "+apiErr.Message+" — qo'lda o'chiring")
+		slog.Warn("kassa: Poster cheki o'chirilmadi", "order", p.OrderID, "err", err)
+		return true
+	default:
+		slog.Warn("kassa: Poster cheki o'chirilmadi (qayta urinadi)", "order", p.OrderID, "err", err)
+		return false
+	}
 }
