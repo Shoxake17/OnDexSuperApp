@@ -29,9 +29,10 @@ func TestModuleKassa(t *testing.T) {
 		map[string]any{"enabled": true, "allow_businesses": []string{RestA, RestB}}).Expect(t, 200)
 
 	var st struct {
-		Available  bool              `json:"available"`
-		Connected  bool              `json:"connected"`
-		Connection *kassa.Connection `json:"connection"`
+		Available       bool              `json:"available"`
+		Connected       bool              `json:"connected"`
+		Connection      *kassa.Connection `json:"connection"`
+		AutoSyncMinutes int               `json:"auto_sync_minutes"`
 	}
 	w.Do(t, w.Owner, "GET", base, nil).Expect(t, 200).JSON(t, &st)
 	if !st.Available || st.Connected {
@@ -83,10 +84,26 @@ func TestModuleKassa(t *testing.T) {
 	if p := byName["Yashirin taom"]; p == nil || p["available"] != false {
 		t.Fatalf("Poster'da yashirin taom mavjud bo'lmasligi kerak: %+v", p)
 	}
+	// Rasm Poster havolasi sifatida EMAS, o'z omborimizga ko'chirilgan
+	// bo'lishi kerak (Poster CORS'i brauzerda rasmni bermaydi).
+	if img, _ := byName["Kapuchino"]["image_url"].(string); img == "" || strings.Contains(img, "joinposter.com") {
+		t.Fatalf("rasm o'z omborimizda bo'lishi kerak: %q", img)
+	}
+	if n := w.Poster.Calls["image"]; n != 3 {
+		t.Fatalf("har taom rasmi bir marta yuklanishi kerak, yuklandi: %d", n)
+	}
 
 	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
 	if sr.Created != 0 || sr.Updated != 0 || sr.Unchanged != 3 {
 		t.Fatalf("qayta import o'zgarishsiz bo'lishi kerak: %+v", sr)
+	}
+	if n := w.Poster.Calls["image"]; n != 3 {
+		t.Fatalf("o'zgarmagan rasm qayta yuklanmasligi kerak, jami: %d", n)
+	}
+	// Panel avtomatik sinxron davrini ko'rsatadi.
+	w.Do(t, w.Owner, "GET", base, nil).Expect(t, 200).JSON(t, &st)
+	if st.AutoSyncMinutes != 5 {
+		t.Fatalf("auto_sync_minutes: %d", st.AutoSyncMinutes)
 	}
 
 	w.Poster.SetProducts(PosterProduct("101", "Kapuchino", "Ichimliklar", 2700000, true))

@@ -13,6 +13,11 @@
 //     ko'chiriladi. Poster - manba: narx, nom, turkum, ko'rinish undan.
 //     Poster'da o'chirilgan taom OnDex'da o'chirilmaydi, "mavjud emas"
 //     qilinadi (eski buyurtmalar va havolalar buzilmasin).
+//  3. Avtomatik: SyncAll har AutoSyncInterval da hamma ulanishni o'tadi
+//     (flag o'chiq biznes o'tkazib yuboriladi). Qo'lda tugma ham qoladi.
+//  4. Rasmlar: Poster rasmi to'g'ridan-to'g'ri ko'rsatilmaydi (Poster CORS
+//     faqat o'ziga ruxsat beradi, panel CSP ham begona hostni yopadi) -
+//     Images porti orqali o'z omborimizga (cdn.ondex.uz) ko'chiriladi.
 //
 // └─────────────────────────────────────────────────────────────────────┘
 //
@@ -34,7 +39,9 @@ const ProviderPoster = "poster"
 // Connection — restoranning kassa ulanishi (provayder bo'yicha bitta).
 type Connection struct {
 	RestaurantID string `json:"restaurant_id"`
-	Provider     string `json:"provider"`
+	// BusinessID — flag tekshiruvi uchun (avtomatik sinxron biznes bo'yicha).
+	BusinessID string `json:"-"`
+	Provider   string `json:"provider"`
 	// Account — Poster akkaunt raqami (tokenning ":" dan oldingi qismi). Sir emas.
 	Account string `json:"account"`
 	// TokenEnc — shifrlangan token. JSON'ga HECH QACHON chiqmaydi.
@@ -58,6 +65,8 @@ type SyncResult struct {
 	Unchanged   int `json:"unchanged"`
 	Unavailable int `json:"unavailable"`
 	Skipped     int `json:"skipped"`
+	// ImageErrors — rasmi ko'chirilmagan taomlar (keyingi sinxronda qayta urinadi).
+	ImageErrors int `json:"image_errors,omitempty"`
 }
 
 // MenuItem — kassadan kelgan bitta taom (provayderdan mustaqil).
@@ -89,6 +98,20 @@ type Menu interface {
 	SaveProduct(ctx context.Context, restaurantID string, p CatalogProduct) (string, error)
 }
 
+// Photo — tashqi rasmning OnDex'dagi nusxasi: Src o'zgarsa qayta ko'chiriladi,
+// katalogdagi rasm URL'ga teng bo'lsa - rasm bizniki (restoran o'zinikini
+// qo'ymagan), almashtirish mumkin.
+type Photo struct {
+	Src string
+	URL string
+}
+
+// Images — tashqi rasmni o'z omborimizga ko'chiradi va ochiq URL qaytaradi.
+// Kompozitsiya ildizi media/images ustida amalga oshiradi.
+type Images interface {
+	Mirror(ctx context.Context, restaurantID, srcURL string) (string, error)
+}
+
 // Sealer — sirlarni shifrlash (secretstore.Box).
 type Sealer interface {
 	Seal(plain string) (string, error)
@@ -103,6 +126,11 @@ type Store interface {
 	// ProductMap — tashqi ID -> OnDex taom ID (shu restoran va provayder).
 	ProductMap(ctx context.Context, restaurantID, provider string) (map[string]string, error)
 	SaveProductMap(ctx context.Context, restaurantID, provider, externalID, productID string) error
+	// Photos — tashqi ID -> rasm nusxasi holati.
+	Photos(ctx context.Context, restaurantID, provider string) (map[string]Photo, error)
+	SavePhoto(ctx context.Context, restaurantID, provider, externalID string, p Photo) error
+	// Connections — provayderning barcha ulanishlari (avtomatik sinxron uchun).
+	Connections(ctx context.Context, provider string) ([]Connection, error)
 }
 
 var (

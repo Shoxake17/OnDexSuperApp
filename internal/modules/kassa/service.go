@@ -16,6 +16,17 @@ import (
 // maxNameLen — katalog taom nomi chegarasi (undan uzuni qisqartiriladi).
 const maxNameLen = 200
 
+// AutoSyncInterval — avtomatik sinxron davri (panelda ham ko'rsatiladi).
+// Poster shaxsiy tokenida webhook yo'q, shuning uchun so'rab turiladi.
+const AutoSyncInterval = 5 * time.Minute
+
+// badTokenRetry — token rad etilgan ulanish kamroq so'raladi (Poster'ni
+// bekorga band qilmaslik uchun); restoran yangi token kiritsa darhol ishlaydi.
+const badTokenRetry = time.Hour
+
+// autoSyncTimeout — bitta restoran sinxroni uchun vaqt chegarasi.
+const autoSyncTimeout = 2 * time.Minute
+
 // Deps — Service bog'liqliklari.
 type Deps struct {
 	Store Store
@@ -24,7 +35,11 @@ type Deps struct {
 	Secrets Sealer
 	// PosterBaseURL — bo'sh = haqiqiy Poster. Testlarda soxta server.
 	PosterBaseURL string
-	Now           func() time.Time
+	// Images — nil bo'lsa rasmlar ko'chirilmaydi (Poster havolasi ham qo'yilmaydi).
+	Images Images
+	// Allowed — avtomatik sinxron uchun biznesda flag yoqilganmi. nil = hammasi.
+	Allowed func(ctx context.Context, businessID string) bool
+	Now     func() time.Time
 }
 
 // Service — kassa integratsiyasi mantiqi.
@@ -45,8 +60,9 @@ func New(d Deps) *Service {
 // Available — restoran ulana oladimi (shifrlash kaliti sozlanganmi).
 func (s *Service) Available() bool { return s.d.Secrets != nil }
 
-// Status — ulanish holati (ulanmagan bo'lsa nil, nil).
-func (s *Service) Status(ctx context.Context, restaurantID string) (*Connection, error) {
+// Status — ulanish holati (ulanmagan bo'lsa nil, nil). businessID eski
+// ulanishda bo'sh bo'lsa shu yerda yoziladi (avtomatik sinxron unga tayanadi).
+func (s *Service) Status(ctx context.Context, restaurantID, businessID string) (*Connection, error) {
 	if restaurantID == "" {
 		return nil, ErrInvalid
 	}
@@ -54,12 +70,21 @@ func (s *Service) Status(ctx context.Context, restaurantID string) (*Connection,
 	if errors.Is(err, ErrNotFound) {
 		return nil, nil
 	}
-	return c, err
+	if err != nil {
+		return nil, err
+	}
+	if businessID != "" && c.BusinessID != businessID {
+		c.BusinessID = businessID
+		if err := s.d.Store.SaveConnection(ctx, *c); err != nil {
+			slog.Warn("kassa: business_id yozilmadi", "restaurant", restaurantID, "err", err)
+		}
+	}
+	return c, nil
 }
 
 // Connect — Poster tokenini tekshiradi va shifrlab saqlaydi. spotID bo'sh
 // bo'lsa akkauntning birinchi filiali olinadi.
-func (s *Service) Connect(ctx context.Context, restaurantID, token, spotID string) (*Connection, []poster.Spot, error) {
+func (s *Service) Connect(ctx context.Context, restaurantID, businessID, token, spotID string) (*Connection, []poster.Spot, error) {
 	token = strings.TrimSpace(token)
 	spotID = strings.TrimSpace(spotID)
 	if restaurantID == "" || !poster.ValidToken(token) {
@@ -97,6 +122,7 @@ func (s *Service) Connect(ctx context.Context, restaurantID, token, spotID strin
 	if old, err := s.d.Store.GetConnection(ctx, restaurantID, ProviderPoster); err == nil {
 		c = *old // import tarixi saqlanadi
 	}
+	c.BusinessID = businessID
 	c.Account = poster.Account(token)
 	c.TokenEnc = enc
 	c.TokenMasked = mask(token)
@@ -200,6 +226,10 @@ func (s *Service) apply(ctx context.Context, restaurantID, spotID string, produc
 	if err != nil {
 		return nil, err
 	}
+	photos, err := s.d.Store.Photos(ctx, restaurantID, ProviderPoster)
+	if err != nil {
+		return nil, err
+	}
 	res := &SyncResult{}
 	seen := map[string]bool{}
 	for _, p := range products {
@@ -212,7 +242,7 @@ func (s *Service) apply(ctx context.Context, restaurantID, spotID string, produc
 			continue
 		}
 		seen[it.ExternalID] = true
-		if err := s.upsert(ctx, restaurantID, it, known, res); err != nil {
+		if err := s.upsert(ctx, restaurantID, it, known, photos[it.ExternalID], res); err != nil {
 			return nil, err
 		}
 	}
@@ -223,16 +253,14 @@ func (s *Service) apply(ctx context.Context, restaurantID, spotID string, produc
 }
 
 // upsert — bitta taom: mavjud bo'lsa yangilanadi, yo'q bo'lsa yaratiladi.
-func (s *Service) upsert(ctx context.Context, restaurantID string, it MenuItem, known map[string]string, res *SyncResult) error {
+func (s *Service) upsert(ctx context.Context, restaurantID string, it MenuItem, known map[string]string, old Photo, res *SyncResult) error {
 	if pid, has := known[it.ExternalID]; has {
 		cur, err := s.d.Menu.Product(ctx, restaurantID, pid)
 		switch {
 		case err == nil:
 			next := *cur
 			next.Name, next.Category, next.PriceTiyin, next.Available = it.Name, it.Category, it.PriceTiyin, it.Visible
-			if next.ImageURL == "" {
-				next.ImageURL = it.ImageURL // restoran o'z rasmini qo'ygan bo'lsa tegilmaydi
-			}
+			ph := s.applyPhoto(ctx, restaurantID, it, &next, old, res)
 			if next == *cur {
 				res.Unchanged++
 				return nil
@@ -240,25 +268,108 @@ func (s *Service) upsert(ctx context.Context, restaurantID string, it MenuItem, 
 			if _, err := s.d.Menu.SaveProduct(ctx, restaurantID, next); err != nil {
 				return err
 			}
+			s.savePhoto(ctx, restaurantID, it.ExternalID, ph)
 			res.Updated++
 			return nil
 		case !errors.Is(err, ErrNotFound):
 			return err
 		}
 		// Restoran taomni OnDex'da o'chirgan - qaytadan yaratiladi.
+		old = Photo{}
 	}
-	pid, err := s.d.Menu.SaveProduct(ctx, restaurantID, CatalogProduct{
-		Name: it.Name, Category: it.Category, PriceTiyin: it.PriceTiyin,
-		ImageURL: it.ImageURL, Available: it.Visible,
-	})
+	p := CatalogProduct{Name: it.Name, Category: it.Category, PriceTiyin: it.PriceTiyin, Available: it.Visible}
+	ph := s.applyPhoto(ctx, restaurantID, it, &p, old, res)
+	pid, err := s.d.Menu.SaveProduct(ctx, restaurantID, p)
 	if err != nil {
 		return err
 	}
 	if err := s.d.Store.SaveProductMap(ctx, restaurantID, ProviderPoster, it.ExternalID, pid); err != nil {
 		return err
 	}
+	s.savePhoto(ctx, restaurantID, it.ExternalID, ph)
 	res.Created++
 	return nil
+}
+
+// applyPhoto — taom rasmini Poster bilan moslaydi va saqlanadigan yangi
+// nusxa holatini qaytaradi (o'zgarmasa nil).
+//
+// Restoran OnDex'da o'zi qo'ygan rasmga TEGILMAYDI: rasm "bizniki" faqat
+// bo'sh bo'lsa, oxirgi ko'chirilgan nusxaga teng bo'lsa yoki eski Poster
+// havolasi bo'lsa (P1 shunday saqlagan - u brauzerda ko'rinmaydi).
+// Ko'chirish xatosi importni to'xtatmaydi: keyingi sinxronda qayta uriniladi.
+func (s *Service) applyPhoto(ctx context.Context, restaurantID string, it MenuItem, p *CatalogProduct, old Photo, res *SyncResult) *Photo {
+	hotlink := isPosterHotlink(p.ImageURL)
+	ours := p.ImageURL == "" || hotlink || (old.URL != "" && p.ImageURL == old.URL)
+	if !ours {
+		return nil
+	}
+	if it.ImageURL == "" || s.d.Images == nil {
+		if hotlink {
+			p.ImageURL = "" // ishlamaydigan havola qoldirilmaydi
+		}
+		return nil
+	}
+	if it.ImageURL == old.Src && old.URL != "" && p.ImageURL == old.URL {
+		return nil // rasm o'zgarmagan
+	}
+	url, err := s.d.Images.Mirror(ctx, restaurantID, it.ImageURL)
+	if err != nil {
+		slog.Warn("kassa: rasm ko'chirilmadi", "restaurant", restaurantID, "external", it.ExternalID, "err", err)
+		res.ImageErrors++
+		if hotlink {
+			p.ImageURL = ""
+		}
+		return nil
+	}
+	p.ImageURL = url
+	return &Photo{Src: it.ImageURL, URL: url}
+}
+
+func (s *Service) savePhoto(ctx context.Context, restaurantID, externalID string, ph *Photo) {
+	if ph == nil {
+		return
+	}
+	if err := s.d.Store.SavePhoto(ctx, restaurantID, ProviderPoster, externalID, *ph); err != nil {
+		slog.Warn("kassa: rasm holati yozilmadi", "restaurant", restaurantID, "err", err)
+	}
+}
+
+func isPosterHotlink(u string) bool { return strings.HasPrefix(u, poster.PhotoBaseURL+"/") }
+
+// SyncAll — avtomatik sinxron: barcha ulanishlarni ketma-ket o'tadi.
+// Flag o'chiq biznes, business_id hali yozilmagan ulanish va yaqinda token
+// rad etilgan ulanish o'tkazib yuboriladi. Xatolar ulanishga yoziladi
+// (panelda "Oxirgi xato"), jarayon to'xtamaydi.
+func (s *Service) SyncAll(ctx context.Context) int {
+	conns, err := s.d.Store.Connections(ctx, ProviderPoster)
+	if err != nil {
+		slog.Warn("kassa: ulanishlar ro'yxati olinmadi", "err", err)
+		return 0
+	}
+	n := 0
+	for _, c := range conns {
+		if ctx.Err() != nil {
+			break
+		}
+		if c.BusinessID == "" {
+			continue
+		}
+		if s.d.Allowed != nil && !s.d.Allowed(ctx, c.BusinessID) {
+			continue
+		}
+		if c.LastError == ErrBadToken.Error() && s.d.Now().Sub(c.UpdatedAt) < badTokenRetry {
+			continue
+		}
+		cctx, cancel := context.WithTimeout(ctx, autoSyncTimeout)
+		if _, err := s.SyncMenu(cctx, c.RestaurantID); err != nil {
+			slog.Warn("kassa: avtomatik sinxron xato", "restaurant", c.RestaurantID, "err", err)
+		} else {
+			n++
+		}
+		cancel()
+	}
+	return n
 }
 
 // markMissing — Poster'dan yo'qolgan taomlar "mavjud emas" bo'ladi (o'chirilmaydi).
