@@ -451,3 +451,20 @@ func TestClosedCheckNotPushedAndAPIErrorNotRetried(t *testing.T) {
 		t.Fatalf("rad etilgan yozuv: %+v %v (tx %s)", p, e.fp.stages, tx2)
 	}
 }
+
+// Chek to'langach (yopildi) kuryer yetkazdi: chek oldin o'qilmagan bo'lsa ham
+// yozishdan oldin o'qiladi - yopiq chekka bosqich yuborilmaydi, kuzatuv tugaydi.
+func TestDeliveredReadsCheckBeforePush(t *testing.T) {
+	e := newOrderEnv(t, true)
+	e.addOrder(t, "30", nil)
+	e.tick(5 * time.Second)
+	tx := e.fp.accept(0)
+	e.tick(5 * time.Second)
+	e.fp.setTx(tx, 2, 60) // Poster'da to'landi
+	e.orders.SetStatus("o-30", "delivered")
+	e.tick(5 * time.Second)
+	p, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-30")
+	if len(e.fp.stages) != 0 || !p.Done || p.CheckStatus != 2 || p.Warning != "" {
+		t.Fatalf("yopiq chekka yozildi yoki kuzatuv tugamadi: %+v %v", p, e.fp.stages)
+	}
+}
