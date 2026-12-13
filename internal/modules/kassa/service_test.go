@@ -74,6 +74,29 @@ type fakePoster struct {
 	createFail bool // so'rov qabul qilinadi-yu javob 502 (javobsiz yuborish)
 	// hideAccepted — ro'yxat faqat yangi (0) buyurtmalarni qaytaradi.
 	hideAccepted bool
+	// Cheklar: transaction_id -> {status, processing_status}; stages - OnDex yozgan bosqichlar.
+	tx     map[string][2]int
+	stages []string
+}
+
+// accept — kassir onlayn buyurtmani qabul qildi: chek ochiladi (ochiq, 10).
+func (f *fakePoster) accept(i int) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.tx == nil {
+		f.tx = map[string][2]int{}
+	}
+	id := strconv.Itoa(9000 + i)
+	f.incoming[i]["status"] = 1
+	f.incoming[i]["transaction_id"] = id
+	f.tx[id] = [2]int{1, 10}
+	return id
+}
+
+func (f *fakePoster) setTx(id string, status, stage int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.tx[id] = [2]int{status, stage}
 }
 
 func (f *fakePoster) server(t *testing.T) string {
@@ -116,6 +139,26 @@ func (f *fakePoster) server(t *testing.T) string {
 				}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"response": out})
+		case "/dash.getTransaction":
+			v, ok := f.tx[r.URL.Query().Get("transaction_id")]
+			if !ok {
+				_ = json.NewEncoder(w).Encode(map[string]any{"response": []any{}})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": []map[string]any{{
+				"transaction_id": r.URL.Query().Get("transaction_id"), "status": strconv.Itoa(v[0]), "processing_status": strconv.Itoa(v[1])}}})
+		case "/access.getTablets":
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": []map[string]any{
+				{"tablet_id": "5", "spot_id": "2"}, {"tablet_id": "3", "spot_id": "1"}}})
+		case "/transactions.updateTransaction":
+			var b map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			if b["spot_tablet_id"] != "3" || b["spot_id"] != "1" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": 32, "message": "bad tablet"})
+				return
+			}
+			f.stages = append(f.stages, b["transaction_id"].(string)+":"+strconv.Itoa(int(b["processing_status"].(float64))))
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"error_code": 0}})
 		case "/incomingOrders.getIncomingOrder":
 			for _, io := range f.incoming {
 				if io["incoming_order_id"] == r.URL.Query().Get("incoming_order_id") {

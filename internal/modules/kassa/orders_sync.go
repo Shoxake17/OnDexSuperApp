@@ -1,0 +1,262 @@
+package kassa
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"chustapp/internal/modules/kassa/poster"
+)
+
+// ┌─ POSTER <-> ONDEX HOLAT SINXRONI (ONDEXECOSY-660) ───────────────────┐
+// Egasi talabi: restoran xodimi FAQAT Poster'da ishlaydi, OnDex o'zi
+// ergashadi (va aksincha, API imkon bergan joyda).
+//
+// Poster -> OnDex:
+//   onlayn buyurtma qabul qilindi (1)   -> accepted (+ kuryer qidiruvi)
+//   chek "tayyorlanmoqda" (20)          -> preparing
+//   chek "tayyor" (30+) yoki to'landi   -> ready
+//   bekor (7) / chek o'chirildi (3, 70) -> yangi buyurtma bo'lsa rad etiladi
+//                                          (pul qaytadi); qabul qilingan bo'lsa
+//                                          ogohlantirish (OnDex qoidasi
+//                                          restoranga bekor qildirmaydi)
+// OnDex -> Poster:
+//   kuryer oldi (picked_up)  -> chek 40 "yo'lda"
+//   yetkazildi (delivered)   -> chek 50 "yetkazildi"
+//
+// Poster API'da onlayn buyurtmani qabul/bekor qilish va chekka 20/30
+// yozish metodi YO'Q (faqat 40/50) - shu sabab bu yo'nalishlar bir
+// tomonlama. "Kuryer oldi"/"yetkazildi" esa kuryerning o'zi bosadigan
+// OnDex holatlari - Poster'dagi 40/50 ularni o'zgartirmaydi.
+// └──────────────────────────────────────────────────────────────────────┘
+
+// tablets — restoran -> Poster kassa apparati ID'si (updateTransaction uchun).
+var tablets sync.Map
+
+func ondexTerminal(st string) bool {
+	switch st {
+	case "delivered", "served", "rejected", "cancelled", "not_picked_up":
+		return true
+	}
+	return false
+}
+
+// pollStatuses — ochiq yuborishlar bo'yicha ikki tomonlama holat sinxroni.
+func (s *Service) pollStatuses(ctx context.Context, cl *poster.Client, conn *Connection) error {
+	now := s.d.Now()
+	open, err := s.d.Store.OpenOrderPushes(ctx, conn.RestaurantID, ProviderPoster, now.Add(-statusWatch))
+	if err != nil || len(open) == 0 {
+		return err
+	}
+	incoming, err := s.incomingByID(ctx, cl, open, now)
+	if err != nil {
+		return err
+	}
+	lookups := 0
+	for i := range open {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		p := &open[i]
+		before := *p
+		s.syncOne(ctx, cl, conn, p, incoming, &lookups)
+		if *p != before {
+			p.UpdatedAt = s.d.Now()
+			s.savePush(ctx, p)
+		}
+	}
+	return nil
+}
+
+// incomingByID — hali qabul qilinmagan yuborishlar bo'lsa Poster ro'yxati.
+func (s *Service) incomingByID(ctx context.Context, cl *poster.Client, open []OrderPush, now time.Time) (map[string]poster.IncomingOrder, error) {
+	oldest, need := now, false
+	for _, p := range open {
+		if p.PosterStatus <= 0 || p.TransactionID == "" {
+			need = true
+			if p.CreatedAt.Before(oldest) {
+				oldest = p.CreatedAt
+			}
+		}
+	}
+	if !need {
+		return nil, nil
+	}
+	tz := s.tz()
+	list, err := cl.IncomingOrders(ctx, oldest.Add(-15*time.Minute).In(tz), now.Add(time.Minute).In(tz))
+	if err != nil {
+		return nil, mapPosterErr(err)
+	}
+	byID := make(map[string]poster.IncomingOrder, len(list))
+	for _, io := range list {
+		byID[io.OrderID()] = io
+	}
+	return byID, nil
+}
+
+// syncOne — bitta buyurtma: Poster holatini OnDex'ga va OnDex holatini Poster'ga.
+func (s *Service) syncOne(ctx context.Context, cl *poster.Client, conn *Connection, p *OrderPush,
+	incoming map[string]poster.IncomingOrder, lookups *int) {
+
+	st, err := s.d.Orders.Status(ctx, p.OrderID)
+	if err != nil {
+		slog.Warn("kassa: OnDex buyurtma holati o'qilmadi", "order", p.OrderID, "err", err)
+		return
+	}
+	var stop bool
+	if st, stop = s.syncIncoming(ctx, cl, p, st, incoming, lookups); stop {
+		return
+	}
+	// OnDex buyurtmasi Poster'dan tashqari yakunlangan (OnDex'da rad etildi va h.k.).
+	if ondexTerminal(st) && st != "delivered" {
+		if p.PosterStatus <= 0 {
+			p.Warning = appendNote(p.Warning, "OnDex'da yakunlandi ("+st+") — Poster'dagi onlayn buyurtmani qo'lda bekor qiling")
+		}
+		p.Done = true
+		return
+	}
+	if st, stop = s.syncCheck(ctx, cl, p, st, lookups); stop {
+		return
+	}
+	s.syncDelivery(ctx, cl, conn, p, st)
+}
+
+// syncIncoming — onlayn buyurtma: qabul (chek ID'si bilan) yoki bekor.
+func (s *Service) syncIncoming(ctx context.Context, cl *poster.Client, p *OrderPush, st string,
+	incoming map[string]poster.IncomingOrder, lookups *int) (string, bool) {
+
+	if p.PosterStatus > 0 && p.TransactionID != "" {
+		return st, false
+	}
+	io, ok := incoming[p.ExternalID]
+	if !ok && *lookups < maxStatusLookups {
+		// Ro'yxat faqat yangi buyurtmalarni qaytarishi mumkin - bittalab so'raymiz.
+		*lookups++
+		if one, err := cl.IncomingOrder(ctx, p.ExternalID); err == nil {
+			io, ok = *one, true
+		}
+	}
+	if !ok {
+		return st, false
+	}
+	if tx := string(io.TransactionID); tx != "" && tx != "0" {
+		p.TransactionID = tx
+	}
+	switch code := io.StatusCode(); {
+	case code == poster.IncomingAccepted && p.PosterStatus != code:
+		p.PosterStatus = code
+		if st != "created" {
+			return st, false
+		}
+		if err := s.d.Orders.Accept(ctx, p.OrderID); err != nil {
+			slog.Warn("kassa: Poster'da qabul qilingan buyurtma OnDex'da qabul qilinmadi", "order", p.OrderID, "err", err)
+			return st, false
+		}
+		return "accepted", false
+	case code == poster.IncomingCanceled:
+		p.PosterStatus = code
+		s.posterCancelled(ctx, p, st)
+		return st, true
+	}
+	return st, false
+}
+
+// syncCheck — chek: tayyorlanmoqda / tayyor / to'landi / o'chirildi.
+func (s *Service) syncCheck(ctx context.Context, cl *poster.Client, p *OrderPush, st string, lookups *int) (string, bool) {
+	if p.TransactionID == "" || ondexTerminal(st) || *lookups >= maxStatusLookups {
+		return st, false
+	}
+	*lookups++
+	tx, err := cl.Transaction(ctx, p.TransactionID)
+	if err != nil {
+		slog.Warn("kassa: Poster cheki o'qilmadi", "order", p.OrderID, "err", err)
+		return st, false
+	}
+	p.CheckStatus, p.PosterStage = tx.StatusCode(), tx.Stage()
+	switch {
+	case p.CheckStatus == poster.CheckRemoved || p.PosterStage == poster.StageDeleted:
+		s.posterCancelled(ctx, p, st)
+		return st, true
+	case p.PosterStage >= poster.StageReady || p.CheckStatus == poster.CheckClosed:
+		return s.advance(ctx, p, st, "ready"), false
+	case p.PosterStage == poster.StagePreparing:
+		return s.advance(ctx, p, st, "preparing"), false
+	}
+	return st, false
+}
+
+// syncDelivery — OnDex -> Poster: kuryer oldi (40) / yetkazildi (50).
+func (s *Service) syncDelivery(ctx context.Context, cl *poster.Client, conn *Connection, p *OrderPush, st string) {
+	want := 0
+	switch st {
+	case "picked_up":
+		want = poster.StageEnRoute
+	case "delivered":
+		want = poster.StageDelivered
+	}
+	if want > p.PushedStage && p.TransactionID != "" {
+		if err := s.pushStage(ctx, cl, conn, p, want); err != nil {
+			slog.Warn("kassa: Poster chekiga holat yozilmadi", "order", p.OrderID, "stage", want, "err", err)
+		} else {
+			p.PushedStage = want
+		}
+	}
+	if st == "delivered" && (p.PushedStage >= poster.StageDelivered || p.TransactionID == "") {
+		p.Done = true
+	}
+}
+
+// advance — OnDex buyurtmasini restoran nomidan oldinga suradi.
+func (s *Service) advance(ctx context.Context, p *OrderPush, st, to string) string {
+	rank := map[string]int{"created": 0, "accepted": 1, "preparing": 2, "ready": 3}
+	cur, ok := rank[st]
+	if !ok || cur >= rank[to] {
+		return st
+	}
+	if err := s.d.Orders.Advance(ctx, p.OrderID, to); err != nil {
+		slog.Warn("kassa: Poster holati OnDex'ga o'tmadi", "order", p.OrderID, "to", to, "err", err)
+		return st
+	}
+	slog.Info("kassa: Poster holati OnDex'ga o'tdi", "order", p.OrderID, "to", to)
+	return to
+}
+
+// posterCancelled — Poster'da bekor/o'chirildi.
+func (s *Service) posterCancelled(ctx context.Context, p *OrderPush, st string) {
+	p.Done = true
+	if ondexTerminal(st) {
+		return
+	}
+	err := s.d.Orders.Reject(ctx, p.OrderID)
+	switch {
+	case err == nil:
+		slog.Info("kassa: Poster'da bekor qilingan buyurtma OnDex'da rad etildi", "order", p.OrderID)
+	case errors.Is(err, ErrNotAllowed):
+		p.Warning = appendNote(p.Warning,
+			"Poster'da bekor qilindi, lekin OnDex'da buyurtma allaqachon qabul qilingan — OnDex qo'llab-quvvatlashiga murojaat qiling")
+		slog.Warn("kassa: Poster'da bekor qilindi, OnDex'da bekor qilib bo'lmaydi", "order", p.OrderID, "status", st)
+	default:
+		p.Done = false // keyingi aylanishda qayta urinadi
+		slog.Warn("kassa: Poster'da bekor qilingan buyurtma OnDex'da rad etilmadi", "order", p.OrderID, "err", err)
+	}
+}
+
+// pushStage — chekka 40/50 yozadi (kassa apparati ID'si keshlanadi).
+func (s *Service) pushStage(ctx context.Context, cl *poster.Client, conn *Connection, p *OrderPush, stage int) error {
+	tab, _ := tablets.Load(conn.RestaurantID)
+	tabletID, _ := tab.(string)
+	if tabletID == "" {
+		id, err := cl.TabletFor(ctx, conn.SpotID)
+		if err != nil {
+			return err
+		}
+		if id == "" {
+			return errors.New("filialda kassa apparati topilmadi")
+		}
+		tablets.Store(conn.RestaurantID, id)
+		tabletID = id
+	}
+	return cl.SetDeliveryStage(ctx, conn.SpotID, tabletID, p.TransactionID, stage)
+}

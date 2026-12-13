@@ -35,10 +35,30 @@ func (f *FakePoster) IncomingOrders() []map[string]any {
 }
 
 // SetIncomingStatus — kassir buyurtmani qabul qildi (1) yoki bekor qildi (7).
+// Qabul qilinganda chek ochiladi (transaction_id, bosqich 10).
 func (f *FakePoster) SetIncomingStatus(i, status int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Incoming[i]["status"] = status
+	if status == 1 {
+		f.Incoming[i]["transaction_id"] = itoa(int64(7000 + i))
+		f.Incoming[i]["check_status"], f.Incoming[i]["stage"] = 1, 10
+	}
+}
+
+// SetCheck — chek holati (1 ochiq, 2 yopildi, 3 o'chirildi) va bosqichi (20, 30, ...).
+func (f *FakePoster) SetCheck(i, status, stage int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Incoming[i]["check_status"], f.Incoming[i]["stage"] = status, stage
+}
+
+// Stage — OnDex Poster chekiga yozgan oxirgi bosqich (40/50; 0 - yozmagan).
+func (f *FakePoster) Stage(i int) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n, _ := f.Incoming[i]["pushed_stage"].(int)
+	return n
 }
 
 func (f *FakePoster) SetProducts(p ...map[string]any) {
@@ -96,9 +116,32 @@ func (w *World) posterURL(t *testing.T) string {
 			out := make([]map[string]any, 0, len(f.Incoming))
 			for _, io := range f.Incoming {
 				out = append(out, map[string]any{"incoming_order_id": io["incoming_order_id"], "status": io["status"],
-					"comment": io["comment"]})
+					"comment": io["comment"], "transaction_id": io["transaction_id"]})
 			}
 			_ = json.NewEncoder(rw).Encode(map[string]any{"response": out})
+		case "dash.getTransaction":
+			for _, io := range f.Incoming {
+				if io["transaction_id"] != nil && io["transaction_id"] == r.URL.Query().Get("transaction_id") {
+					_ = json.NewEncoder(rw).Encode(map[string]any{"response": []map[string]any{{
+						"transaction_id": io["transaction_id"], "status": io["check_status"], "processing_status": io["stage"]}}})
+					return
+				}
+			}
+			_ = json.NewEncoder(rw).Encode(map[string]any{"response": []any{}})
+		case "access.getTablets":
+			_ = json.NewEncoder(rw).Encode(map[string]any{"response": []map[string]any{{"tablet_id": "1", "spot_id": "1", "type": "default"}}})
+		case "transactions.updateTransaction":
+			var b map[string]any
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&b) != nil || b["spot_tablet_id"] != "1" {
+				_ = json.NewEncoder(rw).Encode(map[string]any{"error": 32, "message": "bad request"})
+				return
+			}
+			for _, io := range f.Incoming {
+				if io["transaction_id"] == b["transaction_id"] {
+					io["pushed_stage"] = int(b["processing_status"].(float64))
+				}
+			}
+			_ = json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"error_code": 0}})
 		default:
 			rw.WriteHeader(http.StatusNotFound)
 		}

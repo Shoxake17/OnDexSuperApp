@@ -86,6 +86,8 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
   // Kuryer holatini yuklab bo'lmadi (tarmoq/server).
   String? _loadError;
   Timer? _offerCountdown;
+  // GPS uzilganda joylashuv oqimini qayta ulash taymeri.
+  Timer? _gpsRetry;
 
   Map<String, dynamic>? _offer; // {order_id, seconds_left, total_seconds, restaurant_name, restaurant_address, eta_minutes}
   bool _respondingOffer = false;
@@ -400,6 +402,7 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
 
   @override
   void dispose() {
+    _gpsRetry?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _offerCountdown?.cancel();
     _countdownTicker?.cancel();
@@ -865,37 +868,24 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
   /// bitta tugma bilan qaytadan liniyaga chiqa oladi.
   /// └───────────────────────────────────────────────────────────────┘
   void _onLocationStreamError(Object e) {
+    // ONDEXECOSY-659: kuryer liniyadan FAQAT o'zi bosganda chiqadi. GPS
+    // uzilsa liniyada qoladi - aniq ogohlantirish beriladi va joylashuv
+    // oqimi har 10 soniyada qayta ulanadi (GPS yoqilishi bilan tiklanadi).
     if (!mounted || !_online) return;
-    setState(() => _online = false);
-    _applyOnlineSideEffects(false);
-    unawaited(_markOfflineWithRetry());
     _locationSnack(
-      'Joylashuv (GPS) uzildi — avtomatik liniyadan chiqarildingiz. '
-      'Yoqib, qayta onlayn bo\'ling',
+      'Joylashuv (GPS) uzildi — liniyadasiz, lekin GPS yoqilmaguncha yangi '
+      'buyurtma kelmaydi. GPS ni yoqing',
       actionLabel: 'Sozlamalar',
       onAction: Geolocator.openLocationSettings,
     );
+    _gpsRetry?.cancel();
+    _gpsRetry = Timer(const Duration(seconds: 10), () {
+      if (!mounted || !_online) return;
+      _stopLocationReporting();
+      _startLocationReporting();
+    });
   }
 
-  /// FF-20: GPS uzilganda "offline" holatini serverga yetkazish. Avval
-  /// xato jim yutilardi va server kuryerni onlayn deb hisoblab qolishi
-  /// mumkin edi. Endi 3 marta (2, 4, 8 s) qayta uriniladi; baribir
-  /// o'tmasa - dispatch eskirgan joylashuvli kuryerni o'zi chiqarib
-  /// tashlaydi (reach.go), shuning uchun faqat logga yoziladi.
-  Future<void> _markOfflineWithRetry() async {
-    for (var i = 0; i < 3; i++) {
-      try {
-        await api.setAvailable(widget.courierId, false);
-        return;
-      } catch (e) {
-        if (i == 2) {
-          debugPrint('[gps] offline holati serverga yetmadi: $e');
-          return;
-        }
-        await Future<void>.delayed(Duration(seconds: 2 << i));
-      }
-    }
-  }
 
   /// Joriy koordinatani BIR MARTA oladi (ilova ochilganda), muddat bilan.
   Future<void> _refreshMyLocation() async {

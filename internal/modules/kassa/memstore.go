@@ -154,7 +154,7 @@ func (m *MemStore) OpenOrderPushes(_ context.Context, restaurantID, provider str
 	var out []OrderPush
 	for _, p := range m.pushes {
 		if p.RestaurantID == restaurantID && p.Provider == provider && p.State == PushSent &&
-			p.PosterStatus <= 0 && !p.CreatedAt.Before(since) {
+			!p.Done && !p.CreatedAt.Before(since) {
 			out = append(out, p)
 		}
 	}

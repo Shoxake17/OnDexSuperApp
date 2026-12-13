@@ -40,7 +40,7 @@ import (
 const OrdersFlagKey = "kassa.orders"
 
 // OrderSyncInterval — buyurtma yuborish va holat kuzatuvi davri.
-const OrderSyncInterval = 15 * time.Second
+const OrderSyncInterval = 5 * time.Second
 
 const (
 	// orderLookback — shundan eski buyurtma yuborilmaydi (server uzoq
@@ -83,6 +83,17 @@ type OrderPush struct {
 	Warning       string    `json:"warning,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	// TransactionID — Poster chek ID'si (onlayn buyurtma qabul qilingach paydo bo'ladi).
+	TransactionID string `json:"-"`
+	// PosterStage — chekning processing_status'i: 10 ochiq, 20 tayyorlanmoqda,
+	// 30 tayyor, 40 yo'lda, 50 yetkazildi, 60 yopildi, 70 o'chirildi; 0 noma'lum.
+	PosterStage int `json:"poster_stage"`
+	// CheckStatus — chek: 1 ochiq, 2 yopildi (to'landi), 3 o'chirildi; 0 noma'lum.
+	CheckStatus int `json:"check_status"`
+	// PushedStage — OnDex'dan Poster'ga yozilgan oxirgi holat (40/50).
+	PushedStage int `json:"-"`
+	// Done — kuzatuv tugadi (buyurtma yakunlandi yoki bekor bo'ldi).
+	Done bool `json:"done"`
 }
 
 // OrderLine — buyurtma qatori.
@@ -121,7 +132,18 @@ type Orders interface {
 	Recent(ctx context.Context, restaurantID string, since time.Time) ([]OrderInfo, error)
 	// Accept — buyurtma hali "created" bo'lsa "accepted" ga o'tkazadi.
 	Accept(ctx context.Context, orderID string) error
+	// Status — buyurtmaning joriy OnDex holati.
+	Status(ctx context.Context, orderID string) (string, error)
+	// Advance — restoran nomidan oldinga: "preparing" yoki "ready" gacha
+	// (oradagi holatlar ham o'tiladi; orqaga yurmaydi).
+	Advance(ctx context.Context, orderID, to string) error
+	// Reject — buyurtma hali "created" bo'lsa rad etadi (to'lov qaytariladi);
+	// aks holda ErrNotAllowed.
+	Reject(ctx context.Context, orderID string) error
 }
+
+// ErrNotAllowed — OnDex qoidasi bu o'tishga ruxsat bermaydi.
+var ErrNotAllowed = errors.New("OnDex qoidasi bu o'tishga ruxsat bermaydi")
 
 // ErrPushNotRetryable — qayta yuborib bo'lmaydi (allaqachon yuborilgan).
 var ErrPushNotRetryable = errors.New("bu buyurtma allaqachon Poster'ga yuborilgan")
@@ -363,62 +385,6 @@ func hasMarker(comment, mark string) bool {
 		i = end + next
 	}
 	return false
-}
-
-// pollStatuses — Poster'da qabul qilingan/bekor qilingan buyurtmalar.
-func (s *Service) pollStatuses(ctx context.Context, cl *poster.Client, conn *Connection) error {
-	now := s.d.Now()
-	open, err := s.d.Store.OpenOrderPushes(ctx, conn.RestaurantID, ProviderPoster, now.Add(-statusWatch))
-	if err != nil || len(open) == 0 {
-		return err
-	}
-	oldest := now
-	for _, p := range open {
-		if p.CreatedAt.Before(oldest) {
-			oldest = p.CreatedAt
-		}
-	}
-	tz := s.tz()
-	list, err := cl.IncomingOrders(ctx, oldest.Add(-15*time.Minute).In(tz), now.Add(time.Minute).In(tz))
-	if err != nil {
-		return mapPosterErr(err)
-	}
-	byID := make(map[string]poster.IncomingOrder, len(list))
-	for _, io := range list {
-		byID[io.OrderID()] = io
-	}
-	lookups := 0
-	for i := range open {
-		p := &open[i]
-		io, ok := byID[p.ExternalID]
-		if !ok && p.ExternalID != "" && lookups < maxStatusLookups {
-			// Ro'yxat faqat yangi buyurtmalarni qaytarishi mumkin - bittalab so'raymiz.
-			lookups++
-			if one, err := cl.IncomingOrder(ctx, p.ExternalID); err == nil {
-				io, ok = *one, true
-			}
-		}
-		if !ok {
-			continue
-		}
-		st := io.StatusCode()
-		if st == p.PosterStatus {
-			continue
-		}
-		p.PosterStatus, p.UpdatedAt = st, now
-		switch st {
-		case poster.IncomingAccepted:
-			if err := s.d.Orders.Accept(ctx, p.OrderID); err != nil {
-				slog.Warn("kassa: Poster'da qabul qilingan buyurtma OnDex'da qabul qilinmadi", "order", p.OrderID, "err", err)
-			}
-		case poster.IncomingCanceled:
-			// Egasi qarori: avtomatik bekor YO'Q (pul qaytishi) - ogohlantirish.
-			p.Warning = appendNote(p.Warning, "Poster'da bekor qilindi — OnDex'da buyurtmani tekshiring")
-			slog.Warn("kassa: buyurtma Poster'da bekor qilindi", "order", p.OrderID)
-		}
-		s.savePush(ctx, p)
-	}
-	return nil
 }
 
 // OrderPushes — panel uchun oxirgi yuborishlar.

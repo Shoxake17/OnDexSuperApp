@@ -5,24 +5,13 @@ import (
 	"log/slog"
 )
 
-// maxMissedOffers — ketma-ket shuncha taklifga JAVOB BERMAGAN (na qabul, na
-// rad) kuryer liniyadan avtomatik chiqariladi.
-//
-// ┌─ NEGA (2026-09-15) ───────────────────────────────────────────────┐
-// Ilovasi yopiq kuryer endi smena davomida push bilan uyg'otiladi
-// (`closedAppLocationMaxAge`). Liniyadan chiqishni unutib uyga ketgan
-// kuryerning telefoni esa har buyurtmada kechasi ham jiringlab, to'lqin
-// joyini behuda egallab turardi. Yandex/Uber kabi: bir necha taklif
-// javobsiz qolsa — kuryer liniyadan chiqariladi va bu haqda xabar oladi.
-// Rad etish ham JAVOB — hisobni nolga qaytaradi.
-// └───────────────────────────────────────────────────────────────────┘
-const maxMissedOffers = 3
-
-// AutoOfflineNotifier — ixtiyoriy: `OfferNotifier` shuni ham bajarsa, kuryer
-// liniyadan chiqarilgani haqida xabar oladi (jonli kanal + push).
-type AutoOfflineNotifier interface {
-	CourierAutoOffline(courierID string, missed int)
-}
+// ┌─ AVTOMATIK LINIYADAN CHIQARISH YO'Q (ONDEXECOSY-659, 2026-12-13) ──┐
+// Avval kuryer ketma-ket 3 ta taklifga javob bermasa liniyadan
+// chiqarilardi. Amalda bitta buyurtmaning qayta yuborilgan to'lqinlari
+// 3 ta "javobsiz" bo'lib sanalib, ishlab turgan kuryer 75 soniyada
+// liniyadan chiqib ketardi. Egasi qarori: kuryer liniyadan FAQAT O'ZI
+// bosganda chiqadi. Javobsiz taklif endi faqat logga yoziladi.
+// └────────────────────────────────────────────────────────────────────┘
 
 // resetMissed — kuryer taklifga javob berdi.
 func (d *Dispatcher) resetMissed(courierID string) {
@@ -31,27 +20,11 @@ func (d *Dispatcher) resetMissed(courierID string) {
 	d.mu.Unlock()
 }
 
-// recordMissed — taklif muddati kuryer javobisiz tugadi.
-func (d *Dispatcher) recordMissed(ctx context.Context, courierID string) {
+// recordMissed — taklif muddati kuryer javobisiz tugadi (faqat hisob va log).
+func (d *Dispatcher) recordMissed(_ context.Context, courierID string) {
 	d.mu.Lock()
 	d.missed[courierID]++
 	n := d.missed[courierID]
-	if n >= maxMissedOffers {
-		delete(d.missed, courierID)
-	}
 	d.mu.Unlock()
-	if n < maxMissedOffers {
-		return
-	}
-
-	if err := d.repo.SetAvailable(ctx, courierID, false); err != nil {
-		slog.Warn("dispatch: javobsiz kuryerni liniyadan chiqarib bo'lmadi",
-			"courier", courierID, "err", err)
-		return
-	}
-	slog.Warn("dispatch: kuryer ketma-ket takliflarga javob bermadi — liniyadan chiqarildi",
-		"courier", courierID, "javobsiz", n)
-	if an, ok := d.notifier.(AutoOfflineNotifier); ok {
-		an.CourierAutoOffline(courierID, n)
-	}
+	slog.Info("dispatch: taklif javobsiz qoldi", "courier", courierID, "ketma-ket", n)
 }

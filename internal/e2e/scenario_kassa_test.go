@@ -214,4 +214,23 @@ func kassaOrders(t *testing.T, w *World, base, productID string) {
 	if got["status"] != "accepted" {
 		t.Fatalf("Poster'da qabul qilindi, OnDex'da: %v", got["status"])
 	}
+
+	// ONDEXECOSY-660: chek bosqichlari OnDex'ga - xodim faqat Poster'da ishlaydi.
+	for _, step := range []struct {
+		stage int
+		want  string
+	}{{20, "preparing"}, {30, "ready"}} {
+		w.Poster.SetCheck(0, 1, step.stage)
+		svc.SyncOrdersAll(ctx)
+		got = w.Do(t, w.Owner, "GET", "/orders/"+oid, nil).Expect(t, 200).Map(t)
+		if got["status"] != step.want {
+			t.Fatalf("Poster bosqichi %d -> OnDex %q kutilgan, keldi %v", step.stage, step.want, got["status"])
+		}
+	}
+	w.Do(t, w.Owner, "GET", base+"/orders", nil).Expect(t, 200).JSON(t, &ol)
+	for _, it := range ol.Items {
+		if it.OrderID == oid && it.PosterStage != 30 {
+			t.Fatalf("panelda Poster bosqichi: %+v", it)
+		}
+	}
 }
