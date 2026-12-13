@@ -86,6 +86,20 @@ String maneuverLabel(String m) => switch (m) {
       _ => 'To\'g\'riga',
     };
 
+/// Ibora bo'laklari - o'qiladigan matn (sinov yurishi paneli, ONDEXECOSY-664).
+String cueLabel(NavCue cue) => cue.assetKeys
+    .map((k) => switch (k) {
+          'dist_km1' => '1 km dan keyin',
+          'dist_m500' => '500 m dan keyin',
+          'dist_m200' => '200 m dan keyin',
+          'dist_now' => 'Hozir',
+          kArrivedRestaurantKey => 'Restoranga yetib keldingiz',
+          kArrivedCustomerKey => 'Mijozga yetib keldingiz',
+          _ when k.startsWith('man_') => maneuverLabel(k.substring(4)).toLowerCase(),
+          _ => k,
+        })
+    .join(' ');
+
 IconData maneuverIcon(String m) => switch (m) {
       'right' => Icons.turn_right,
       'left' => Icons.turn_left,

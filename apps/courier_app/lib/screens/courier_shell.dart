@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
 import '../location_reporter.dart';
+import '../nav_simulator.dart';
 import '../map/courier_map.dart';
 import '../offer_alert.dart';
 import '../offer_recovery.dart';
@@ -137,6 +138,17 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
   final _voiceClips = <String, Uint8List>{};
   // Har yangi ibora oldingisini to'xtatadi (bo'laklar orasida tekshiriladi).
   int _cueSeq = 0;
+
+  /// Sinov yurishi (ONDEXECOSY-664): virtual kuryer marshrut bo'ylab yuradi,
+  /// haqiqiy GPS xaritaga ta'sir qilmaydi (serverga esa avvalgidek ketadi).
+  NavSimulator? _sim;
+  Timer? _simTimer;
+  int _simSpeed = 1;
+  int _simTicks = 0;
+
+  /// Simulyatsiyada oxirgi ibora matni - ovoz chiqmasa ham nima aytilishi
+  /// kerakligi ko'rinadi.
+  final _simLastCue = ValueNotifier<String?>(null);
   bool _voiceEnabled = true;
   static const _voicePrefKey = 'courier_nav_voice_enabled';
   // Restoran nomi bilan "yetib keldingiz" (serverda yasalgan WAV) va u
@@ -418,6 +430,8 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
     _offerPlayer.dispose();
     _voicePlayer.dispose();
     _navUpcoming.dispose();
+    _simTimer?.cancel();
+    _simLastCue.dispose();
     _countdown.dispose();
     super.dispose();
   }
@@ -841,7 +855,8 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
   void _startLocationReporting() {
     _reporter ??= LocationReporter(
       onPosition: (lat, lng) {
-        if (!mounted) return;
+        // Sinov yurishida xarita va ovoz virtual kuryerga ergashadi.
+        if (!mounted || _sim != null) return;
         setState(() {
           _myPosition = LatLng(lat, lng);
           _trimRoute();
@@ -900,7 +915,7 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
       if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
       if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return;
       final pos = await Geolocator.getCurrentPosition(locationSettings: LocationReporter.currentSettings);
-      if (!mounted) return;
+      if (!mounted || _sim != null) return;
       setState(() => _myPosition = LatLng(pos.latitude, pos.longitude));
       unawaited(_updateRoute());
     } catch (_) {
@@ -939,6 +954,11 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
     // Buyurtma tugadi — ovozli yo'l ko'rsatish va tezkor GPS o'chadi.
     _voiceNav.reset();
     _navUpcoming.value = null;
+    // Buyurtma tugadi - sinov yurishi ham (bu yer `setState` ichida).
+    _simTimer?.cancel();
+    _simTimer = null;
+    _sim = null;
+    _simLastCue.value = null;
     _arrivalClip = null;
     _arrivalClipOrderId = null;
     unawaited(_voicePlayer.stop());
@@ -970,6 +990,7 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
     if (_activeOrder == null) return;
     final cue = _voiceNav.update(position, DateTime.now());
     _navUpcoming.value = _voiceNav.upcoming;
+    if (_sim != null && cue != null) _simLastCue.value = cueLabel(cue);
     if (_voiceEnabled && cue != null) unawaited(_playCue(cue));
   }
 
@@ -999,15 +1020,17 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
         return;
       }
       // Format mos kelmadi — zaxira: ketma-ket.
+      if (_sim != null) _simLastCue.value = '${_simLastCue.value ?? ''} (bo\'laklar qo\'shilmadi)';
       for (final key in cue.assetKeys) {
         if (seq != _cueSeq || !mounted) return;
         final done = _voicePlayer.onPlayerComplete.first;
         await _voicePlayer.play(AssetSource('voice/$key.wav'));
         await done.timeout(const Duration(seconds: 8), onTimeout: () {});
       }
-    } catch (_) {
+    } catch (e) {
       // Bo'lak yo'q yoki ovoz chiqmadi — yo'l chizig'i va vaqt ishlashda
-      // davom etadi.
+      // davom etadi. Sinov yurishida sabab panelda ko'rinadi.
+      if (_sim != null) _simLastCue.value = '${_simLastCue.value ?? ''} (ovoz xatosi: $e)';
     }
   }
 
@@ -1016,6 +1039,109 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
       final v = (await SharedPreferences.getInstance()).getBool(_voicePrefKey);
       if (v != null && mounted) setState(() => _voiceEnabled = v);
     } catch (_) {}
+  }
+
+  /// Ovoz tugmasini uzoq bosish: sinov yurishini boshlash/to'xtatish.
+  void _toggleSimulation() {
+    if (_sim != null) {
+      _stopSimulation();
+      return;
+    }
+    if (_activeOrder == null || _routePoints.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Sinov yurishi: marshrut chizig\'i hali yuklanmadi - bir necha soniyadan keyin qayta bosing'),
+      ));
+      return;
+    }
+    final sim = NavSimulator(_routePoints);
+    setState(() {
+      _sim = sim;
+      _simSpeed = 1;
+      _simTicks = 0;
+    });
+    _simLastCue.value = null;
+    _simTimer?.cancel();
+    _simTimer = Timer.periodic(const Duration(seconds: 1), (_) => _simTick());
+    unawaited(_animateTo(sim.position, 17));
+  }
+
+  void _simTick() {
+    final sim = _sim;
+    if (sim == null || !mounted) return;
+    final pos = sim.advance(Duration(seconds: _simSpeed));
+    setState(() {
+      _myPosition = pos;
+      _trimRoute();
+    });
+    unawaited(_updateRoute());
+    _speakNavigation(pos);
+    // Kamera har 3 soniyada virtual kuryerga ergashadi.
+    if (++_simTicks % 3 == 0) unawaited(_animateTo(pos, _currentZoom));
+  }
+
+  void _stopSimulation() {
+    _simTimer?.cancel();
+    _simTimer = null;
+    if (_sim == null) return;
+    setState(() => _sim = null);
+    _simLastCue.value = null;
+    // Xarita yana haqiqiy joyga qaytadi.
+    unawaited(_refreshMyLocation());
+  }
+
+  void _cycleSimSpeed() {
+    final sim = _sim;
+    if (sim == null) return;
+    setState(() => _simSpeed = switch (_simSpeed) { 1 => 2, 2 => 4, _ => 1 });
+  }
+
+  Widget _buildSimulationBar() {
+    final sim = _sim!;
+    String km(double m) => (m / 1000).toStringAsFixed(1);
+    return Material(
+      color: kDanger,
+      borderRadius: BorderRadius.circular(12),
+      elevation: 4,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+        child: Row(
+          children: [
+            const Icon(Icons.science_outlined, color: Colors.white, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: ValueListenableBuilder<String?>(
+                valueListenable: _simLastCue,
+                builder: (context, said, _) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('SIMULYATSIYA · ${km(sim.traveledMeters)}/${km(sim.totalMeters)} km',
+                        key: const Key('sim-status'),
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    if (said != null)
+                      Text('Aytildi: $said',
+                          key: const Key('sim-last-cue'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 12)),
+                  ],
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: _cycleSimSpeed,
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              child: Text('${_simSpeed}x'),
+            ),
+            IconButton(
+              tooltip: 'Sinov yurishini to\'xtatish',
+              onPressed: _stopSimulation,
+              icon: const Icon(Icons.stop_circle_outlined, color: Colors.white),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _toggleVoice() async {
@@ -1085,6 +1211,12 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
     );
     if (!mounted) return;
     setState(() => _setRoutePoints([for (final p in result.points) LatLng(p.lat, p.lng)]));
+    // Sinov yurishi yangi chiziq bo'ylab davom etadi (u virtual joydan
+    // boshlanadi; taom olingach - mijoz tomon).
+    final sim = _sim;
+    if (sim != null && result.points.length >= 2) {
+      _sim = NavSimulator(_routePoints, speedMs: sim.speedMs);
+    }
     // Bufer: har km uchun +2 daqiqa (foydalanuvchi so'rovi).
     final duration = result.durationSeconds;
     _countdown.value = duration == null
@@ -1140,8 +1272,9 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
         return;
       }
       final pos = await Geolocator.getCurrentPosition(locationSettings: LocationReporter.currentSettings);
-      final latLng = LatLng(pos.latitude, pos.longitude);
-      if (mounted) setState(() => _myPosition = latLng);
+      final sim = _sim;
+      final latLng = sim != null ? sim.position : LatLng(pos.latitude, pos.longitude);
+      if (mounted && sim == null) setState(() => _myPosition = latLng);
       await _animateTo(latLng, 16);
     } catch (_) {
       _locationSnack('Joylashuvni aniqlab bo\'lmadi');
@@ -1543,8 +1676,17 @@ class _CourierShellState extends State<CourierShell> with WidgetsBindingObserver
                         : 'Ovozli yo\'l ko\'rsatishni yoqish',
                     icon: _voiceEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
                     onTap: _toggleVoice,
+                    // Uzoq bosish - sinov yurishi (ONDEXECOSY-664).
+                    onLongPress: _toggleSimulation,
                   ),
                 ),
+              ),
+            if (_activeOrder != null && _sim != null)
+              Positioned(
+                left: 12,
+                right: 68,
+                top: topInset + 112,
+                child: PointerInterceptor(child: _buildSimulationBar()),
               ),
             Positioned(
               right: 12,
