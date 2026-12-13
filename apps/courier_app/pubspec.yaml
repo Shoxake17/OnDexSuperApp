@@ -1,7 +1,7 @@
 name: chust_courier
 description: OnDexGO — kuryer ilovasi
 publish_to: "none"
-version: 0.1.8+8
+version: 0.1.9+9
 
 environment:
   sdk: ^3.12.2
