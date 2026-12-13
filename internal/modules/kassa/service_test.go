@@ -151,13 +151,16 @@ func (f *fakePoster) server(t *testing.T) string {
 			_ = json.NewEncoder(w).Encode(map[string]any{"response": []map[string]any{
 				{"tablet_id": "5", "spot_id": "2"}, {"tablet_id": "3", "spot_id": "1"}}})
 		case "/transactions.updateTransaction":
-			var b map[string]any
-			_ = json.NewDecoder(r.Body).Decode(&b)
-			if b["spot_tablet_id"] != "3" || b["spot_id"] != "1" {
+			// Haqiqiy Poster kabi: faqat forma tanani o'qiydi.
+			if r.ParseForm() != nil || r.PostForm.Get("processing_status") == "" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": 32, "message": "processing_status is undefined"})
+				return
+			}
+			if r.PostForm.Get("spot_tablet_id") != "3" || r.PostForm.Get("spot_id") != "1" {
 				_ = json.NewEncoder(w).Encode(map[string]any{"error": 32, "message": "bad tablet"})
 				return
 			}
-			f.stages = append(f.stages, b["transaction_id"].(string)+":"+strconv.Itoa(int(b["processing_status"].(float64))))
+			f.stages = append(f.stages, r.PostForm.Get("transaction_id")+":"+r.PostForm.Get("processing_status"))
 			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"error_code": 0}})
 		case "/incomingOrders.getIncomingOrder":
 			for _, io := range f.incoming {

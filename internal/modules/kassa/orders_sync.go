@@ -196,12 +196,25 @@ func (s *Service) syncDelivery(ctx context.Context, cl *poster.Client, conn *Con
 	case "delivered":
 		want = poster.StageDelivered
 	}
-	if want > p.PushedStage && p.TransactionID != "" {
-		if err := s.pushStage(ctx, cl, conn, p, want); err != nil {
-			slog.Warn("kassa: Poster chekiga holat yozilmadi", "order", p.OrderID, "stage", want, "err", err)
-		} else {
+	// Yopilgan/o'chirilgan chekka bosqich yozilmaydi (Poster uni o'zgartirmaydi).
+	checkOpen := p.CheckStatus != poster.CheckClosed && p.CheckStatus != poster.CheckRemoved
+	if want > p.PushedStage && p.TransactionID != "" && checkOpen {
+		err := s.pushStage(ctx, cl, conn, p, want)
+		var apiErr *poster.APIError
+		switch {
+		case err == nil:
 			p.PushedStage = want
+		case errors.As(err, &apiErr):
+			// Poster so'rovni rad etdi - har 5 soniyada qayta urinmaymiz.
+			p.PushedStage = want
+			p.Warning = appendNote(p.Warning, "Poster chekiga holat yozilmadi: "+apiErr.Message)
+			slog.Warn("kassa: Poster chekiga holat yozilmadi (qayta urinilmaydi)", "order", p.OrderID, "stage", want, "err", err)
+		default:
+			slog.Warn("kassa: Poster chekiga holat yozilmadi", "order", p.OrderID, "stage", want, "err", err)
 		}
+	}
+	if st == "delivered" && !checkOpen {
+		p.Done = true
 	}
 	if st == "delivered" && (p.PushedStage >= poster.StageDelivered || p.TransactionID == "") {
 		p.Done = true

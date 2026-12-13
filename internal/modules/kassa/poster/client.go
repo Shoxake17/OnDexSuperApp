@@ -107,7 +107,17 @@ func (c *Client) post(ctx context.Context, method string, body, out any) error {
 	return c.do(ctx, http.MethodPost, method, nil, b, out)
 }
 
+// postForm — forma tanali so'rov (transactions.* metodlari JSON tanani
+// o'qimaydi: "processing_status is undefined", 2026-12-13 prod).
+func (c *Client) postForm(ctx context.Context, method string, form url.Values, out any) error {
+	return c.doType(ctx, http.MethodPost, method, nil, []byte(form.Encode()), "application/x-www-form-urlencoded", out)
+}
+
 func (c *Client) do(ctx context.Context, httpMethod, method string, q url.Values, reqBody []byte, out any) error {
+	return c.doType(ctx, httpMethod, method, q, reqBody, "application/json", out)
+}
+
+func (c *Client) doType(ctx context.Context, httpMethod, method string, q url.Values, reqBody []byte, contentType string, out any) error {
 	if q == nil {
 		q = url.Values{}
 	}
@@ -121,7 +131,7 @@ func (c *Client) do(ctx context.Context, httpMethod, method string, q url.Values
 		return fmt.Errorf("poster %s: %w", method, err)
 	}
 	if reqBody != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
@@ -494,9 +504,12 @@ func (c *Client) SetDeliveryStage(ctx context.Context, spotID, tabletID, transac
 	var out struct {
 		ErrorCode json.Number `json:"error_code"`
 	}
-	if err := c.post(ctx, "transactions.updateTransaction", map[string]any{
-		"spot_id": spotID, "spot_tablet_id": tabletID, "transaction_id": transactionID, "processing_status": stage,
-	}, &out); err != nil {
+	form := url.Values{}
+	form.Set("spot_id", spotID)
+	form.Set("spot_tablet_id", tabletID)
+	form.Set("transaction_id", transactionID)
+	form.Set("processing_status", strconv.Itoa(stage))
+	if err := c.postForm(ctx, "transactions.updateTransaction", form, &out); err != nil {
 		return err
 	}
 	if out.ErrorCode != "" && out.ErrorCode != "0" {
