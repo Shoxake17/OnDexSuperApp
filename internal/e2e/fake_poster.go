@@ -39,6 +39,8 @@ type FakePoster struct {
 	POSChecks []map[string]any
 	// Categories — menyu kategoriyalari (ID = indeks + 1).
 	Categories []string
+	// Promos — clients.getPromotions javobiga qo'shimcha (params bilan, ONDEXECOSY-690).
+	Promos []map[string]any
 	// Writes — menyuga yozuvlar ("menu.createProduct Nom").
 	Writes []string
 	// Checks — POST /api/orders bilan to'g'ridan-to'g'ri ochilgan cheklar
@@ -442,10 +444,10 @@ func checkSumTiyin(c map[string]any) int64 {
 // serveStorage — ombor qoldiqlari (ONDEXECOSY-687). Qulf ostida.
 func (f *FakePoster) serveStorage(rw http.ResponseWriter, r *http.Request, method string) bool {
 	if method == "clients.getPromotions" { // ONDEXECOSY-688 (hujjat misoli tuzilishida)
-		_ = json.NewEncoder(rw).Encode(map[string]any{"response": []map[string]any{
+		_ = json.NewEncoder(rw).Encode(map[string]any{"response": append([]map[string]any{
 			{"promotion_id": "8", "name": "1 + 1", "date_start": "2018-04-29 00:00:00", "date_end": "0000-00-00 00:00:00", "auto_apply": "0"},
 			{"promotion_id": "9", "name": "Eski aksiya", "date_start": "2018-04-30 00:00:00", "date_end": "2019-01-01 00:00:00", "auto_apply": "1"},
-		}})
+		}, f.Promos...)})
 		return true
 	}
 	if method != "storage.getStorageLeftovers" {

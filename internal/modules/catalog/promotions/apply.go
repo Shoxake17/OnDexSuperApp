@@ -199,6 +199,9 @@ func isEligible(p *Promotion, subtotal int64, previousOrderCount int, now time.T
 	if p.Type == TypeFreeDelivery {
 		return false
 	}
+	if p.Rules != nil && !p.Rules.ActiveAt(now) {
+		return false
+	}
 	if p.MinOrderAmountTiyin > 0 && subtotal < p.MinOrderAmountTiyin {
 		return false
 	}
@@ -328,6 +331,9 @@ func sumOf(values []int64) int64 {
 //
 // Hech bir qator o'z summasidan ko'p chegirma olmaydi.
 func lineDiscounts(p *Promotion, lines []CartLine) []int64 {
+	if p.Rules != nil {
+		return p.Rules.lineDiscounts(lines)
+	}
 	empty := make([]int64, len(lines))
 	elig := eligibleIndexes(p, lines)
 	if len(elig) == 0 {

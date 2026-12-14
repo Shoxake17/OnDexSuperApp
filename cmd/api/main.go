@@ -1040,6 +1040,8 @@ func main() {
 	// Akkaunt o'chirildi -> catalog o'z sevimlilarini o'zi tozalaydi.
 	favorites.RegisterOutbox(outboxDisp, favoritesRepo)
 	catalogSvc := catalog.NewService(catalogRepo)
+	// Aksiya sovg'asi savatga o'zi qo'shiladi (ONDEXECOSY-690).
+	orderSvc.WithGifts(catalogSvc)
 
 	// ── Multicard (Rahmat) — restoran Moliya bo'limi ──
 	//
@@ -1730,7 +1732,7 @@ func main() {
 		} else {
 			st = kassa.NewMemStore()
 		}
-		deps := kassa.Deps{Store: st, Menu: api.KassaMenu(), Images: api.KassaImages(nil), Orders: api.KassaOrders()}
+		deps := kassa.Deps{Store: st, Menu: api.KassaMenu(), Images: api.KassaImages(nil), Orders: api.KassaOrders(), Promotions: promotionsRepo}
 		// OnDex Poster ilovasi (OAuth + webhook, ONDEXECOSY-684). Ikkalasi
 		// berilmasa o'chiq: restoran shaxsiy token bilan ulanadi (davriy sinxron).
 		publicAPI := strings.TrimRight(strings.TrimSpace(os.Getenv("PUBLIC_API_URL")), "/")

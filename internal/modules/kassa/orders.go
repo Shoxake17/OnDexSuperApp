@@ -141,8 +141,10 @@ type OrderInfo struct {
 	Lines            []OrderLine
 	DeliveryFeeTiyin int64
 	DiscountTiyin    int64
-	TotalTiyin       int64
-	Prepaid          bool // karta/hamyon bilan to'langan (yoki ushlab turilgan)
+	// Promotion — eng ko'p hissa qo'shgan aksiya nomi (chek izohida, ONDEXECOSY-690).
+	Promotion  string
+	TotalTiyin int64
+	Prepaid    bool // karta/hamyon bilan to'langan (yoki ushlab turilgan)
 	// TableLabel — stol buyurtmasida stol nomi ("5", "VIP-2").
 	TableLabel string
 	// AwaitingPayment — onlayn to'lov hali o'tmagan: yuborilmaydi (to'langach yuboriladi).
@@ -600,7 +602,7 @@ func BuildIncoming(o *OrderInfo, spotID string) poster.IncomingOrderRequest {
 		comment = appendNote(comment, "Naqd to'lov")
 	}
 	if d := orderDiscount(o); d > 0 {
-		comment = appendNote(comment, fmt.Sprintf("OnDex chegirmasi %d so'm narxlarga taqsimlangan", d/100))
+		comment = appendNote(comment, discountNote(o, d))
 	}
 	req.Comment = comment
 	return req
@@ -654,10 +656,19 @@ func BuildOrder(o *OrderInfo, spotID, courierID string, prods []poster.IncomingP
 		comment = appendNote(comment, "Naqd to'lov")
 	}
 	if d := orderDiscount(o); d > 0 {
-		comment = appendNote(comment, fmt.Sprintf("OnDex chegirmasi %d so'm narxlarga taqsimlangan", d/100))
+		comment = appendNote(comment, discountNote(o, d))
 	}
 	req.Comment = comment
 	return req
+}
+
+// discountNote — chegirma izohi; aksiya bo'lsa nomi bilan (kassir Poster'da ko'radi).
+func discountNote(o *OrderInfo, d int64) string {
+	note := fmt.Sprintf("OnDex chegirmasi %d so'm narxlarga taqsimlangan", d/100)
+	if name := strings.TrimSpace(o.Promotion); name != "" {
+		note = "Aksiya: " + truncateRunes(name, 80) + " - " + note
+	}
+	return note
 }
 
 func appendNote(a, b string) string {

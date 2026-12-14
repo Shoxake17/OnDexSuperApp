@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/kassa/poster"
 )
 
@@ -50,6 +51,9 @@ type Deps struct {
 	Now func() time.Time
 	// App — OnDex'ning Poster ilovasi (OAuth + webhook). nil = o'chiq.
 	App *PosterApp
+	// Promotions — OnDex aksiyalari ombori: Poster aksiyalari shu yerga
+	// sinxronlanadi (ONDEXECOSY-690). nil = aksiyalar ko'chirilmaydi.
+	Promotions catalog.PromotionRepository
 }
 
 // Service — kassa integratsiyasi mantiqi.
@@ -156,7 +160,11 @@ func (s *Service) Disconnect(ctx context.Context, restaurantID string) error {
 	if restaurantID == "" {
 		return ErrInvalid
 	}
-	return s.d.Store.DeleteConnection(ctx, restaurantID, ProviderPoster)
+	if err := s.d.Store.DeleteConnection(ctx, restaurantID, ProviderPoster); err != nil {
+		return err
+	}
+	s.dropPromotions(ctx, restaurantID)
+	return nil
 }
 
 // SyncMenu — Poster menyusini OnDex katalogiga ko'chiradi.
@@ -206,6 +214,7 @@ func (s *Service) SyncMenu(ctx context.Context, restaurantID string) (*SyncResul
 	}
 	if err == nil {
 		s.markUnlinked(ctx, restaurantID, res)
+		s.syncPromotions(ctx, cl, restaurantID, products)
 	}
 	s.recordSync(ctx, conn, res, err)
 	if err != nil {

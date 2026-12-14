@@ -25,6 +25,8 @@ export function useQuote(
   const [quoteLines, setQuoteLines] = useState<Map<string, number>>(
     () => new Map(),
   );
+  // Aksiya sovg'alari (ONDEXECOSY-690): server savatga o'zi qo'shgan qatorlar.
+  const [quoteGifts, setQuoteGifts] = useState<QuoteGift[]>([]);
   const [loading, setLoading] = useState(false);
 
   const subtotalTiyin = useMemo(() => {
@@ -54,6 +56,7 @@ export function useQuote(
     if (!restaurantId || items.length === 0) {
       setQuoteTotal(0);
       setQuoteLines(new Map());
+      setQuoteGifts([]);
       setLoading(false);
       return;
     }
@@ -81,8 +84,14 @@ export function useQuote(
         // aks holda savat qatorlari va pastdagi jami turli manbadan
         // kelib qolardi.
         const lines = new Map<string, number>();
+        const gifts: QuoteGift[] = [];
         if (ok && Array.isArray(q?.lines)) {
           for (const l of q.lines) {
+            // Sovg'a savat qatori emas: bir xil taomning qatorini bosib ketmasin.
+            if (l?.gift === true) {
+              gifts.push({ name: String(l.name ?? ""), qty: Number(l.qty ?? 1), totalTiyin: Number(l.total_tiyin ?? 0) });
+              continue;
+            }
             if (typeof l?.product_id === "string" && typeof l?.total_tiyin === "number") {
               // Kalit — savat qatori (qo'shimchalar bilan).
               const opts: string[] = Array.isArray(l.modifiers)
@@ -93,11 +102,13 @@ export function useQuote(
           }
         }
         setQuoteLines(lines);
+        setQuoteGifts(gifts);
       })
       .catch(() => {
         if (!cancelled) {
           setQuoteTotal(null);
           setQuoteLines(new Map());
+          setQuoteGifts([]);
         }
       })
       .finally(() => {
@@ -111,5 +122,8 @@ export function useQuote(
 
   const totalTiyin = quoteTotal ?? visualTotalTiyin;
 
-  return { totalTiyin, subtotalTiyin, loading, quoteTotal, quoteLines };
+  return { totalTiyin, subtotalTiyin, loading, quoteTotal, quoteLines, quoteGifts };
 }
+
+// QuoteGift — aksiya sovg'asi qatori (server `gift: true` belgilagan).
+export type QuoteGift = { name: string; qty: number; totalTiyin: number };

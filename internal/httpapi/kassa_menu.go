@@ -130,7 +130,7 @@ func (k kassaOrders) Recent(ctx context.Context, restaurantID string, since time
 			AddressText: o.DeliveryAddress.Text, AddressComment: o.DeliveryAddress.Comment,
 			AddressExtra: addressExtra(o.DeliveryAddress),
 			Lat:          o.DeliveryLat, Lng: o.DeliveryLng,
-			DeliveryFeeTiyin: o.DeliveryFeeTiyin, DiscountTiyin: o.DiscountTiyin, TotalTiyin: o.TotalTiyin,
+			DeliveryFeeTiyin: o.DeliveryFeeTiyin, DiscountTiyin: o.DiscountTiyin, TotalTiyin: o.TotalTiyin, Promotion: o.PromotionName,
 			Prepaid: (o.PaymentMethod == orders.PaymentCard || o.PaymentMethod == orders.PaymentWallet) &&
 				(o.PaymentState == orders.PaymentHeld || o.PaymentState == orders.PaymentPaid),
 			CreatedAt:  o.CreatedAt,

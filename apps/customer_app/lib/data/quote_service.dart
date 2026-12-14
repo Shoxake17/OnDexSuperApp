@@ -38,6 +38,7 @@ class Quote {
     this.promotionName,
     this.promotionDiscountTiyin = 0,
     this.lineTotals = const {},
+    this.gifts = const [],
   });
 
   /// TAOMLAR summasi (chegirmadan keyin, yetkazish haqisiz) — menyu va
@@ -64,6 +65,9 @@ class Quote {
 
   /// `product_id` -> chegirmadan keyingi qator summasi (tiyin).
   final Map<String, int> lineTotals;
+
+  /// Aksiya sovg'alari — server savatga o'zi qo'shgan qatorlar (savatda yo'q).
+  final List<QuoteGift> gifts;
 
   bool get isUsable =>
       goodsTiyin != null &&
@@ -142,7 +146,32 @@ Quote parseQuote(Map<String, dynamic> res) {
     promotionDiscountTiyin:
         (res['promotion_discount_tiyin'] as num?)?.toInt() ?? 0,
     lineTotals: quoteLineTotals(res),
+    gifts: quoteGifts(res),
   );
+}
+
+/// Aksiya sovg'asi qatori (Poster aksiyasi, ONDEXECOSY-690).
+class QuoteGift {
+  const QuoteGift(
+      {required this.name, required this.qty, required this.totalTiyin});
+  final String name;
+  final int qty;
+  final int totalTiyin;
+}
+
+/// Server `gift: true` deb belgilagan qatorlar.
+List<QuoteGift> quoteGifts(Map<String, dynamic> quote) {
+  final lines = quote['lines'];
+  if (lines is! List) return const [];
+  return [
+    for (final l in lines)
+      if (l is Map && l['gift'] == true)
+        QuoteGift(
+          name: (l['name'] as String?) ?? '',
+          qty: (l['qty'] as num?)?.toInt() ?? 1,
+          totalTiyin: (l['total_tiyin'] as num?)?.toInt() ?? 0,
+        ),
+  ];
 }
 
 /// Serverning QATOR bo'yicha hisobi: `product_id` -> chegirmadan
@@ -159,7 +188,9 @@ Map<String, int> quoteLineTotals(Map<String, dynamic> quote) {
   if (lines is! List) return const {};
   final out = <String, int>{};
   for (final l in lines) {
-    if (l is! Map) continue;
+    // Sovg'a savat qatori emas - alohida (quoteGifts), aks holda bir xil
+    // taomning savatdagi qatori summasini bosib ketardi.
+    if (l is! Map || l['gift'] == true) continue;
     final id = l['product_id'] as String?;
     final total = (l['total_tiyin'] as num?)?.toInt();
     if (id == null || id.isEmpty || total == null) continue;

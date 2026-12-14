@@ -378,6 +378,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 
 	orderSvc := orders.NewService(w.Orders, alertsSvc.WrapOrders(notifier), httpapi.NewID, promo).WithClock(w.now)
 	orderSvc.WithDelivery(httpapi.NewDeliveryPricer(staffRepo))
+	orderSvc.WithGifts(catalog.NewService(cachedCatalog))
 	orderSvc.WithWallet(walletSvc)
 	orderSvc.WithOutbox(w.Outbox)
 	orderSvc.RegisterOutbox(w.Outbox)
@@ -569,7 +570,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 	api.KassaSvc = kassa.New(kassa.Deps{Store: kassa.NewMemStore(), Menu: api.KassaMenu(), Secrets: mfaBox, PosterBaseURL: posterBase,
 		App: &kassa.PosterApp{ID: PosterAppID, Secret: PosterAppSecret, RedirectURI: "https://api.e2e/v2/kassa/poster/oauth/callback",
 			AuthBase: posterBase, AuthorizeURL: posterBase + "/auth"},
-		Images: api.KassaImages(w.posterImageClient()), Now: w.now, Orders: api.KassaOrders(),
+		Images: api.KassaImages(w.posterImageClient()), Now: w.now, Orders: api.KassaOrders(), Promotions: promo,
 		OrdersAllowed: func(ctx context.Context, businessID string) bool {
 			return api.FlagsSvc.Enabled(ctx, kassa.OrdersFlagKey, flags.Subject{BusinessID: businessID})
 		}})

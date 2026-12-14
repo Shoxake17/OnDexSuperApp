@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, Plus, Trash2, UtensilsCrossed } from "lucide-react";
+import { Gift, Minus, Plus, Trash2, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -64,6 +64,7 @@ export default function CartPage() {
     subtotalTiyin,
     loading: quoteLoading,
     quoteLines,
+    quoteGifts,
   } = useQuote(restaurantId, cart.items, productsById, promotions);
 
   const cartEntries = useMemo(
@@ -211,6 +212,20 @@ export default function CartPage() {
               </div>
             );
           })}
+          {quoteGifts.map((g, i) => (
+            <div key={`gift-${i}`} className="flex items-center gap-3 px-4 py-3">
+              <Gift size={24} className="shrink-0 text-[#E53935]" />
+              <div className="flex-1">
+                <p className="font-semibold">
+                  {g.name} × {g.qty}
+                </p>
+                <p className="text-xs text-neutral-500">Aksiya sovg'asi</p>
+              </div>
+              <p className="font-bold text-[#E53935]">
+                {g.totalTiyin <= 0 ? "Bepul" : formatSum(g.totalTiyin)}
+              </p>
+            </div>
+          ))}
         </div>
 
         <div className="px-4 py-3">

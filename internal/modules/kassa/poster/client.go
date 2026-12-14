@@ -215,6 +215,9 @@ type Promotion struct {
 	DateStart string     `json:"date_start"`
 	DateEnd   string     `json:"date_end"`
 	AutoApply flexString `json:"auto_apply"`
+	// Params — shartlar va natija (promo.go: ParseParams). Xom: bitta buzuq
+	// aksiya butun ro'yxatni (panel ko'rinishini) yiqitmasin.
+	Params json.RawMessage `json:"params"`
 }
 
 // Promotions — clients.getPromotions.
@@ -271,6 +274,7 @@ type Product struct {
 	ID           flexString `json:"product_id"`
 	Name         string     `json:"product_name"`
 	CategoryName string     `json:"category_name"`
+	CategoryID   flexString `json:"menu_category_id"`
 	Photo        string     `json:"photo"`
 	PhotoOrigin  string     `json:"photo_origin"`
 	Hidden       flexString `json:"hidden"`

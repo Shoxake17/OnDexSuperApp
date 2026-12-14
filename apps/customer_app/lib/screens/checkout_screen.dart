@@ -14,6 +14,7 @@ import '../widgets/agent_overlay.dart' show AgentCheckoutConfirmAnchor;
 import '../widgets/app_text_field.dart';
 import '../data/quote_service.dart';
 import '../widgets/product_grid.dart' show discountLineLabel;
+import '../widgets/quote_gift_row.dart';
 import '../widgets/sheet_page.dart';
 import 'address_screen.dart';
 import '../payment_nav_policy.dart' show isAcceptablePayUrl;
@@ -158,6 +159,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   /// qarab tanlanadi (`discountLineLabel`).
   late int _promotionDiscount = widget.promotionDiscountTiyin;
   late Map<String, int> _lineTotals = widget.quoteLineTotals;
+
+  /// Aksiya sovg'alari (server qo'shgan qatorlar) - quote'dan.
+  List<QuoteGift> _gifts = const [];
   bool _quoting = false;
 
   /// Eskirgan javoblardan himoya shu obyekt ichida.
@@ -305,6 +309,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         _promotionName = q.promotionName;
         _promotionDiscount = q.promotionDiscountTiyin;
         _lineTotals = q.lineTotals;
+        _gifts = q.gifts;
         _error = null;
       });
     } catch (e) {
@@ -838,6 +843,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               restaurantId: rid,
               serverLineTotalTiyin: _lineTotals[entries[i].key],
             ),
+          ],
+          for (final g in _gifts) ...[
+            const Divider(height: 1, indent: 16, endIndent: 16),
+            QuoteGiftRow(gift: g),
           ],
         ],
       ),

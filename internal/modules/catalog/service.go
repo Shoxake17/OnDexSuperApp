@@ -140,3 +140,16 @@ func (s *Service) PriceOrder(ctx context.Context, reqs []ItemRequest) (restauran
 	}
 	return restaurantID, items, nil
 }
+
+// GiftItem — aksiya sovg'asi taomi (orders.GiftPricer, ONDEXECOSY-690):
+// PriceOrder bilan bir xil qoidalar (mavjud, shu restoranniki, ochiq).
+func (s *Service) GiftItem(ctx context.Context, restaurantID, productID string, qty int) (orders.Item, error) {
+	rid, items, err := s.PriceOrder(ctx, []ItemRequest{{ProductID: productID, Qty: qty}})
+	if err != nil {
+		return orders.Item{}, err
+	}
+	if rid != restaurantID || len(items) != 1 {
+		return orders.Item{}, ErrMixedRestaurants
+	}
+	return items[0], nil
+}

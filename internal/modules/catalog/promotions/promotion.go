@@ -142,7 +142,14 @@ type Promotion struct {
 
 	ImageURL  string    `json:"image_url"`
 	CreatedAt time.Time `json:"created_at"`
+
+	// Rules — Poster'dan sinxronlangan aksiya qoidalari (rules.go). nil -
+	// oddiy OnDex aksiyasi. Bunday aksiya panelda tahrirlanmaydi (manbai Poster).
+	Rules *Rules `json:"rules,omitempty"`
 }
+
+// FromKassa — aksiya kassadan (Poster) sinxronlangan: faqat o'sha yerda o'zgartiriladi.
+func (p *Promotion) FromKassa() bool { return p.Rules != nil }
 
 // ComputeStatus — joriy vaqtga va Active bayrog'iga nisbatan holatni
 // hisoblaydi.

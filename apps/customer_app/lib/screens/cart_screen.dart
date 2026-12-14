@@ -11,6 +11,7 @@ import '../widgets/order_blocks.dart';
 import '../widgets/page_sheet.dart';
 import '../widgets/agent_overlay.dart' show AgentCheckoutAnchor;
 import '../widgets/product_grid.dart';
+import '../widgets/quote_gift_row.dart';
 import '../widgets/sheet_page.dart';
 import 'catalog_screen.dart' show kBrand;
 import 'checkout_screen.dart';
@@ -246,6 +247,7 @@ class _CartScreenState extends State<CartScreen> {
               serverLineTotalTiyin: _quote.lineTotals[e.key],
               cartSubtotalTiyin: _rawSubtotal,
             ),
+          for (final g in _quote.gifts) QuoteGiftRow(gift: g),
 
           // ── Menyuga qaytish ──────────────────────────────────────
           Padding(
