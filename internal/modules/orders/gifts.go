@@ -11,6 +11,8 @@ import (
 // (catalog.Service amalga oshiradi; orders katalogni import qilmaydi).
 type GiftPricer interface {
 	GiftItem(ctx context.Context, restaurantID, productID string, qty int) (Item, error)
+	// CategoryGiftItem — turkumdagi eng arzon sotuvdagi taom (ONDEXECOSY-694).
+	CategoryGiftItem(ctx context.Context, restaurantID, category string, qty int) (Item, error)
 }
 
 // WithGifts — sovg'a taomlarni savatga avtomatik qo'shishni ulaydi
@@ -48,9 +50,16 @@ func (s *Service) addGifts(ctx context.Context, restaurantID string, items []Ite
 		if i >= maxGiftLines {
 			break
 		}
-		it, err := s.gifts.GiftItem(ctx, restaurantID, g.ProductID, g.Qty)
+		var it Item
+		var err error
+		if g.ProductID != "" {
+			it, err = s.gifts.GiftItem(ctx, restaurantID, g.ProductID, g.Qty)
+		} else {
+			it, err = s.gifts.CategoryGiftItem(ctx, restaurantID, g.Category, g.Qty)
+		}
 		if err != nil {
-			slog.Info("orders: aksiya sovg'asi qo'shilmadi", "promotion", g.PromotionID, "product", g.ProductID, "err", err)
+			slog.Info("orders: aksiya sovg'asi qo'shilmadi", "promotion", g.PromotionID, "product", g.ProductID,
+				"category", g.Category, "err", err)
 			continue
 		}
 		out = append(out, it)

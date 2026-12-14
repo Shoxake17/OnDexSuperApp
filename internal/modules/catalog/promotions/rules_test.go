@@ -89,6 +89,23 @@ func TestRulesGiftAutoAddAndRepeat(t *testing.T) {
 	}
 }
 
+// ONDEXECOSY-694: turkum sovg'asi - katalog turkumdan eng arzonini tanlaydi.
+func TestRulesCategoryGiftAutoAdd(t *testing.T) {
+	r := &Rules{Conditions: []Condition{{Target: Target{ProductIDs: []string{"burger"}}, Pcs: 2}},
+		Result: ResultGift, Gifts: []Target{{Category: "Desert"}}, GiftQty: 1, GiftMode: GiftPercent, GiftValue: 100}
+	g := MissingGifts([]*Promotion{posterPromo(r)}, lines(), rulesNow)
+	if len(g) != 1 || g[0].ProductID != "" || g[0].Category != "Desert" || g[0].Qty != 1 {
+		t.Fatalf("turkum sovg'asi so'ralishi kerak: %+v", g)
+	}
+	withCake := append(lines(), CartLine{ProductID: "cake", Category: "desert", UnitPriceTiyin: 15_000_00, Qty: 1})
+	if g := MissingGifts([]*Promotion{posterPromo(r)}, withCake, rulesNow); len(g) != 0 {
+		t.Fatalf("turkumdan sovg'a savatda bor - qo'shilmaydi: %+v", g)
+	}
+	if res := Apply([]*Promotion{posterPromo(r)}, withCake, nil, 0, rulesNow); res.LineDiscounts[len(withCake)-1] != 15_000_00 {
+		t.Fatalf("turkum sovg'asi bepul: %v", res.LineDiscounts)
+	}
+}
+
 func TestRulesFixedPrice(t *testing.T) {
 	r := &Rules{Conditions: []Condition{{Target: Target{ProductIDs: []string{"cola"}}, Pcs: 1}},
 		Result: ResultPrice, Prices: []PriceRule{{Target: Target{Category: "Ichimlik"}, PriceTiyin: 8_000_00}}}

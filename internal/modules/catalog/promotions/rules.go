@@ -308,15 +308,21 @@ func (r *Rules) lineDiscounts(lines []CartLine) []int64 {
 	return out
 }
 
-// missingGifts — savatga qo'shilishi kerak bo'lgan sovg'a donalari
-// (faqat bitta aniq taomli sovg'a; turkum sovg'asini tanlab bo'lmaydi).
-func (r *Rules) missingGifts(lines []CartLine) (string, int) {
-	if r.Result != ResultGift || len(r.Gifts) == 0 || len(r.Gifts[0].ProductIDs) == 0 {
-		return "", 0
+// missingGifts — savatga qo'shilishi kerak bo'lgan sovg'a: aniq taom yoki
+// (ONDEXECOSY-694) turkum - turkumdan eng arzonini katalog tanlaydi.
+func (r *Rules) missingGifts(lines []CartLine) (Target, int) {
+	if r.Result != ResultGift || len(r.Gifts) == 0 {
+		return Target{}, 0
+	}
+	g := r.Gifts[0]
+	if len(g.ProductIDs) > 0 {
+		g = Target{ProductIDs: g.ProductIDs[:1]}
+	} else if g.Category == "" {
+		return Target{}, 0
 	}
 	times := r.times(lines)
 	if times <= 0 {
-		return "", 0
+		return Target{}, 0
 	}
 	units := max(r.GiftQty, 1) * times
 	used := r.consumed(lines, times)
@@ -326,16 +332,18 @@ func (r *Rules) missingGifts(lines []CartLine) (string, int) {
 		}
 	}
 	if units <= 0 {
-		return "", 0
+		return Target{}, 0
 	}
-	return r.Gifts[0].ProductIDs[0], units
+	return g, units
 }
 
 // GiftAdd — savatga avtomatik qo'shiladigan sovg'a.
 type GiftAdd struct {
 	PromotionID string
-	ProductID   string
-	Qty         int
+	// ProductID — aniq sovg'a taomi; bo'sh bo'lsa Category'dan eng arzoni.
+	ProductID string
+	Category  string
+	Qty       int
 }
 
 // MissingGifts — faol aksiyalar bo'yicha savatda yetishmayotgan sovg'alar.
@@ -346,8 +354,12 @@ func MissingGifts(promos []*Promotion, lines []CartLine, now time.Time) []GiftAd
 		if p.Rules == nil || !isEligible(p, subtotal, 0, now) {
 			continue
 		}
-		if id, n := p.Rules.missingGifts(lines); n > 0 {
-			out = append(out, GiftAdd{PromotionID: p.ID, ProductID: id, Qty: n})
+		if g, n := p.Rules.missingGifts(lines); n > 0 {
+			ga := GiftAdd{PromotionID: p.ID, Category: g.Category, Qty: n}
+			if len(g.ProductIDs) > 0 {
+				ga.ProductID, ga.Category = g.ProductIDs[0], ""
+			}
+			out = append(out, ga)
 		}
 	}
 	return out

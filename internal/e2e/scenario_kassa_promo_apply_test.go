@@ -89,6 +89,27 @@ func kassaPromoApply(t *testing.T, w *World, base string) {
 
 	w.Do(t, w.Owner, "DELETE", "/restaurants/"+RestA+"/promotions/"+kassaIDs[0], nil).Expect(t, 409)
 
+	// ONDEXECOSY-694: sovg'a turkum bo'lsa ("istalgan desert") turkumdagi eng
+	// arzon taom savatga o'zi qo'shiladi.
+	tira := PosterProduct("103", "Tiramisu", "Desertlar", 2000000, true)
+	tira["menu_category_id"] = "2"
+	w.Poster.SetProducts(kap, cake, tira)
+	w.Poster.mu.Lock()
+	w.Poster.Promos[0]["params"].(map[string]any)["bonus_products"] = []map[string]any{{"type": 1, "id": "2"}}
+	w.Poster.mu.Unlock()
+	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200)
+	w.Do(t, w.Owner, "GET", "/restaurants/"+RestA+"/products", nil).Expect(t, 200).JSON(t, &menu)
+	for _, p := range menu {
+		ids[p["name"].(string)] = p["id"].(string)
+	}
+	q = quote{}
+	w.Do(t, w.Customer, "POST", "/restaurants/"+RestA+"/quote", map[string]any{
+		"items": []map[string]any{{"product_id": ids["Kapuchino"], "qty": 2}},
+	}).Expect(t, 200).JSON(t, &q)
+	if len(q.Lines) != 2 || q.Lines[1].ProductID != ids["Tiramisu"] || !q.Lines[1].Gift || q.Lines[1].DiscountTiyin != 2000000 {
+		t.Fatalf("turkum sovg'asi - eng arzon desert bepul qo'shilishi kerak: %+v", q)
+	}
+
 	w.Poster.mu.Lock()
 	w.Poster.Promos = nil
 	w.Poster.mu.Unlock()
