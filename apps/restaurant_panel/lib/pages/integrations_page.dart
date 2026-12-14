@@ -187,6 +187,21 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     }
   }
 
+  Future<void> _setStockSync(bool on) async {
+    setState(() => _busy = true);
+    try {
+      await api.posterSetStockSync(on);
+      _snack(on
+          ? 'Omborda tugagan tovarlar endi avtomatik "mavjud emas" bo\'ladi'
+          : 'Ombor qoldig\'i bo\'yicha yashirish o\'chirildi');
+      await _load();
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _setAcceptIn(String mode) async {
     setState(() => _busy = true);
     try {
@@ -548,6 +563,18 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
               ? 'yoqilgan${_hookAt(c)}'
               : 'o\'chiq - o\'zgarishlar har $every daqiqada keladi',
         ),
+        if (c['menu_master'] != 'ondex')
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: c['stock_sync'] == true,
+            onChanged: _busy ? null : _setStockSync,
+            title: const Text('Omborda tugagan tovarni yashirish'),
+            subtitle: const Text(
+              'Poster omborida qoldig\'i 0 bo\'lgan tovarlar (masalan, ichimliklar) '
+              'OnDex\'da "mavjud emas" bo\'ladi, qoldiq kelganda qaytadi. '
+              'Tex.karta taomlariga ta\'sir qilmaydi.',
+            ),
+          ),
         if (_appAvailable && c['app_linked'] != true) ...[
           const SizedBox(height: 8),
           _appButton('Real vaqtni yoqish (Poster ilovasi)'),

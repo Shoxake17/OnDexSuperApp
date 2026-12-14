@@ -39,6 +39,15 @@ func (s *Service) SetMenuMaster(ctx context.Context, restaurantID, master string
 	return err
 }
 
+// SetStockSync — panel: tovar qoldig'i tugasa taom avtomatik "mavjud emas".
+func (s *Service) SetStockSync(ctx context.Context, restaurantID string, on bool) error {
+	err := s.d.Store.SetStockSync(ctx, restaurantID, ProviderPoster, on)
+	if errors.Is(err, ErrNotFound) {
+		return ErrNotConnected
+	}
+	return err
+}
+
 func normName(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 // menuWriter — bitta sinxron aylanishidagi Poster yozuvchisi (kategoriya va

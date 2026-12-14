@@ -96,6 +96,10 @@ class RestaurantApi extends ApiClient {
 
   Future<void> posterDisconnect() => send('DELETE', '/v2/kassa/poster/connect');
 
+  /// Poster ombor qoldig'i tugagan tovar OnDex'da avtomatik "mavjud emas".
+  Future<void> posterSetStockSync(bool enabled) =>
+      send('PUT', '/v2/kassa/poster/stock-sync', {'enabled': enabled});
+
   /// OnDex Poster ilovasi (OAuth): brauzerda ochiladigan ruxsat havolasi.
   /// Egasi Poster'da ruxsat bergach token serverga to'g'ridan-to'g'ri keladi.
   Future<String> posterOAuthStart() async =>

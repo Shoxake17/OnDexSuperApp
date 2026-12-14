@@ -44,6 +44,18 @@ type FakePoster struct {
 	// Checks — POST /api/orders bilan to'g'ridan-to'g'ri ochilgan cheklar
 	// (OnDex panelida qabul qilish rejimi).
 	Checks []map[string]any
+	// Leftovers — tovar ombor qoldiqlari: ingredient_id -> qoldiq (ONDEXECOSY-687).
+	Leftovers map[string]string
+}
+
+// SetLeftover — omborda tovar qoldig'i o'zgardi.
+func (f *FakePoster) SetLeftover(ingredientID, left string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Leftovers == nil {
+		f.Leftovers = map[string]string{}
+	}
+	f.Leftovers[ingredientID] = left
 }
 
 // ProductByName — Poster menyusidagi taom (nusxa; yo'q bo'lsa nil).
@@ -238,7 +250,7 @@ func (w *World) posterURL(t *testing.T) string {
 			}
 			_ = json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"error_code": 0}})
 		default:
-			if !f.serveChecks(rw, r, method) && !f.serveMenu(rw, r, method) {
+			if !f.serveChecks(rw, r, method) && !f.serveMenu(rw, r, method) && !f.serveStorage(rw, r, method) {
 				rw.WriteHeader(http.StatusNotFound)
 			}
 		}
@@ -425,4 +437,21 @@ func checkSumTiyin(c map[string]any) int64 {
 		return int64(sum*100 + 0.5)
 	}
 	return int64(sum+0.5) + int64(num(c["delivery_price"]))
+}
+
+// serveStorage — ombor qoldiqlari (ONDEXECOSY-687). Qulf ostida.
+func (f *FakePoster) serveStorage(rw http.ResponseWriter, r *http.Request, method string) bool {
+	if method != "storage.getStorageLeftovers" {
+		return false
+	}
+	if r.URL.Query().Get("type") != "1" || r.URL.Query().Get("zero_leftovers") != "true" {
+		_ = json.NewEncoder(rw).Encode(map[string]any{"error": 32, "message": "e2e: faqat tovarlar, nol qoldiqlar bilan"})
+		return true
+	}
+	out := []map[string]any{}
+	for id, left := range f.Leftovers {
+		out = append(out, map[string]any{"ingredient_id": id, "ingredient_left": left, "ingredients_type": "2"})
+	}
+	_ = json.NewEncoder(rw).Encode(map[string]any{"response": out})
+	return true
 }

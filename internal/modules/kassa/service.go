@@ -62,6 +62,7 @@ type Service struct {
 	wake chan struct{}
 	// webhookMenu — restaurantID -> webhook sababli oxirgi menyu sinxroni.
 	webhookMenu sync.Map
+	menuPending sync.Map // restoran -> kechiktirilgan menyu sinxroni (webhook)
 }
 
 func New(d Deps) *Service {
@@ -193,7 +194,15 @@ func (s *Service) SyncMenu(ctx context.Context, restaurantID string) (*SyncResul
 	if conn.MenuMaster == MenuMasterOnDex {
 		res, err = s.applyOnDexMaster(ctx, cl, conn, products)
 	} else {
-		res, err = s.apply(ctx, restaurantID, conn.SpotID, products)
+		var stock map[string]float64
+		if conn.StockSync {
+			// Qoldiq olinmasa menyu baribir yangilanadi (mavjudlik Poster ko'rinishidan).
+			if stock, err = cl.Leftovers(ctx); err != nil {
+				slog.Warn("kassa: Poster ombor qoldig'i olinmadi", "restaurant", restaurantID, "err", err)
+				stock = nil
+			}
+		}
+		res, err = s.apply(ctx, restaurantID, conn.SpotID, products, stock)
 	}
 	if err == nil {
 		s.markUnlinked(ctx, restaurantID, res)
@@ -248,6 +257,7 @@ func ToMenuItems(p poster.Product, spotID string) []MenuItem {
 			continue
 		}
 		it.ExternalID = string(p.ID) + poster.VariantSep + string(m.ID)
+		it.StockID = "" // variant qoldig'i alohida - umumiy qoldiq qo'llanmaydi
 		out = append(out, it)
 	}
 	return out
@@ -294,12 +304,13 @@ func ToMenuItem(p poster.Product, spotID string) (MenuItem, bool) {
 		Category:   cat,
 		PriceTiyin: price,
 		ImageURL:   p.PhotoURL(),
+		StockID:    p.StockID(),
 		Visible:    visible && string(p.Hidden) != "1",
 		Modifiers:  posterModGroups(p.GroupModifications),
 	}, true
 }
 
-func (s *Service) apply(ctx context.Context, restaurantID, spotID string, products []poster.Product) (*SyncResult, error) {
+func (s *Service) apply(ctx context.Context, restaurantID, spotID string, products []poster.Product, stock map[string]float64) (*SyncResult, error) {
 	known, err := s.d.Store.ProductMap(ctx, restaurantID, ProviderPoster)
 	if err != nil {
 		return nil, err
@@ -317,6 +328,10 @@ func (s *Service) apply(ctx context.Context, restaurantID, spotID string, produc
 			continue
 		}
 		seen[it.ExternalID] = true
+		if left, ok := stock[it.StockID]; ok && it.StockID != "" && left <= 0 && it.Visible {
+			it.Visible = false // ONDEXECOSY-687: omborda tugadi
+			res.OutOfStock++
+		}
 		if err := s.upsert(ctx, restaurantID, it, known, photos[it.ExternalID], res); err != nil {
 			return nil, err
 		}

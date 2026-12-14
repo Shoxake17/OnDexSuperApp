@@ -158,6 +158,30 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 		}
 	}))
 
+	// ONDEXECOSY-687: tovar ombor qoldig'i tugasa taom "mavjud emas".
+	mux.HandleFunc("PUT /v2/kassa/poster/stock-sync", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, _, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		var in struct {
+			Enabled *bool `json:"enabled"`
+		}
+		dec := json.NewDecoder(io.LimitReader(r.Body, 1<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil || in.Enabled == nil {
+			httpx.Error(w, http.StatusBadRequest, errors.New(`{"enabled": true|false} kerak`))
+			return
+		}
+		if err := h.Svc.SetStockSync(r.Context(), rid, *in.Enabled); err != nil {
+			writeErr(w, err)
+			return
+		}
+		slog.Warn("kassa: ombor qoldig'i bo'yicha mavjudlik", "restaurant", rid, "enabled", *in.Enabled,
+			"by", identity.ClaimsFrom(r).Subject)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
 	// ONDEXECOSY-673: buyurtma qayerda qabul qilinadi ("poster" / "ondex").
 	mux.HandleFunc("PUT /v2/kassa/poster/accept-in", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
 		rid, _, ok := h.gate(w, r)

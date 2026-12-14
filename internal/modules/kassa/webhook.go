@@ -207,6 +207,9 @@ type webhookWork struct {
 	orders, menu, appRemoved bool
 }
 
+// ObjStock — ombor qoldig'i o'zgardi (har sotuvda keladi - faqat StockSync yoqilganda ishlanadi).
+const ObjStock = "stock"
+
 // ProcessWebhooks — navbatdagi voqealarni bajaradi. Bajarilganlar soni.
 func (s *Service) ProcessWebhooks(ctx context.Context) int {
 	events, err := s.d.Store.PendingWebhookEvents(ctx, 500)
@@ -215,6 +218,7 @@ func (s *Service) ProcessWebhooks(ctx context.Context) int {
 		return 0
 	}
 	if len(events) == 0 {
+		s.flushPendingMenus(ctx)
 		return 0
 	}
 	conns, err := s.d.Store.Connections(ctx, ProviderPoster)
@@ -244,7 +248,7 @@ func (s *Service) ProcessWebhooks(ctx context.Context) int {
 			switch {
 			case ev.Object == ObjTransaction || ev.Object == ObjIncomingOrder:
 				w.orders = true
-			case menuObjects[ev.Object]:
+			case menuObjects[ev.Object], ev.Object == ObjStock && c.StockSync && c.MenuMaster != MenuMasterOnDex:
 				w.menu = true
 			case ev.Object == ObjApplication && ev.Action == "removed":
 				w.appRemoved = true
@@ -264,6 +268,7 @@ func (s *Service) ProcessWebhooks(ctx context.Context) int {
 			slog.Warn("kassa: webhook voqealari belgilanmadi", "err", err)
 		}
 	}
+	s.flushPendingMenus(ctx)
 	return len(done)
 }
 
@@ -297,14 +302,42 @@ func (s *Service) applyWebhookWork(ctx context.Context, c *Connection, w *webhoo
 		s.importPOSLogged(cctx, c.RestaurantID)
 		cancel()
 	}
-	if w.menu && now.Sub(s.lastWebhookMenu(c.RestaurantID)) >= webhookMenuGap {
-		s.webhookMenu.Store(c.RestaurantID, now)
-		cctx, cancel := context.WithTimeout(ctx, autoSyncTimeout)
-		if _, err := s.SyncMenu(cctx, c.RestaurantID); err != nil {
-			slog.Warn("kassa: webhook - menyu sinxroni", "restaurant", c.RestaurantID, "err", err)
-		}
-		cancel()
+	if w.menu {
+		s.webhookMenuSync(ctx, c.RestaurantID, now)
 	}
+}
+
+// webhookMenuSync — menyu sinxroni (webhookMenuGap bilan siyraklashtirilgan).
+// Oraliq ichida kelgan o'zgarish YO'QOLMAYDI: kechiktiriladi va keyingi
+// aylanishda (30 s gacha) bajariladi - aks holda tez sotuvda oxirgi "qoldiq 0"
+// voqeasi yutilib, taom sotuvda qolardi.
+func (s *Service) webhookMenuSync(ctx context.Context, restaurantID string, now time.Time) {
+	if now.Sub(s.lastWebhookMenu(restaurantID)) < webhookMenuGap {
+		s.menuPending.Store(restaurantID, true)
+		return
+	}
+	s.menuPending.Delete(restaurantID)
+	s.webhookMenu.Store(restaurantID, now)
+	cctx, cancel := context.WithTimeout(ctx, autoSyncTimeout)
+	defer cancel()
+	if _, err := s.SyncMenu(cctx, restaurantID); err != nil {
+		slog.Warn("kassa: webhook - menyu sinxroni", "restaurant", restaurantID, "err", err)
+	}
+}
+
+// flushPendingMenus — kechiktirilgan menyu sinxronlari.
+func (s *Service) flushPendingMenus(ctx context.Context) {
+	now := s.d.Now()
+	s.menuPending.Range(func(k, _ any) bool {
+		if ctx.Err() != nil {
+			return false
+		}
+		rid, _ := k.(string)
+		if now.Sub(s.lastWebhookMenu(rid)) >= webhookMenuGap {
+			s.webhookMenuSync(ctx, rid, now)
+		}
+		return true
+	})
 }
 
 func (s *Service) lastWebhookMenu(restaurantID string) time.Time {

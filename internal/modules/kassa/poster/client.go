@@ -250,13 +250,15 @@ type SpotPrice struct {
 
 // Product — menu.getProducts elementi (bizga kerakli maydonlar).
 type Product struct {
-	ID           flexString  `json:"product_id"`
-	Name         string      `json:"product_name"`
-	CategoryName string      `json:"category_name"`
-	Photo        string      `json:"photo"`
-	PhotoOrigin  string      `json:"photo_origin"`
-	Hidden       flexString  `json:"hidden"`
-	Type         flexString  `json:"type"`
+	ID           flexString `json:"product_id"`
+	Name         string     `json:"product_name"`
+	CategoryName string     `json:"category_name"`
+	Photo        string     `json:"photo"`
+	PhotoOrigin  string     `json:"photo_origin"`
+	Hidden       flexString `json:"hidden"`
+	Type         flexString `json:"type"`
+	// IngredientID — tovar (type 3) ombordagi ID'si (qoldiq shu bo'yicha).
+	IngredientID flexString  `json:"ingredient_id"`
 	Spots        []SpotPrice `json:"spots"`
 	// Price — ba'zi mahsulotlarda filial -> narx xaritasi ham keladi.
 	Price map[string]flexString `json:"price"`
@@ -325,6 +327,38 @@ func SplitExternal(ext string) (string, int) {
 		return base, 0
 	}
 	return base, n
+}
+
+// StockID — tovar bo'lsa ombor ID'si, aks holda "" (tex.karta qoldig'i
+// ingredientlar bo'yicha hisoblanadi va minusga ketadi - ishonchli emas).
+func (p Product) StockID() string {
+	id := strings.TrimSpace(string(p.IngredientID))
+	if string(p.Type) != "3" || id == "" || id == "0" {
+		return ""
+	}
+	return id
+}
+
+// Leftovers — storage.getStorageLeftovers (faqat tovarlar, nol qoldiqlar
+// bilan): ombor ID'si -> barcha omborlardagi jami qoldiq.
+func (c *Client) Leftovers(ctx context.Context) (map[string]float64, error) {
+	var rows []struct {
+		IngredientID flexString `json:"ingredient_id"`
+		Left         flexString `json:"ingredient_left"`
+	}
+	q := url.Values{"type": {"1"}, "zero_leftovers": {"true"}}
+	if err := c.get(ctx, "storage.getStorageLeftovers", q, &rows); err != nil {
+		return nil, err
+	}
+	out := make(map[string]float64, len(rows))
+	for _, r := range rows {
+		v, err := strconv.ParseFloat(strings.TrimSpace(string(r.Left)), 64)
+		if err != nil || string(r.IngredientID) == "" {
+			continue
+		}
+		out[string(r.IngredientID)] = v
+	}
+	return out, nil
 }
 
 // Products — menu.getProducts (taomlar va mahsulotlar).

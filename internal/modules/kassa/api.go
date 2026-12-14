@@ -62,6 +62,9 @@ type Connection struct {
 	// MenuMaster — menyu qayerda boshqariladi: MenuMasterPoster (standart)
 	// yoki MenuMasterOnDex. Faqat SetMenuMaster bilan o'zgaradi.
 	MenuMaster string `json:"menu_master"`
+	// StockSync (ONDEXECOSY-687) — tovar ombor qoldig'i tugasa taom OnDex'da
+	// "mavjud emas". Faqat SetStockSync bilan o'zgaradi; standart o'chiq.
+	StockSync bool `json:"stock_sync"`
 	// AcceptIn — buyurtma qayerda qabul qilinadi: AcceptInPoster (standart)
 	// yoki AcceptInOnDex. Faqat SetAcceptIn bilan o'zgaradi (qayta ulash
 	// tanlovni o'chirmaydi).
@@ -105,6 +108,8 @@ type SyncResult struct {
 	Skipped     int `json:"skipped"`
 	// ImageErrors — rasmi ko'chirilmagan taomlar (keyingi sinxronda qayta urinadi).
 	ImageErrors int `json:"image_errors,omitempty"`
+	// OutOfStock — omborda tugagani uchun "mavjud emas" qilingan tovarlar (ONDEXECOSY-687).
+	OutOfStock int `json:"out_of_stock,omitempty"`
 	// OnDex asosiy rejimi: Poster'da yaratilgan / yangilangan taomlar va
 	// yozib bo'lmaganlari (sababi LastError emas - log va keyingi aylanish).
 	PosterCreated int `json:"poster_created,omitempty"`
@@ -127,6 +132,8 @@ type MenuItem struct {
 	PriceTiyin int64
 	ImageURL   string
 	Visible    bool
+	// StockID — tovarning Poster ombor ID'si (tex.kartada bo'sh).
+	StockID string
 	// Modifiers — Poster qo'shimchalari guruhlari (ID "pg-"/"pm-" bilan).
 	Modifiers []ModGroup
 }
@@ -219,6 +226,8 @@ type Store interface {
 	LatestPOSSale(ctx context.Context, restaurantID, provider string) (time.Time, error)
 	// SetMenuMaster — menyu manbai (ulanish yo'q bo'lsa ErrNotFound).
 	SetMenuMaster(ctx context.Context, restaurantID, provider, menuMaster string) error
+	// SetStockSync — ombor qoldig'i bo'yicha mavjudlik (ulanish yo'q bo'lsa ErrNotFound).
+	SetStockSync(ctx context.Context, restaurantID, provider string, on bool) error
 
 	// ClaimOrderPush — yangi yuborish yozuvini qo'shadi; allaqachon bo'lsa
 	// false (ikki aylanish bitta buyurtmani ikki marta yubormasin).
