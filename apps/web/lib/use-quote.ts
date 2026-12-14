@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { computeProductDiscount } from "./promotions";
 import type { ActivePromotion, Product } from "./types";
+import { lineKey, lineProduct, toRequestItems } from "./cart-line";
 
 // menu_screen.dart/cart_screen.dart'dagi _loadQuote() bilan bir xil naqsh:
 // login qilingan bo'lsa HAQIQIY server summasi (POST /restaurants/{id}/quote),
@@ -29,7 +30,7 @@ export function useQuote(
   const subtotalTiyin = useMemo(() => {
     let total = 0;
     for (const [id, qty] of Object.entries(cartItems)) {
-      const p = productsById.get(id);
+      const p = lineProduct(productsById, id);
       if (p) total += p.price_tiyin * qty;
     }
     return total;
@@ -38,7 +39,7 @@ export function useQuote(
   const visualTotalTiyin = useMemo(() => {
     let total = 0;
     for (const [id, qty] of Object.entries(cartItems)) {
-      const p = productsById.get(id);
+      const p = lineProduct(productsById, id);
       if (!p) continue;
       const d = computeProductDiscount(p, promotions, subtotalTiyin);
       total += (d ? d.discountedPriceTiyin : p.price_tiyin) * qty;
@@ -49,9 +50,7 @@ export function useQuote(
   const itemsKey = JSON.stringify(cartItems);
 
   useEffect(() => {
-    const items = Object.entries(cartItems)
-      .filter(([, qty]) => qty > 0)
-      .map(([product_id, qty]) => ({ product_id, qty }));
+    const items = toRequestItems(cartItems);
     if (!restaurantId || items.length === 0) {
       setQuoteTotal(0);
       setQuoteLines(new Map());
@@ -85,7 +84,11 @@ export function useQuote(
         if (ok && Array.isArray(q?.lines)) {
           for (const l of q.lines) {
             if (typeof l?.product_id === "string" && typeof l?.total_tiyin === "number") {
-              lines.set(l.product_id, l.total_tiyin);
+              // Kalit — savat qatori (qo'shimchalar bilan).
+              const opts: string[] = Array.isArray(l.modifiers)
+                ? l.modifiers.map((m: { option_id?: string }) => m?.option_id ?? "")
+                : [];
+              lines.set(lineKey(l.product_id, opts), l.total_tiyin);
             }
           }
         }

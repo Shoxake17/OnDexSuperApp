@@ -23,6 +23,8 @@ import { useRestaurantOpenStatus } from "@/lib/use-restaurant-open-status";
 import { useDesktopCheckout } from "../../desktop-checkout-context";
 import DesktopNavbar from "../../desktop-navbar";
 import FavoriteButton from "./favorite-button";
+import { useProductQty } from "../../modifier-picker";
+import { type LineProduct, lineProduct } from "@/lib/cart-line";
 
 // Restoran menyusining KOMPYUTER ko'rinishi — image/resto_menu.png.
 //
@@ -63,6 +65,8 @@ export default function DesktopMenu({
   // ANIQ shu restoran savati — faol savat boshqa restoranniki bo'lsa
   // ham (`lib/cart-context.tsx` dagi `itemsFor` izohiga qarang).
   const items = cart.itemsFor(restaurant.id);
+  // Qo'shimchali taom — tanlov oynasi orqali (ONDEXECOSY-683).
+  const productQtyCtl = useProductQty(restaurant.id, items, cart.setQty);
   // Aksiyaning "minimal buyurtma" sharti uchun savat summasi (bug.md 72).
   const cartRaw = useMemo(
     () => menu.reduce((s, p) => s + (p.price_tiyin ?? 0) * (items[p.id] ?? 0), 0),
@@ -117,6 +121,7 @@ export default function DesktopMenu({
     // qoladi (`.ondex-scroll` — `globals.css`).
     // └───────────────────────────────────────────────────────────────┘
     <div className="flex h-dvh flex-col overflow-hidden bg-[#302F2D] text-white">
+      {productQtyCtl.picker}
       <DesktopNavbar
         signedIn={signedIn}
         scopeLabel={restaurant.name}
@@ -263,12 +268,12 @@ export default function DesktopMenu({
                     <MenuCard
                       key={p.id}
                       product={p}
-                      qty={items[p.id] ?? 0}
+                      qty={productQtyCtl.qtyOf(p)}
                       discount={computeProductDiscount(p, promotions, cartRaw)}
                       badge={promoLabel(p, promotions)}
                       favorited={favoriteIds.has(p.id)}
                       onFavoriteChange={onFavoriteChange}
-                      onQty={(qty) => cart.setQty(restaurant.id, p.id, qty)}
+                      onQty={(qty) => productQtyCtl.change(p, qty)}
                       orderable={orderable}
                     />
                   ))}
@@ -558,8 +563,8 @@ function CartPanel({
     () =>
       Object.entries(items)
         .filter(([, qty]) => qty > 0)
-        .map(([id, qty]) => ({ id, qty, product: productsById.get(id) }))
-        .filter((l): l is { id: string; qty: number; product: Product } =>
+        .map(([id, qty]) => ({ id, qty, product: lineProduct(productsById, id) }))
+        .filter((l): l is { id: string; qty: number; product: LineProduct } =>
           Boolean(l.product),
         ),
     [items, productsById],
@@ -628,6 +633,11 @@ function CartPanel({
                     <p className="line-clamp-2 text-[13px] leading-snug">
                       {product.name}
                     </p>
+                    {(product as LineProduct).modifiers_label && (
+                      <p className="line-clamp-2 text-[12px] text-white/45">
+                        {(product as LineProduct).modifiers_label}
+                      </p>
+                    )}
                     <p className="mt-1 text-[13px] font-bold">
                       {formatSum(price * qty)}
                     </p>

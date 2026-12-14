@@ -396,6 +396,9 @@ class RestaurantApi extends ApiClient {
     String description = '',
     String prepTimeText = '',
     String imageUrl = '',
+    // Qo'shimcha guruhlari (ONDEXECOSY-683). `null` — yuborilmaydi va
+    // server mavjudini saqlaydi (masalan faol/nofaol tugmasi).
+    List<Map<String, dynamic>>? modifiers,
   }) async => Map<String, dynamic>.from(
     await send('POST', '/restaurants/$rid/products', {
       if (id != null) 'id': id,
@@ -410,6 +413,7 @@ class RestaurantApi extends ApiClient {
       'description': description,
       'prep_time_text': prepTimeText,
       'image_url': imageUrl,
+      if (modifiers != null) 'modifiers': modifiers,
     }) as Map,
   );
 

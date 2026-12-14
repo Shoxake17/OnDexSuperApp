@@ -10,6 +10,7 @@ import { fullImageUrl } from "@/lib/images";
 import { computeProductDiscount, rawSubtotal } from "@/lib/promotions";
 import type { ActivePromotion, Product, Restaurant } from "@/lib/types";
 import { useDesktopCheckout } from "./desktop-checkout-context";
+import { lineProduct, type LineProduct } from "@/lib/cart-line";
 
 // Navbardagi savat — image/savat.png namunasi.
 //
@@ -178,8 +179,8 @@ function CartBlock({
     () =>
       Object.entries(items)
         .filter(([, qty]) => qty > 0)
-        .map(([id, qty]) => ({ id, qty, product: productsById.get(id) }))
-        .filter((l): l is { id: string; qty: number; product: Product } =>
+        .map(([id, qty]) => ({ id, qty, product: lineProduct(productsById, id) }))
+        .filter((l): l is { id: string; qty: number; product: LineProduct } =>
           Boolean(l.product),
         ),
     [items, productsById],

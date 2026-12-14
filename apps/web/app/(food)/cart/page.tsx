@@ -17,6 +17,7 @@ import ProductCard from "../restaurants/[id]/product-card";
 import DiscountedTotal from "../discounted-total";
 import MobileSheet from "../mobile-sheet";
 import { AppButton, AppButtonLink, BackButton } from "../ui";
+import { lineProduct, type LineProduct } from "@/lib/cart-line";
 
 // cart_screen.dart bilan parity: savat qatorlari + miqdor, "Menyuni
 // ochish" tugmasi, "Yana nimadir kerakmi?" (to'liq menyu, turkumlarga
@@ -69,7 +70,7 @@ export default function CartPage() {
     () =>
       Object.entries(cart.items)
         .filter(([, qty]) => qty > 0)
-        .map(([id, qty]) => ({ id, qty, product: productsById.get(id) }))
+        .map(([id, qty]) => ({ id, qty, product: lineProduct(productsById, id) }))
         .filter((e) => e.product) as { id: string; qty: number; product: Product }[],
     [cart.items, productsById],
   );
@@ -171,6 +172,11 @@ export default function CartPage() {
                           ? product.weight
                           : product.weight.toFixed(1)}{" "}
                         {weightUnit}
+                      </span>
+                    )}
+                    {(product as LineProduct).modifiers_label && (
+                      <span className="block text-xs font-normal text-neutral-500">
+                        {(product as LineProduct).modifiers_label}
                       </span>
                     )}
                   </p>

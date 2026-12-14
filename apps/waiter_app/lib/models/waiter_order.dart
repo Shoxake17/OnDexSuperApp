@@ -9,6 +9,8 @@
 /// └───────────────────────────────────────────────────────────────────┘
 library;
 
+import 'package:ondex_core/ondex_core.dart' show orderItemTitle;
+
 class WaiterOrderItem {
   const WaiterOrderItem({
     required this.name,
@@ -30,7 +32,8 @@ class WaiterOrderItem {
     final discount = _int(j['discount_price_tiyin']);
     final price = _int(j['price_tiyin']);
     return WaiterOrderItem(
-      name: j['name'] as String? ?? '—',
+      // Qo'shimchalar bilan: "Burger (Pishloqli)" (ONDEXECOSY-683).
+      name: j['name'] == null ? '—' : orderItemTitle(j),
       qty: _int(j['qty']),
       priceTiyin: discount > 0 ? discount : price,
     );

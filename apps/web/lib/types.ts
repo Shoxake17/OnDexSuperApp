@@ -40,6 +40,24 @@ export type Product = {
   prep_time_text: string;
   image_url: string;
   available: boolean;
+  /** Qo'shimcha guruhlari (ONDEXECOSY-683); bo'lmasa — qo'shimchasiz. */
+  modifiers?: ModifierGroup[];
+};
+
+export type ModifierGroup = {
+  id: string;
+  name: string;
+  /** Majburiy tanlov soni (0 — ixtiyoriy). */
+  min: number;
+  max: number;
+  options: ModifierOption[];
+};
+
+export type ModifierOption = {
+  id: string;
+  name: string;
+  price_tiyin: number;
+  available: boolean;
 };
 
 export type ProductSearchResult = Product & {

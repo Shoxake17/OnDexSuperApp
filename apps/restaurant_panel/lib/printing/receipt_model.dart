@@ -1,4 +1,4 @@
-import 'package:ondex_core/ondex_core.dart' show formatSum, tableText;
+import 'package:ondex_core/ondex_core.dart' show formatSum, orderItemTitle, tableText;
 
 import '../widgets/order_card_header.dart'
     show isDineInOrder, isPickupOrder, parseOrderAt, pickupWhenText, shortOrderNumber;
@@ -104,7 +104,7 @@ Receipt buildReceipt(
     final discount = _int(raw['discount_price_tiyin']);
     final unit = discount > 0 && discount < price ? discount : price;
     items.add(ReceiptItem(
-      name: '${raw['name'] ?? ''}'.trim(),
+      name: orderItemTitle(raw),
       qty: qty,
       amount: kind == ReceiptKind.customer ? formatSum(unit * qty) : null,
     ));

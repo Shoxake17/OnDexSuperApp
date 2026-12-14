@@ -22,6 +22,7 @@ import ProductCard from "./product-card";
 import DiscountedTotal from "../../discounted-total";
 import MobileSheet from "../../mobile-sheet";
 import { BackButton } from "../../ui";
+import { useProductQty } from "../../modifier-picker";
 
 export default function MenuContent({
   restaurant,
@@ -53,6 +54,8 @@ export default function MenuContent({
   // esa joyida turardi va pastdagi "Savatga o'tish" paneli ham
   // yo'qolardi.
   const cartItems = cart.itemsFor(restaurant.id);
+  // Qo'shimchali taom — tanlov oynasi orqali (ONDEXECOSY-683).
+  const productQtyCtl = useProductQty(restaurant.id, cartItems, cart.setQty);
 
   // Restoran HOZIR buyurtma qabul qiladimi — ish vaqti bilan, sahifa ochiq
   // tursa ham o'z vaqtida almashadi. Avval menyu buni umuman tekshirmasdi:
@@ -236,7 +239,7 @@ export default function MenuContent({
       discount !== null ||
       promotedProductIds.has(p.id) ||
       promotedCategories.has(categoryOf(p));
-    const qty = cartItems[p.id] ?? 0;
+    const qty = productQtyCtl.qtyOf(p);
     return (
       <ProductCard
         key={p.id}
@@ -245,9 +248,9 @@ export default function MenuContent({
         promoted={promoted}
         discount={discount}
         favorited={favoriteIds.has(p.id)}
-        onAdd={() => cart.setQty(restaurant.id, p.id, qty + 1)}
-        onRemove={() => cart.setQty(restaurant.id, p.id, qty - 1)}
-        onQtyChange={(newQty) => cart.setQty(restaurant.id, p.id, newQty)}
+        onAdd={() => productQtyCtl.change(p, qty + 1)}
+        onRemove={() => productQtyCtl.change(p, qty - 1)}
+        onQtyChange={(newQty) => productQtyCtl.change(p, newQty)}
         onFavoriteChange={onFavoriteChange}
         orderable={orderable}
       />
@@ -256,6 +259,7 @@ export default function MenuContent({
 
   return (
     <MobileSheet className="pb-24">
+      {productQtyCtl.picker}
       <div className="sticky top-0 z-10 border-b border-neutral-200 bg-white/95 px-4 pb-3 pt-2.5 backdrop-blur-sm dark:border-neutral-800 dark:bg-[#1A1A1A]/95 md:dark:bg-[#121212]/95">
         <div className="flex items-center gap-2">
           <BackButton onClick={() => goBack(() => router.push("/"))} />

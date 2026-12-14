@@ -7,6 +7,7 @@ import '../api.dart';
 import '../widgets/order_blocks.dart';
 import '../data/address_scope.dart';
 import '../data/cart_store.dart';
+import '../data/modifiers.dart';
 import '../data/catalog_repository.dart';
 import '../data/payment_options.dart';
 import '../widgets/agent_overlay.dart' show AgentCheckoutConfirmAnchor;
@@ -450,10 +451,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     try {
       final order = await api.createOrder(
-        items: [
-          for (final e in _cart.items.entries)
-            {'product_id': e.key, 'qty': e.value},
-        ],
+        items: _cart.requestItems(),
         idempotencyKey: _idempotencyKey,
         lat: _isDineIn || _isPickup ? null : (_address!['lat'] as num).toDouble(),
         lng: _isDineIn || _isPickup ? null : (_address!['lng'] as num).toDouble(),
@@ -834,7 +832,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           for (var i = 0; i < entries.length; i++) ...[
             if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
             _OrderItemRow(
-              product: byId[entries[i].key],
+              product: byId[CartStore.productIdOf(entries[i].key)],
               productId: entries[i].key,
               qty: entries[i].value,
               restaurantId: rid,
@@ -1536,12 +1534,17 @@ class _OrderItemRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final cart = CartStore.instance;
     final p = product;
-    final price = (p?['price_tiyin'] as num?)?.toInt() ?? 0;
+    final mods = CartStore.modifiersOf(productId);
+    final add = modifiersPriceTiyin(p, mods);
+    final base = (p?['price_tiyin'] as num?)?.toInt() ?? 0;
+    final price = base + add;
     final discount = (p?['discount_price_tiyin'] as num?)?.toInt() ?? 0;
-    final unit = (discount > 0 && discount < price) ? discount : price;
+    final unit = (discount > 0 && discount < base) ? discount + add : price;
     return OrderItemTile(
       name: (p?['name'] as String?) ?? 'Yuklanmoqda…',
-      description: (p?['description'] as String?) ?? '',
+      description: mods.isNotEmpty
+          ? modifiersLabel(p, mods)
+          : (p?['description'] as String?) ?? '',
       imageUrl: (p?['image_url'] as String?) ?? '',
       qty: qty,
       lineTotalTiyin: serverLineTotalTiyin ?? unit * qty,

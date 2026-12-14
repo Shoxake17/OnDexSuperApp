@@ -617,7 +617,7 @@ double? _computeRepeatCustomerPct(
 
 String _itemsSummary(Map<String, dynamic> o) {
   final items = (o['items'] as List?) ?? [];
-  return items.map((i) => '${i['qty']}x ${i['name']}').join(', ');
+  return items.map((i) => '${i['qty']}x ${orderItemTitle(i)}').join(', ');
 }
 
 String _shortOrderNumber(Map<String, dynamic> o) =>

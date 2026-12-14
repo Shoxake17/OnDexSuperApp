@@ -1,5 +1,6 @@
 import '../api.dart';
 import 'cart_store.dart';
+import 'modifiers.dart';
 
 /// Serverdan kelgan yakuniy hisob.
 ///
@@ -117,10 +118,7 @@ class QuoteFetcher {
 /// Savatni server kutadigan ko'rinishga o'tkazadi.
 ///
 /// Uchta ekranda qo'lda yozilgan edi.
-List<Map<String, dynamic>> itemsPayload() => [
-      for (final e in CartStore.instance.items.entries)
-        {'product_id': e.key, 'qty': e.value}
-    ];
+List<Map<String, dynamic>> itemsPayload() => CartStore.instance.requestItems();
 
 /// Server javobini o'qiydi.
 ///
@@ -165,7 +163,14 @@ Map<String, int> quoteLineTotals(Map<String, dynamic> quote) {
     final id = l['product_id'] as String?;
     final total = (l['total_tiyin'] as num?)?.toInt();
     if (id == null || id.isEmpty || total == null) continue;
-    out[id] = total;
+    // Kalit — savat qatori (qo'shimchalar bilan), `CartStore.lineKey`.
+    final mods = l['modifiers'];
+    final opts = <String>[
+      if (mods is List)
+        for (final m in mods)
+          if (m is Map) '${m['option_id'] ?? ''}'
+    ];
+    out[CartStore.lineKey(id, opts)] = total;
   }
   return out;
 }
@@ -181,7 +186,9 @@ int rawSubtotal(List<Map<String, dynamic>> menu, {String? restaurantId}) {
   final byId = productsById(menu);
   var total = 0;
   for (final e in cart.items.entries) {
-    final price = (byId[e.key]?['price_tiyin'] as num?)?.toInt() ?? 0;
+    final p = byId[CartStore.productIdOf(e.key)];
+    final price = ((p?['price_tiyin'] as num?)?.toInt() ?? 0) +
+        modifiersPriceTiyin(p, CartStore.modifiersOf(e.key));
     total += price * e.value;
   }
   return total;

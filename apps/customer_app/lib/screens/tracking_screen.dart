@@ -1539,6 +1539,21 @@ class _ItemsCard extends StatelessWidget {
                               fontWeight: FontWeight.w500,
                             ),
                           ),
+                          // Tanlangan qo'shimchalar (ONDEXECOSY-683).
+                          if (it['modifiers'] is List &&
+                              (it['modifiers'] as List).isNotEmpty)
+                            Text(
+                              (it['modifiers'] as List)
+                                  .whereType<Map>()
+                                  .map((m) => '${m['name'] ?? ''}')
+                                  .join(', '),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppPalette.textMuted,
+                              ),
+                            ),
                           const SizedBox(height: 2),
                           Text(
                             '${(it['qty'] as num?)?.toInt() ?? 1} × '

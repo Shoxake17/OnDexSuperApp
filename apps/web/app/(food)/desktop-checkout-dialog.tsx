@@ -12,6 +12,8 @@ import { computeProductDiscount, rawSubtotal } from "@/lib/promotions";
 import { useTableSession } from "@/lib/table-session";
 import type { ActivePromotion, Product } from "@/lib/types";
 import DesktopAddressDialog from "./desktop-address-dialog";
+import { toRequestItems } from "@/lib/cart-line";
+import { lineProduct, type LineProduct } from "@/lib/cart-line";
 
 // Buyurtmani rasmiylashtirish — KOMPYUTER uchun modal oyna.
 //
@@ -122,9 +124,7 @@ export default function DesktopCheckoutDialog({
   }, [table]);
 
   useEffect(() => {
-    const list = Object.entries(items)
-      .filter(([, qty]) => qty > 0)
-      .map(([product_id, qty]) => ({ product_id, qty }));
+    const list = toRequestItems(items);
     if (list.length === 0) return;
     setLoadingQuote(true);
     fetch(`/api/proxy/restaurants/${restaurantId}/quote`, {
@@ -144,8 +144,8 @@ export default function DesktopCheckoutDialog({
 
   const lines = Object.entries(items)
     .filter(([, qty]) => qty > 0)
-    .map(([id, qty]) => ({ id, qty, product: menu.find((p) => p.id === id) }))
-    .filter((l): l is { id: string; qty: number; product: Product } =>
+    .map(([id, qty]) => ({ id, qty, product: lineProduct(new Map(menu.map((p) => [p.id, p])), id) }))
+    .filter((l): l is { id: string; qty: number; product: LineProduct } =>
       Boolean(l.product),
     );
 
@@ -157,9 +157,7 @@ export default function DesktopCheckoutDialog({
 
   async function placeOrder() {
     if (!canPlace) return;
-    const list = Object.entries(items)
-      .filter(([, qty]) => qty > 0)
-      .map(([product_id, qty]) => ({ product_id, qty }));
+    const list = toRequestItems(items);
     if (!idempotencyKeyRef.current) {
       idempotencyKeyRef.current = newIdempotencyKey();
     }
@@ -330,6 +328,11 @@ export default function DesktopCheckoutDialog({
                       </div>
                       <p className="min-w-0 flex-1 truncate text-[14px]">
                         {product.name}
+                        {(product as LineProduct).modifiers_label && (
+                          <span className="block truncate text-[12px] text-white/45">
+                            {(product as LineProduct).modifiers_label}
+                          </span>
+                        )}
                       </p>
                       <p className="shrink-0 text-[13px] text-white/45">×{qty}</p>
                       <p className="w-[92px] shrink-0 text-right text-[14px] font-semibold">

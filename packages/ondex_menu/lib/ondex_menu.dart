@@ -14,5 +14,6 @@
 library;
 
 export 'src/menu_widgets.dart';
+export 'src/modifiers.dart';
 export 'src/product_card.dart';
 export 'src/product_pricing.dart';

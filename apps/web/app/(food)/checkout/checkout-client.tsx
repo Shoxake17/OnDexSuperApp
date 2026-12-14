@@ -21,6 +21,7 @@ import { goBack } from "@/lib/nav";
 import { useTableSession } from "@/lib/table-session";
 import MobileSheet from "../mobile-sheet";
 import { AppButton, BackButton } from "../ui";
+import { toRequestItems } from "@/lib/cart-line";
 
 type AddressDetails = {
   text?: string;
@@ -107,9 +108,7 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     if (!restaurantId || !cart.hydrated) return;
-    const items = Object.entries(cartItems)
-      .filter(([, qty]) => qty > 0)
-      .map(([product_id, qty]) => ({ product_id, qty }));
+    const items = toRequestItems(cartItems);
     if (items.length === 0) return;
     setLoadingQuote(true);
     fetch(`/api/proxy/restaurants/${restaurantId}/quote`, {
@@ -136,9 +135,7 @@ export default function CheckoutPage() {
       setPlaceError("Avval yetkazib berish manzilini tanlang");
       return;
     }
-    const items = Object.entries(cartItems)
-      .filter(([, qty]) => qty > 0)
-      .map(([product_id, qty]) => ({ product_id, qty }));
+    const items = toRequestItems(cartItems);
     if (!idempotencyKeyRef.current) {
       idempotencyKeyRef.current = newIdempotencyKey();
     }

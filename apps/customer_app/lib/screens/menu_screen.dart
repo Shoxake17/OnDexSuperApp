@@ -423,8 +423,10 @@ class _MenuScreenState extends State<MenuScreen> {
     // qolardi.
     await FavoritesStore.instance.load();
     final favBefore = Set<String>.from(FavoritesStore.instance.ids);
+    // 3D maket qo'shimchalarni bilmaydi — faqat qo'shimchasiz qatorlar.
     final cartBefore = _cart.restaurantId == _id
-        ? Map<String, int>.from(_cart.items)
+        ? Map<String, int>.fromEntries(_cart.items.entries
+            .where((e) => CartStore.modifiersOf(e.key).isEmpty))
         : <String, int>{};
 
     final res = await BookCafeGame.open(
@@ -501,7 +503,7 @@ class _MenuScreenState extends State<MenuScreen> {
     for (final id in {...cartBefore.keys, ...res.cart.keys}) {
       if (!known.contains(id)) continue;
       final want = res.cart[id] ?? 0;
-      if (_cart.qtyOf(id) == want) continue;
+      if ((_cart.items[id] ?? 0) == want) continue;
       _cart.setQty(restaurantId: _id, productId: id, qty: want);
     }
 
@@ -622,12 +624,13 @@ class _MenuScreenState extends State<MenuScreen> {
     final byId = productsById(_menu);
     final subtotal = _rawSubtotal;
     for (final e in _cart.items.entries) {
-      final p = byId[e.key];
+      final p = byId[CartStore.productIdOf(e.key)];
       if (p == null) continue;
       final d = computeProductDiscount(p, _promos, cartSubtotalTiyin: subtotal);
-      final unit = d?.discountedPriceTiyin ??
-          (p['price_tiyin'] as num?)?.toInt() ??
-          0;
+      final unit = (d?.discountedPriceTiyin ??
+              (p['price_tiyin'] as num?)?.toInt() ??
+              0) +
+          modifiersPriceTiyin(p, CartStore.modifiersOf(e.key));
       total += unit * e.value;
     }
     return total;
@@ -748,7 +751,11 @@ class _MenuScreenState extends State<MenuScreen> {
 
   // ── Savat ─────────────────────────────────────────────────────────
 
-  void _add(Map<String, dynamic> p) => _addById((p['id'] as String?) ?? '');
+  /// Qo'shimchali taomda "+" tanlov oynasini ochadi (variant tanlanmasdan
+  /// savatga tushmaydi).
+  void _add(Map<String, dynamic> p) => hasModifiers(p)
+      ? _openDetail(p)
+      : _addById((p['id'] as String?) ?? '');
 
   /// Savatga qo'shish — "+" tugmasi ham, Shaddiy ham AYNAN shuni
   /// chaqiradi. Ikki xil yo'l bo'lsa, ulardan biri (masalan restoran
@@ -818,6 +825,7 @@ class _MenuScreenState extends State<MenuScreen> {
 
   Future<void> _openDetail(Map<String, dynamic> p) async {
     final id = (p['id'] as String?) ?? '';
+    final withMods = hasModifiers(p);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -828,8 +836,20 @@ class _MenuScreenState extends State<MenuScreen> {
         discount:
             computeProductDiscount(p, _promos, cartSubtotalTiyin: _rawSubtotal),
         favorited: FavoritesStore.instance.contains(id),
-        initialQty: _cart.restaurantId == _id ? _cart.qtyOf(id) : 0,
+        // Qo'shimchali taomda har tanlov — yangi qator, oyna 1 dan boshlanadi.
+        initialQty:
+            withMods || _cart.restaurantId != _id ? 0 : _cart.qtyOf(id),
         onConfirm: (qty) => _setQty(p, qty),
+        onAddWithModifiers: (qty, mods) {
+          if (!_ensureOrderable()) return;
+          _cart.addLine(
+            restaurantId: _id,
+            productId: id,
+            modifiers: mods,
+            qty: qty,
+            restaurantName: _name,
+          );
+        },
       ),
     );
   }
@@ -1378,12 +1398,16 @@ class _ProductSheet extends StatefulWidget {
   final int initialQty;
   final ValueChanged<int> onConfirm;
 
+  /// Qo'shimchali taom (ONDEXECOSY-683): son + tanlangan variant ID'lari.
+  final void Function(int qty, List<String> modifiers) onAddWithModifiers;
+
   const _ProductSheet({
     required this.product,
     required this.discount,
     required this.favorited,
     required this.initialQty,
     required this.onConfirm,
+    required this.onAddWithModifiers,
   });
 
   @override
@@ -1414,6 +1438,68 @@ class _ProductSheetState extends State<_ProductSheet> {
   /// └─────────────────────────────────────────────────────────────────┘
   bool get _inCart => widget.initialQty > 0;
 
+  /// Tanlangan qo'shimcha variantlari (ONDEXECOSY-683).
+  final Set<String> _mods = {};
+  late final bool _withMods = hasModifiers(widget.product);
+
+  void _toggleMod(Map<String, dynamic> group, String optionId) {
+    final max = (group['max'] as num?)?.toInt() ?? 1;
+    final ids = groupOptions(group).map((o) => '${o['id']}').toSet();
+    setState(() {
+      if (_mods.remove(optionId)) return;
+      final chosen = _mods.where(ids.contains).toList();
+      if (max == 1) {
+        _mods.removeAll(chosen); // bittalik guruh — almashtiriladi
+      } else if (chosen.length >= max) {
+        return;
+      }
+      _mods.add(optionId);
+    });
+  }
+
+  Widget _modifierGroups() {
+    final groups = modifierGroups(widget.product);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final g in groups) ...[
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: Text('${g['name'] ?? ''}',
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold)),
+              ),
+              Text(
+                _groupHint(g),
+                style: const TextStyle(
+                    fontSize: 12.5, color: AppPalette.textMuted),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (final o in groupOptions(g))
+            _ModifierTile(
+              name: '${o['name'] ?? ''}',
+              priceTiyin: (o['price_tiyin'] as num?)?.toInt() ?? 0,
+              available: o['available'] != false,
+              selected: _mods.contains(o['id']),
+              single: ((g['max'] as num?)?.toInt() ?? 1) == 1,
+              onTap: () => _toggleMod(g, '${o['id']}'),
+            ),
+        ],
+      ],
+    );
+  }
+
+  String _groupHint(Map<String, dynamic> g) {
+    final min = (g['min'] as num?)?.toInt() ?? 0;
+    final max = (g['max'] as num?)?.toInt() ?? 1;
+    if (min > 0) return min == max ? 'Majburiy · $min ta' : 'Majburiy · $min–$max ta';
+    return max == 1 ? 'Ixtiyoriy' : 'Ixtiyoriy · $max tagacha';
+  }
+
   void _changeQty(int delta) {
     final next = _qty + delta;
     if (next < 1) return;
@@ -1431,7 +1517,9 @@ class _ProductSheetState extends State<_ProductSheet> {
     final weight = (p['weight'] as num?)?.toDouble() ?? 0;
     final unit = formatWeightUnit((p['weight_unit'] as String?) ?? '');
     final desc = ((p['description'] as String?) ?? '').trim();
-    final unitPrice = widget.discount?.discountedPriceTiyin ?? price;
+    final unitPrice = (widget.discount?.discountedPriceTiyin ?? price) +
+        modifiersPriceTiyin(p, _mods);
+    final canAdd = !_withMods || modifiersComplete(p, _mods);
     // 3D model — restoran paneli orqali yaratilgan bo'lsa keladi.
     // Bo'lmasa almashtirgich umuman ko'rsatilmaydi.
     final model3D = ((p['model_3d_url'] as String?) ?? '').trim();
@@ -1597,6 +1685,7 @@ class _ProductSheetState extends State<_ProductSheet> {
                       ),
                     ),
                   ),
+                  if (_withMods) _modifierGroups(),
                 ],
               ),
             ),
@@ -1654,12 +1743,19 @@ class _ProductSheetState extends State<_ProductSheet> {
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(16)),
                               ),
-                              onPressed: () {
-                                // Savatda bo'lsa miqdor allaqachon
-                                // yozilgan — tugma faqat yopadi.
-                                if (!_inCart) widget.onConfirm(_qty);
-                                Navigator.of(context).pop();
-                              },
+                              onPressed: !canAdd
+                                  ? null
+                                  : () {
+                                      if (_withMods) {
+                                        widget.onAddWithModifiers(
+                                            _qty, _mods.toList());
+                                      } else if (!_inCart) {
+                                        // Savatda bo'lsa miqdor allaqachon
+                                        // yozilgan — tugma faqat yopadi.
+                                        widget.onConfirm(_qty);
+                                      }
+                                      Navigator.of(context).pop();
+                                    },
                               child: Text(
                                 _inCart
                                     ? 'Tayyor  ·  ${formatSum(unitPrice * _qty)}'
@@ -1713,3 +1809,59 @@ class _StepButton extends StatelessWidget {
 // OFFLAYN BELGISI
 // ═══════════════════════════════════════════════════════════════════
 
+/// Qo'shimcha varianti qatori (radio — bittalik guruh, aks holda belgi).
+class _ModifierTile extends StatelessWidget {
+  final String name;
+  final int priceTiyin;
+  final bool available;
+  final bool selected;
+  final bool single;
+  final VoidCallback onTap;
+
+  const _ModifierTile({
+    required this.name,
+    required this.priceTiyin,
+    required this.available,
+    required this.selected,
+    required this.single,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = single
+        ? (selected ? Icons.radio_button_checked : Icons.radio_button_unchecked)
+        : (selected ? Icons.check_box : Icons.check_box_outline_blank);
+    return InkWell(
+      onTap: available ? onTap : null,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Icon(icon,
+                size: 22,
+                color: !available
+                    ? AppPalette.iconDisabled
+                    : selected
+                        ? kBrand
+                        : AppPalette.textMuted),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                available ? name : '$name (tugagan)',
+                style: TextStyle(
+                    fontSize: 15,
+                    color: available ? AppPalette.ink : AppPalette.textMuted),
+              ),
+            ),
+            if (priceTiyin > 0)
+              Text('+${formatSum(priceTiyin)}',
+                  style: const TextStyle(
+                      fontSize: 14, color: AppPalette.textMuted)),
+          ],
+        ),
+      ),
+    );
+  }
+}

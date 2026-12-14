@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:ondex_menu/ondex_menu.dart' show lineRequestItems;
 import 'package:shared_preferences/shared_preferences.dart';
 
 // `tableText` — `api.dart` orqali `ondex_core` dan keladi.
@@ -360,10 +361,8 @@ class WaiterStore extends ChangeNotifier {
     required Map<String, int> quantities,
     required String idempotencyKey,
   }) async {
-    final items = [
-      for (final e in quantities.entries)
-        if (e.value > 0) {'product_id': e.key, 'qty': e.value},
-    ];
+    // Kalit — savat qatori (qo'shimchalar bilan, ONDEXECOSY-683).
+    final items = lineRequestItems(quantities);
     final raw = await api.createOrder(
       tableId: table.id,
       partySize: partySize,
