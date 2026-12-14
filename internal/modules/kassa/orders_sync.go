@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -114,7 +115,13 @@ func (s *Service) syncOne(ctx context.Context, cl *poster.Client, conn *Connecti
 	if ondexTerminal(st) && st != "delivered" && (st != "served" || !p.DineIn) {
 		switch {
 		case p.PosterStatus <= 0:
-			p.Warning = appendNote(p.Warning, "OnDex'da yakunlandi ("+st+") — Poster'dagi onlayn buyurtmani qo'lda bekor qiling")
+			// Poster API onlayn buyurtmani bekor qila olmaydi (ONDEXECOSY-685):
+			// kassir ko'radi, kuzatuv davom etadi - keyin qabul qilsa chek
+			// o'chiriladi (pastdagi holat), bekor qilsa syncIncoming tugatadi.
+			if !strings.Contains(p.Warning, "qo'lda bekor") {
+				p.Warning = appendNote(p.Warning, "OnDex'da yakunlandi ("+st+") — Poster'dagi onlayn buyurtmani qo'lda bekor qiling")
+			}
+			return
 		case p.TransactionID != "" && p.CheckStatus != poster.CheckClosed && p.CheckStatus != poster.CheckRemoved:
 			// Qabul qilingan chek OnDex'da bekor bo'ldi - Poster'da ham o'chiriladi.
 			if !s.removeCheck(ctx, cl, conn, p, st) {

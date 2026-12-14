@@ -75,10 +75,11 @@ type fakePoster struct {
 	// hideAccepted — ro'yxat faqat yangi (0) buyurtmalarni qaytaradi.
 	hideAccepted bool
 	// Cheklar: transaction_id -> {status, processing_status}; stages - OnDex yozgan bosqichlar.
-	tx     map[string][2]int
-	stages []string
-	closed []string         // "tx:naqd:karta" (so'mda)
-	direct []map[string]any // POST /api/orders (to'g'ridan-to'g'ri cheklar)
+	tx      map[string][2]int
+	stages  []string
+	closed  []string         // "tx:naqd:karta" (so'mda)
+	removed []string         // transactions.removeTransaction
+	direct  []map[string]any // POST /api/orders (to'g'ridan-to'g'ri cheklar)
 }
 
 // accept — kassir onlayn buyurtmani qabul qildi: chek ochiladi (ochiq, 10).
@@ -191,6 +192,17 @@ func (f *fakePoster) server(t *testing.T) string {
 			f.closed = append(f.closed, id+":"+r.PostForm.Get("payed_cash")+":"+r.PostForm.Get("payed_card"))
 			if v, ok := f.tx[id]; ok {
 				f.tx[id] = [2]int{2, v[1]}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"err_code": 0}})
+		case "/transactions.removeTransaction":
+			if r.ParseForm() != nil || r.PostForm.Get("spot_tablet_id") != "3" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": 32, "message": "bad remove"})
+				return
+			}
+			id := r.PostForm.Get("transaction_id")
+			f.removed = append(f.removed, id)
+			if v, ok := f.tx[id]; ok {
+				f.tx[id] = [2]int{3, v[1]}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"err_code": 0}})
 		case "/incomingOrders.getIncomingOrder":

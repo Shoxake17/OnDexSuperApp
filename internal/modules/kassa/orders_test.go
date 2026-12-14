@@ -364,16 +364,34 @@ func TestCheckClosedMeansReadyAndRemovedWarns(t *testing.T) {
 	}
 }
 
-// OnDex'da rad etilgan (Poster'da hali yangi) - kuzatuv tugaydi, ogohlantirish.
-func TestRejectedInOnDexStopsWatching(t *testing.T) {
+// ONDEXECOSY-685: OnDex'da rad etilgan (Poster'da hali yangi). Poster API
+// onlayn buyurtmani bekor qila olmaydi - ogohlantirish (bir marta) va kuzatuv
+// DAVOM etadi: kassir keyin qabul qilsa ochilgan chek o'chiriladi, bekor
+// qilsa kuzatuv tugaydi.
+func TestRejectedInOnDexKeepsWatchingUntilPoster(t *testing.T) {
 	e := newOrderEnv(t, true)
 	e.addOrder(t, "13", nil)
+	e.addOrder(t, "14", nil)
 	e.tick(5 * time.Second)
 	e.orders.SetStatus("o-13", "rejected")
+	e.orders.SetStatus("o-14", "rejected")
+	e.tick(5 * time.Second)
 	e.tick(5 * time.Second)
 	p, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-13")
-	if !p.Done || !strings.Contains(p.Warning, "qo'lda bekor") {
-		t.Fatalf("holat: %+v", p)
+	if p.Done || strings.Count(p.Warning, "qo'lda bekor") != 1 {
+		t.Fatalf("Poster javobigacha kuzatiladi, ogohlantirish bir marta: %+v", p)
+	}
+	tx := e.fp.accept(0) // kassir baribir qabul qildi - chek ochildi
+	e.fp.mu.Lock()
+	e.fp.incoming[1]["status"] = 7 // ikkinchisini bekor qildi
+	e.fp.mu.Unlock()
+	e.tick(5 * time.Second)
+	p, _ = e.st.GetOrderPush(context.Background(), ProviderPoster, "o-13")
+	if !p.Done || strings.Join(e.fp.removed, ",") != tx || p.CheckStatus != poster.CheckRemoved {
+		t.Fatalf("OnDex'da rad etilgan buyurtma cheki o'chirilishi kerak: %+v, o'chirilgan: %v", p, e.fp.removed)
+	}
+	if p2, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-14"); !p2.Done {
+		t.Fatalf("Poster'da bekor qilingach kuzatuv tugashi kerak: %+v", p2)
 	}
 }
 func TestHasMarkerExact(t *testing.T) {

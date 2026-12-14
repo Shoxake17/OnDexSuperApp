@@ -131,7 +131,9 @@ func ParseWebhook(body []byte, secret string) (*WebhookEvent, error) {
 	}
 	ev.SentAt = time.Unix(sec, 0).UTC()
 	if len(ev.Data) > maxWebhookData {
-		ev.Data = ev.Data[:maxWebhookData]
+		// Bayt bo'yicha kesish UTF-8 belgini bo'lishi mumkin: Postgres TEXT uni
+		// rad etadi (500 -> Poster 15 marta qayta yuboradi). Yaroqsiz dum tashlanadi.
+		ev.Data = strings.ToValidUTF8(ev.Data[:maxWebhookData], "")
 	}
 	if len(ev.Object) > 64 || len(ev.Action) > 32 || len(ev.ObjectID) > 64 || len(ev.Account) > 128 || len(ev.AccountNumber) > 32 {
 		return nil, ErrInvalid
