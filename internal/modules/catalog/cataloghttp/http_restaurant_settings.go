@@ -51,7 +51,7 @@ var movedFields = map[string]string{
 		"yetkazib beruvchining maosh usulidan (buyurtmadan maosh yoki oylik) kelib chiqadi",
 	"delivery_free_from_tiyin": "bepul yetkazish chegarasi olib tashlangan: yetkazib berish haqi " +
 		"endi yetkazib beruvchining maosh usulidan kelib chiqadi (\"Xodimlar\" bo'limi)",
-	"multicard_store_id": "to'lov hisobi \"Moliya\" bo'limida ulanadi",
+	"multicard_store_id": "to'lov hisobi \"Integratsiyalar\" bo'limida ulanadi (Rahmat)",
 	// Qo'lda kiritish ENDI YO'Q — mijoz buyurtmadan keyin qo'ygan
 	// haqiqiy bahodan hisoblanadi (`internal/ratings`). Admin ham,
 	// restoran ham o'zgartira olmaydi, shuning uchun bu ikkisi
@@ -138,7 +138,7 @@ func (h *HTTP) restaurantSettings(ctx context.Context, rest *catalog.Restaurant)
 //   - restoran shlyuzda kassaga ULANMAGAN (faqat Rahmat muhitida —
 //     `s.MC` sozlangan bo'lsa): ulanmagan restoran yoqsa ham mijozga
 //     ko'rinmaydi (`PaymentOptions`), restoran esa "nega chiqmayapti?"
-//     deb qoladi. Aniq xabar uni Moliya bo'limiga yo'naltiradi.
+//     deb qoladi. Aniq xabar uni Integratsiyalar bo'limiga yo'naltiradi.
 func (h *HTTP) newlyEnabledOnline(rest *catalog.Restaurant, pm catalog.PaymentMethods) (string, string) {
 	old := rest.EffectivePaymentMethods()
 	type method struct {
@@ -158,7 +158,7 @@ func (h *HTTP) newlyEnabledOnline(rest *catalog.Restaurant, pm catalog.PaymentMe
 			return m.title, "onlayn to'lov tizimda hali ulanmagan — uni yoqib bo'lmaydi"
 		}
 		if h.MC.CanConnect() && !rest.Connected() {
-			return m.title, "avval \"Moliya\" bo'limida to'lov hisobini ulang — shundan keyin yoqiladi"
+			return m.title, "avval \"Integratsiyalar\" bo'limida Rahmat (Multicard) hisobini ulang — shundan keyin yoqiladi"
 		}
 	}
 	return "", ""

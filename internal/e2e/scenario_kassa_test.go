@@ -556,15 +556,25 @@ func kassaPOSSales(t *testing.T, w *World) {
 			t.Fatalf("kassa sotuvlari: %v", err)
 		}
 	}
-	day := now.In(stats.Location).Format("2006-01-02")
+	// Davr eng eski chekning kunidan bugungacha: Toshkentda yarim tundan
+	// keyingi birinchi soatda "1 soat oldin" KECHAGI kunga tushadi va
+	// faqat bugunni so'rash cheklarni yo'qotardi (CI 00:23 da yiqilgan).
+	dayOf := func(d time.Duration) string { return now.Add(d).In(stats.Location).Format("2006-01-02") }
+	from, day := dayOf(-time.Hour), dayOf(0)
+	wantDays := map[string]bool{dayOf(-time.Hour): true, dayOf(-30 * time.Minute): true}
 	var res stats.Result
-	w.Do(t, w.Owner, "GET", "/restaurants/"+RestA+"/stats?from="+day+"&to="+day, nil).Expect(t, 200).JSON(t, &res)
+	w.Do(t, w.Owner, "GET", "/restaurants/"+RestA+"/stats?from="+from+"&to="+day, nil).Expect(t, 200).JSON(t, &res)
 	if res.POS == nil || res.POS.Checks != 2 || res.POS.RevenueTiyin != 8250000 || res.POS.CashTiyin != 5000000 ||
-		res.POS.CardTiyin != 3250000 || len(res.POS.Days) != 1 || res.POS.Days[0].Date != day {
+		res.POS.CardTiyin != 3250000 || len(res.POS.Days) != len(wantDays) {
 		t.Fatalf("statistikada kassa sotuvlari: %+v", res.POS)
 	}
+	for _, d := range res.POS.Days {
+		if !wantDays[d.Date] {
+			t.Fatalf("kassa sotuvi kutilmagan kunda: %s (%+v)", d.Date, res.POS.Days)
+		}
+	}
 	var b stats.Result
-	w.Do(t, w.OwnerB, "GET", "/restaurants/"+RestB+"/stats?from="+day+"&to="+day, nil).Expect(t, 200).JSON(t, &b)
+	w.Do(t, w.OwnerB, "GET", "/restaurants/"+RestB+"/stats?from="+from+"&to="+day, nil).Expect(t, 200).JSON(t, &b)
 	if b.POS != nil && b.POS.Checks != 0 {
 		t.Fatalf("B restoraniga A ning kassa sotuvlari tushmasligi kerak: %+v", b.POS)
 	}

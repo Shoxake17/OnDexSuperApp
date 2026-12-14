@@ -115,6 +115,7 @@ Future<void> _run(
   required Size size,
   required http.Response Function(http.Request request) respond,
   required Future<void> Function() body,
+  VoidCallback? onOpenIntegrations,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -123,8 +124,9 @@ Future<void> _run(
 
   await http.runWithClient(
     () async {
-      await tester.pumpWidget(const MaterialApp(
-        home: Scaffold(body: FinancePage()),
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: FinancePage(onOpenIntegrations: onOpenIntegrations)),
       ));
       await tester.pumpAndSettle();
       await body();
@@ -202,19 +204,27 @@ void main() {
     );
   });
 
-  testWidgets('ulanmagan do\'kon: xato emas, ulash formasi', (tester) async {
+  testWidgets('ulanmagan do\'kon: xato emas, Integratsiyalarga havola', (tester) async {
+    var opened = 0;
     await _run(
       tester,
       size: const Size(1672, 1200),
+      onOpenIntegrations: () => opened++,
       respond: (_) => _json(_finance(connected: false)),
       body: () async {
         expect(tester.takeException(), isNull);
         expect(find.text('To\'lov hisobi ulanmagan'), findsOneWidget);
-        expect(find.text('Hisobni ulash'), findsOneWidget);
+        // Ulash formasi Moliya'da EMAS — Integratsiyalar → Rahmat'da
+        // (ONDEXECOSY-699).
+        expect(find.text('Hisobni ulash'), findsNothing);
+        expect(find.byType(TextField), findsNothing);
         // Xato paneli CHIQMASLIGI kerak — bu normal holat.
         expect(find.text('Qayta urinish'), findsNothing);
         // Raqamlar ko'rsatilmaydi.
         expect(find.text('Umumiy tushum'), findsNothing);
+        await tester.tap(find.text('Integratsiyalarda ulash'));
+        await tester.pumpAndSettle();
+        expect(opened, 1);
       },
     );
   });
@@ -256,15 +266,17 @@ void main() {
 
   // ┌─ NOTO'G'RI DO'KON RAQAMI ─────────────────────────────────────────┐
   // Qayta urinish bunday xatoni TUZATMAYDI — sahifa raqamni
-  // o'zgartirish yo'lini ko'rsatishi kerak. Aynan shu holat jonli
-  // sinovda yuz berdi: raqam "65" edi, panel esa "server xatosi,
-  // keyinroq urinib ko'ring" deb turaverdi.
+  // o'zgartirish yo'lini ko'rsatishi kerak (Integratsiyalar → Rahmat).
+  // Aynan shu holat jonli sinovda yuz berdi: raqam "65" edi, panel esa
+  // "server xatosi, keyinroq urinib ko'ring" deb turaverdi.
   // └───────────────────────────────────────────────────────────────────┘
-  testWidgets('noto\'g\'ri kassa raqami: tuzatish tugmasi chiqadi',
+  testWidgets('noto\'g\'ri kassa raqami: Integratsiyalarga tuzatish havolasi',
       (tester) async {
+    var opened = 0;
     await _run(
       tester,
       size: const Size(1672, 1200),
+      onOpenIntegrations: () => opened++,
       respond: (r) {
         if (r.url.path.endsWith('/settings')) {
           return _json({
@@ -278,122 +290,31 @@ void main() {
       },
       body: () async {
         expect(find.textContaining('tanimadi'), findsOneWidget);
-        expect(find.text('Kalitlarni o\'zgartirish'), findsOneWidget);
-        // Tugma ulash oynasini ochadi, oynada eski qiymatlar turadi.
-        await tester.tap(find.text('Kalitlarni o\'zgartirish'));
+        await tester.tap(find.text('Kalitlarni Integratsiyalarda tekshirish'));
         await tester.pumpAndSettle();
-        expect(find.text('To\'lov hisobini ulash'), findsOneWidget);
-        expect(find.widgetWithText(TextField, '65'), findsOneWidget);
-        expect(find.widgetWithText(TextField, 'bookcafe_app'), findsOneWidget);
+        expect(opened, 1);
       },
     );
   });
 
-  // ┌─ ULASH: KALITLAR SERVERGA YUBORILADI, NATIJA TASDIQLANADI ────────┐
-  // Restoran "tekshirib ulash" ni bosadi → server javobida PUL QAYERGA
-  // tushishi ko'rinadi → shundan keyingina oyna yopiladi. Oyna darhol
-  // yopilsa, restoran noto'g'ri kassaga ulanganini bilmay qolardi.
-  // └───────────────────────────────────────────────────────────────────┘
-  testWidgets('ulash: kalitlar yuboriladi va rekvizitlar tasdiqlanadi',
+  testWidgets('ulangan holat: kassa, hisob, shartnoma; boshqaruv Integratsiyalarda',
       (tester) async {
-    Map<String, dynamic>? sent;
-    var financeCalls = 0;
-    await _run(
-      tester,
-      size: const Size(1672, 1400),
-      respond: (r) {
-        if (r.url.path.endsWith('/finance/connect')) {
-          sent = jsonDecode(r.body) as Map<String, dynamic>;
-          return _json({
-            'store_id': '6',
-            'store_title': 'Book Cafe kassasi',
-            'merchant_name': 'Book Cafe MChJ',
-            'merchant_tin': '307578794',
-            'account_masked': '••••6789',
-            'contract_num': 'POS/8042',
-            'fee_percent': '1.5',
-          });
-        }
-        financeCalls++;
-        // Ulangunga qadar — ulanmagan holat.
-        return _json(_finance(connected: financeCalls > 1));
-      },
-      body: () async {
-        await tester.tap(find.text('Hisobni ulash'));
-        await tester.pumpAndSettle();
-
-        await tester.enterText(
-            find.widgetWithText(TextField, 'application_id'), 'bookcafe_app');
-        await tester.enterText(
-            find.widgetWithText(TextField, 'secret'), 's3cr3t');
-        await tester.enterText(
-            find.widgetWithText(TextField, 'Kassa raqami (store_id)'), '6');
-        await tester.tap(find.text('Tekshirib ulash'));
-        await tester.pumpAndSettle();
-
-        expect(sent, {
-          'application_id': 'bookcafe_app',
-          'secret': 's3cr3t',
-          'store_id': '6',
-        });
-        // Oyna yopilmaydi: avval rekvizitlar ko'rsatiladi.
-        expect(find.text('Ulandi'), findsOneWidget);
-        expect(find.text('Book Cafe MChJ'), findsOneWidget);
-        expect(find.text('••••6789'), findsOneWidget);
-        expect(find.text('1.5%'), findsOneWidget);
-
-        await tester.tap(find.text('Yopish'));
-        await tester.pumpAndSettle();
-        // Yopilgach sahifa qaytadan yuklanadi va raqamlar chiqadi.
-        expect(find.text('Umumiy tushum'), findsOneWidget);
-      },
-    );
-  });
-
-  testWidgets('ulangan holat: kassa, hisob va shartnoma turi ko\'rinadi',
-      (tester) async {
+    var opened = 0;
     await _run(
       tester,
       size: const Size(1672, 2400),
+      onOpenIntegrations: () => opened++,
       respond: (_) => _json(_finance()),
       body: () async {
         expect(find.textContaining('Book Cafe kassasi'), findsOneWidget);
         expect(find.textContaining('••••6789'), findsOneWidget);
         expect(find.textContaining('o\'z shartnomangiz'), findsOneWidget);
-        expect(find.text('Uzish'), findsOneWidget);
-      },
-    );
-  });
-
-  testWidgets('uzish: tasdiqsiz bajarilmaydi', (tester) async {
-    var deleted = false;
-    await _run(
-      tester,
-      size: const Size(1672, 2400),
-      respond: (r) {
-        if (r.method == 'DELETE') {
-          deleted = true;
-          return _json({}, 204);
-        }
-        return _json(_finance(connected: !deleted));
-      },
-      body: () async {
-        await tester.tap(find.text('Uzish'));
+        // Uzish va kalitlar Moliya'da yo'q — bitta joyda boshqariladi.
+        expect(find.text('Uzish'), findsNothing);
+        expect(find.text('Kalitlarni o\'zgartirish'), findsNothing);
+        await tester.tap(find.text('Integratsiyalarda boshqarish'));
         await tester.pumpAndSettle();
-        // Tasdiq oynasi chiqadi, so'rov hali ketmaydi.
-        expect(find.textContaining('Moliya bo\'limi bo\'shab qoladi'),
-            findsOneWidget);
-        expect(deleted, isFalse);
-
-        await tester.tap(find.text('Bekor qilish'));
-        await tester.pumpAndSettle();
-        expect(deleted, isFalse);
-
-        await tester.tap(find.text('Uzish'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(FilledButton, 'Uzish'));
-        await tester.pumpAndSettle();
-        expect(deleted, isTrue);
+        expect(opened, 1);
       },
     );
   });

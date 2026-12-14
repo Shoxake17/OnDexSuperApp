@@ -8,6 +8,7 @@ import '../widgets/charts.dart';
 import '../widgets/date_range_dialog.dart';
 import '../widgets/page_header.dart';
 import '../widgets/panel_cards.dart';
+import 'integrations/rahmat_connect.dart' show RahmatWarning;
 
 /// "Moliya" sahifasi — joylashuv `image/Moliya.png` namunasi bo'yicha.
 ///
@@ -33,13 +34,23 @@ import '../widgets/panel_cards.dart';
 /// tugma bosilib hech narsa bo'lmasligidan ko'ra, yo'qligi ma'qul.
 /// └───────────────────────────────────────────────────────────────────┘
 class FinancePage extends StatefulWidget {
-  const FinancePage({super.key});
+  const FinancePage({super.key, this.onOpenIntegrations});
+
+  /// To'lov hisobini ulash/uzish — Integratsiyalar bo'limida
+  /// (ONDEXECOSY-699). Qobiq shu bo'limga o'tkazadi.
+  final VoidCallback? onOpenIntegrations;
 
   /// Sahifa xotirasini tozalaydi. FAQAT testlar uchun: xotira sahifa
   /// ob'ektidan tashqarida (`static`) turgani uchun testlar bir-biriga
   /// ta'sir qilmasligi kerak.
   @visibleForTesting
   static void debugClearMemory() => _FinanceMemory.clear();
+
+  /// Rahmat ulanishi o'zgargach (ulandi/uzildi/kalit almashdi) eski
+  /// natijalar YOLG'ON bo'ladi: ular boshqa hisobga tegishli edi.
+  /// Integratsiyalar sahifasi chaqiradi — Moliya keyingi kirishda
+  /// noldan yuklaydi.
+  static void forgetConnection() => _FinanceMemory.clear();
 
   @override
   State<FinancePage> createState() => _FinancePageState();
@@ -410,17 +421,6 @@ class _FinancePageState extends State<FinancePage> {
     _appId = cached.appId;
   }
 
-  /// Ulanish o'zgargach (ulandi/uzildi) eski natijalar YOLG'ON bo'ladi:
-  /// ular boshqa hisobga tegishli edi. Xotira tozalanadi va sahifa
-  /// ma'lumotni noldan yuklaydi.
-  void _reloadAfterConnectionChange() {
-    _FinanceMemory.clear();
-    setState(() {
-      _data = null;
-      _dataKey = null;
-    });
-    _load();
-  }
 
   Future<void> _load() async {
     final seq = ++_seq;
@@ -534,16 +534,16 @@ class _FinancePageState extends State<FinancePage> {
                             '${_error ?? 'noma\'lum xato'}',
                         onRetry: _load,
                         // Sabab noto'g'ri kalit yoki kassa raqami bo'lishi
-                        // mumkin — uni qayta urinish TUZATMAYDI.
-                        action: _storeId.isEmpty
+                        // mumkin — uni qayta urinish TUZATMAYDI. Kalitlar
+                        // Integratsiyalar → Rahmat'da o'zgartiriladi.
+                        action: _storeId.isEmpty ||
+                                widget.onOpenIntegrations == null
                             ? null
                             : OutlinedButton.icon(
-                                onPressed: () => _showConnectDialog(context,
-                                    appId: _appId,
-                                    storeId: _storeId,
-                                    onSaved: _reloadAfterConnectionChange),
+                                onPressed: widget.onOpenIntegrations,
                                 icon: const Icon(Icons.edit_outlined, size: 17),
-                                label: const Text('Kalitlarni o\'zgartirish'),
+                                label: const Text(
+                                    'Kalitlarni Integratsiyalarda tekshirish'),
                               ),
                       )
               else ...[
@@ -564,10 +564,9 @@ class _FinancePageState extends State<FinancePage> {
                   duration: const Duration(milliseconds: 150),
                   child: data.connected
                       ? _buildConnected(data)
-                      : _ConnectCard(
+                      : _NotConnectedCard(
                           available: data.available,
-                          storeId: data.storeId,
-                          onConnected: _reloadAfterConnectionChange,
+                          onOpenIntegrations: widget.onOpenIntegrations,
                         ),
                 ),
               ],
@@ -601,7 +600,7 @@ class _FinancePageState extends State<FinancePage> {
         const SizedBox(height: kPanelGap),
         SizedBox(height: _tableHeight, child: _TxnTable(txns: d.recent)),
         const SizedBox(height: kPanelGap),
-        _NotShownNote(data: d, onChanged: _reloadAfterConnectionChange),
+        _NotShownNote(data: d, onOpenIntegrations: widget.onOpenIntegrations),
       ],
     );
   }
@@ -1147,9 +1146,9 @@ class _TxnRowCompact extends StatelessWidget {
 /// boshqa raqamlardan birini shunday deb o'qib oladi.
 class _NotShownNote extends StatelessWidget {
   final _Finance data;
-  final VoidCallback onChanged;
+  final VoidCallback? onOpenIntegrations;
 
-  const _NotShownNote({required this.data, required this.onChanged});
+  const _NotShownNote({required this.data, this.onOpenIntegrations});
 
   @override
   Widget build(BuildContext context) {
@@ -1174,7 +1173,8 @@ class _NotShownNote extends StatelessWidget {
           const SizedBox(height: 14),
           const Divider(height: 1, color: OnDexColors.cardBorder),
           const SizedBox(height: 12),
-          _ConnectionSummary(data: data, onChanged: onChanged),
+          _ConnectionSummary(
+              data: data, onOpenIntegrations: onOpenIntegrations),
         ],
       ),
     );
@@ -1182,18 +1182,22 @@ class _NotShownNote extends StatelessWidget {
 }
 
 /// Ulanish holati: qaysi kassa, qaysi hisob, kim nomidan.
+/// Ulanish holati: qaysi kassa, qaysi hisob, kim nomidan.
 ///
 /// ┌─ NEGA HISOB RAQAMI KO'RSATILADI ──────────────────────────────────┐
 /// Restoran "pulim qayerga tushyapti" degan savolga javob olishi
 /// kerak. Noto'g'ri kassa raqami kiritilsa pul BEGONA hisobga ketadi
 /// va buni faqat shu yozuv ko'rsatib bera oladi. To'liq raqam
 /// saqlanmaydi — oxirgi to'rt raqam tanish uchun yetadi.
+///
+/// Kalitlarni o'zgartirish va uzish — Integratsiyalar → Rahmat
+/// (ONDEXECOSY-699): har bir tashqi xizmat bitta joyda boshqariladi.
 /// └───────────────────────────────────────────────────────────────────┘
 class _ConnectionSummary extends StatelessWidget {
   final _Finance data;
-  final VoidCallback onChanged;
+  final VoidCallback? onOpenIntegrations;
 
-  const _ConnectionSummary({required this.data, required this.onChanged});
+  const _ConnectionSummary({required this.data, this.onOpenIntegrations});
 
   @override
   Widget build(BuildContext context) {
@@ -1218,68 +1222,19 @@ class _ConnectionSummary extends StatelessWidget {
                 style: const TextStyle(
                     fontSize: 12.5, color: OnDexColors.inkDim)),
           ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 10,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            TextButton.icon(
-              onPressed: () => _showConnectDialog(context,
-                  appId: data.appId, storeId: data.storeId, onSaved: onChanged),
-              icon: const Icon(Icons.edit_outlined, size: 16),
-              label: const Text('Kalitlarni o\'zgartirish'),
-            ),
-            if (data.ownCredentials)
-              TextButton.icon(
-                onPressed: () => _confirmDisconnect(context, onDone: onChanged),
-                icon: const Icon(Icons.link_off_rounded, size: 16),
-                label: const Text('Uzish'),
-                style: TextButton.styleFrom(
-                    foregroundColor: OnDexColors.danger),
-              ),
-          ],
-        ),
+        if (onOpenIntegrations != null) ...[
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: onOpenIntegrations,
+            icon: const Icon(Icons.hub_outlined, size: 16),
+            label: const Text('Integratsiyalarda boshqarish'),
+          ),
+        ],
       ],
     );
   }
 }
 
-/// Uzish — tasdiqsiz bajarilmaydi: keyin Moliya bo'limi bo'shab qoladi
-/// va kalitlarni qaytadan kiritish kerak bo'ladi.
-Future<void> _confirmDisconnect(BuildContext context,
-    {required VoidCallback onDone}) async {
-  final yes = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Ulanishni uzish'),
-      content: const Text(
-        'To\'lov kalitlari o\'chiriladi va Moliya bo\'limi bo\'shab qoladi. '
-        'Buyurtmalar va boshqa bo\'limlarga ta\'sir qilmaydi. '
-        'Keyinroq kalitlarni qaytadan kiritishingiz mumkin.',
-      ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Bekor qilish')),
-        FilledButton(
-          onPressed: () => Navigator.of(ctx).pop(true),
-          style: FilledButton.styleFrom(backgroundColor: OnDexColors.danger),
-          child: const Text('Uzish'),
-        ),
-      ],
-    ),
-  );
-  if (yes != true || !context.mounted) return;
-  try {
-    await api.disconnectFinance();
-    onDone();
-  } catch (e) {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Uzib bo\'lmadi: $e')));
-  }
-}
 
 class _Bullet extends StatelessWidget {
   final String text;
@@ -1306,22 +1261,18 @@ class _Bullet extends StatelessWidget {
       );
 }
 
-// ─── Ulash ──────────────────────────────────────────────────────────────
+
+// ─── Ulanmagan ──────────────────────────────────────────────────────────
 
 /// Do'kon ulanmagan holat. Bu XATO EMAS — restoran hali to'lov tizimiga
-/// ulanmagan, sahifa unga nima qilish kerakligini aytadi.
-class _ConnectCard extends StatelessWidget {
+/// ulanmagan. Ulash Integratsiyalar → Rahmat'da (ONDEXECOSY-699).
+class _NotConnectedCard extends StatelessWidget {
   /// Shlyuz OnDex tomonida sozlanganmi. `false` bo'lsa restoran o'zi
   /// hech narsa qila olmaydi.
   final bool available;
-  final String storeId;
-  final VoidCallback onConnected;
+  final VoidCallback? onOpenIntegrations;
 
-  const _ConnectCard({
-    required this.available,
-    required this.storeId,
-    required this.onConnected,
-  });
+  const _NotConnectedCard({required this.available, this.onOpenIntegrations});
 
   @override
   Widget build(BuildContext context) {
@@ -1365,344 +1316,28 @@ class _ConnectCard extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           if (!available)
-            const _Warning(
+            const RahmatWarning(
               'To\'lov tizimiga ulanish OnDex tomonida hali sozlanmagan. '
               'Kalitlarni kiritish hozir foyda bermaydi — OnDex bilan '
               'bog\'laning.',
             )
           else ...[
             const Text(
-              'Ulash uchun nima kerak:',
-              style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: OnDexColors.ink),
+              'Rahmat (Multicard) hisobi Integratsiyalar bo\'limida ulanadi. '
+              'Ulangach shu yerda tushumlar, qaytarishlar va komissiya ko\'rinadi.',
+              style: TextStyle(fontSize: 13, color: OnDexColors.inkDim),
             ),
-            const SizedBox(height: 8),
-            const _Step(1,
-                'Multicard (Rahmat) bilan shartnoma tuzing — hisob '
-                'raqamingiz va tashkilot rekvizitlaringiz bo\'yicha.'),
-            const _Step(2,
-                'Ular sizga `application_id`, `secret` va kassa raqamini '
-                'beradi.'),
-            const _Step(3,
-                'Shu uchtasini quyidagi formaga kiriting. OnDex ularni '
-                'tekshirib, pul qaysi hisobga tushishini ko\'rsatadi.'),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: () => _showConnectDialog(context,
-                  appId: '', storeId: storeId, onSaved: onConnected),
-              icon: const Icon(Icons.add_link_rounded, size: 19),
-              label: const Text('Hisobni ulash'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _Warning extends StatelessWidget {
-  final String text;
-
-  const _Warning(this.text);
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(
-            color: OnDexColors.warningBg,
-            borderRadius: BorderRadius.circular(10)),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(Icons.warning_amber_rounded,
-                size: 18, color: OnDexColors.warning),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(text,
-                  style:
-                      const TextStyle(fontSize: 13, color: OnDexColors.ink)),
-            ),
-          ],
-        ),
-      );
-}
-
-/// Ulash bosqichi raqami bilan.
-class _Step extends StatelessWidget {
-  final int n;
-  final String text;
-
-  const _Step(this.n, this.text);
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 7),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 20,
-              height: 20,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                  color: OnDexColors.primaryTint, shape: BoxShape.circle),
-              child: Text('$n',
-                  style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: OnDexColors.primary)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(text,
-                  style: const TextStyle(
-                      fontSize: 13, height: 1.45, color: OnDexColors.inkDim)),
-            ),
-          ],
-        ),
-      );
-}
-// ─── Hisobni ulash oynasi ───────────────────────────────────────────────
-
-/// To'lov hisobini ulash/kalitlarni yangilash.
-///
-/// ┌─ NIMA UCHUN UCHTA MAYDON ─────────────────────────────────────────┐
-/// Multicard'da do'kon yaratish API'si yo'q: restoran shartnomani o'zi
-/// tuzadi va `application_id`, `secret`, kassa raqamini oladi. Panel
-/// aynan shularni so'raydi — bank rekvizitlarini EMAS: ular Multicard
-/// tomonda, shartnomada.
-///
-/// ⚠️ `secret` serverga bir marta yuboriladi, u yerda SHIFRLANIB
-/// saqlanadi va HECH QACHON qaytarilmaydi. Shuning uchun tahrirlashda
-/// maydon bo'sh keladi va uni qaytadan kiritish kerak.
-/// └───────────────────────────────────────────────────────────────────┘
-Future<void> _showConnectDialog(
-  BuildContext context, {
-  required String appId,
-  required String storeId,
-  required VoidCallback onSaved,
-}) async {
-  final saved = await showDialog<bool>(
-    context: context,
-    builder: (_) => _ConnectDialog(appId: appId, storeId: storeId),
-  );
-  if (saved == true) onSaved();
-}
-
-class _ConnectDialog extends StatefulWidget {
-  final String appId;
-  final String storeId;
-
-  const _ConnectDialog({required this.appId, required this.storeId});
-
-  @override
-  State<_ConnectDialog> createState() => _ConnectDialogState();
-}
-
-class _ConnectDialogState extends State<_ConnectDialog> {
-  late final _app = TextEditingController(text: widget.appId);
-  final _secret = TextEditingController();
-  late final _store = TextEditingController(text: widget.storeId);
-  bool _busy = false;
-  bool _showSecret = false;
-  String? _error;
-
-  /// Server tekshiruvidan qaytgan natija: pul qayerga tushadi.
-  /// `null` — hali ulanmagan.
-  Map<String, dynamic>? _result;
-
-  @override
-  void dispose() {
-    _app.dispose();
-    _secret.dispose();
-    _store.dispose();
-    super.dispose();
-  }
-
-  Future<void> _connect() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final r = await api.connectFinance(
-        applicationId: _app.text.trim(),
-        secret: _secret.text.trim(),
-        storeId: _store.text.trim(),
-      );
-      if (!mounted) return;
-      // Darhol yopmaymiz: restoran PUL QAYERGA tushishini ko'rib,
-      // o'zi tasdiqlashi kerak. Noto'g'ri kassa raqami aynan shu
-      // qadamda tutiladi.
-      setState(() {
-        _busy = false;
-        _result = r;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = '$e';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final result = _result;
-    return AlertDialog(
-      title: Text(result == null ? 'To\'lov hisobini ulash' : 'Ulandi'),
-      content: SizedBox(
-        width: 460,
-        child: SingleChildScrollView(
-          child: result == null ? _form() : _summary(result),
-        ),
-      ),
-      actions: result == null
-          ? [
-              TextButton(
-                onPressed:
-                    _busy ? null : () => Navigator.of(context).pop(false),
-                child: const Text('Bekor qilish'),
-              ),
-              FilledButton(
-                onPressed: _busy ? null : _connect,
-                child: _busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('Tekshirib ulash'),
-              ),
-            ]
-          : [
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Yopish'),
+            if (onOpenIntegrations != null) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: onOpenIntegrations,
+                icon: const Icon(Icons.hub_outlined, size: 19),
+                label: const Text('Integratsiyalarda ulash'),
               ),
             ],
-    );
-  }
-
-  Widget _form() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Kalitlarni Multicard (Rahmat) shartnoma tuzilgandan keyin '
-          'beradi. OnDex ularni saqlashdan oldin tekshiradi.',
-          style: TextStyle(fontSize: 12.5, color: OnDexColors.inkDim),
-        ),
-        const SizedBox(height: 14),
-        TextField(
-          controller: _app,
-          autofocus: true,
-          enabled: !_busy,
-          decoration: const InputDecoration(
-            labelText: 'application_id',
-            hintText: 'masalan: bookcafe_prod',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _secret,
-          enabled: !_busy,
-          obscureText: !_showSecret,
-          decoration: InputDecoration(
-            labelText: 'secret',
-            helperText: widget.appId.isEmpty
-                ? null
-                : 'Saqlangan kalit ko\'rsatilmaydi — qaytadan kiriting',
-            border: const OutlineInputBorder(),
-            suffixIcon: IconButton(
-              tooltip: _showSecret ? 'Yashirish' : 'Ko\'rsatish',
-              icon: Icon(_showSecret
-                  ? Icons.visibility_off_outlined
-                  : Icons.visibility_outlined),
-              onPressed: () => setState(() => _showSecret = !_showSecret),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _store,
-          enabled: !_busy,
-          decoration: const InputDecoration(
-            labelText: 'Kassa raqami (store_id)',
-            hintText: 'masalan: 6',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 12),
-        const _Warning(
-          'Kalitlar pul harakatiga kirish huquqini beradi. Ularni '
-          'faqat Multicard bergan ko\'rinishda kiriting va hech kimga '
-          'bermang.',
-        ),
-        if (_error != null) ...[
-          const SizedBox(height: 12),
-          Text(_error!,
-              style:
-                  const TextStyle(fontSize: 12.5, color: OnDexColors.danger)),
+          ],
         ],
-      ],
-    );
-  }
-
-  Widget _summary(Map<String, dynamic> r) {
-    String s(String k) => (r[k] as String?)?.trim() ?? '';
-    final rows = <(String, String)>[
-      ('Kassa', s('store_title').isEmpty ? '№${s('store_id')}' : '${s('store_title')} (№${s('store_id')})'),
-      ('Tashkilot', s('merchant_name')),
-      ('STIR', s('merchant_tin')),
-      ('Hisob raqami', s('account_masked')),
-      ('Shartnoma', s('contract_num')),
-      ('Shlyuz komissiyasi', s('fee_percent').isEmpty ? '' : '${s('fee_percent')}%'),
-    ];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Kalitlar tekshirildi. Karta orqali to\'lovlar quyidagi '
-          'hisobga tushadi — tekshiring:',
-          style: TextStyle(fontSize: 13, color: OnDexColors.ink),
-        ),
-        const SizedBox(height: 14),
-        for (final (label, value) in rows)
-          if (value.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 150,
-                    child: Text(label,
-                        style: const TextStyle(
-                            fontSize: 12.5, color: OnDexColors.inkDim)),
-                  ),
-                  Expanded(
-                    child: Text(value,
-                        style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: OnDexColors.ink)),
-                  ),
-                ],
-              ),
-            ),
-        const SizedBox(height: 6),
-        const Text(
-          'Rekvizitlar sizniki bo\'lmasa — darhol uzing va kassa '
-          'raqamini tekshiring.',
-          style: TextStyle(fontSize: 12.5, color: OnDexColors.inkDim),
-        ),
-      ],
+      ),
     );
   }
 }
