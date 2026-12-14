@@ -119,7 +119,6 @@ func (k kassaOrders) Recent(ctx context.Context, restaurantID string, since time
 	if err != nil {
 		return nil, err
 	}
-	users := map[string][2]string{}
 	var out []kassa.OrderInfo
 	for _, o := range list {
 		if !o.CreatedAt.After(since) { // chegara qat'iy: boshlanish nuqtasidagi buyurtma yuborilmaydi
@@ -149,20 +148,9 @@ func (k kassaOrders) Recent(ctx context.Context, restaurantID string, since time
 			info.Lines = append(info.Lines, kassa.OrderLine{ProductID: it.ProductID, Name: it.Name, Qty: it.Qty, PriceTiyin: price,
 				Mods: toLineMods(it.Modifiers)})
 		}
-		if o.CustomerID != "" && k.s.UserRepo != nil {
-			u, ok := users[o.CustomerID]
-			if !ok {
-				if usr, err := k.s.UserRepo.GetByID(ctx, o.CustomerID); err == nil && usr != nil {
-					name := strings.TrimSpace(usr.FirstName + " " + usr.LastName)
-					if name == "" {
-						name = usr.Name
-					}
-					u = [2]string{name, usr.Phone}
-				}
-				users[o.CustomerID] = u
-			}
-			info.CustomerName, info.CustomerPhone = u[0], u[1]
-		}
+		// Mijoz ismi/telefoni Poster'ga YUBORILMAYDI (egasi qarori,
+		// ONDEXECOSY-691): shaxsiy ma'lumot OnDex'da qoladi, Poster bonusi
+		// va mijozlar bazasi OnDex mijozlarini olmaydi.
 		out = append(out, info)
 	}
 	return out, nil

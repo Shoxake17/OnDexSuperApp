@@ -132,8 +132,6 @@ type OrderInfo struct {
 	Number           string
 	Status           string // OnDex holati: created, accepted, ...
 	Type             string // delivery, pickup, dine_in
-	CustomerName     string
-	CustomerPhone    string
 	AddressText      string
 	AddressExtra     string // podyezd, qavat, kvartira, domofon
 	AddressComment   string
@@ -577,9 +575,7 @@ func (s *Service) tz() *time.Location {
 // mahsulot xaritasi bilan pushOrder'da qo'shiladi).
 func BuildIncoming(o *OrderInfo, spotID string) poster.IncomingOrderRequest {
 	req := poster.IncomingOrderRequest{
-		SpotID:    spotID,
-		Phone:     NormalizePhone(o.CustomerPhone),
-		FirstName: truncateRunes(strings.TrimSpace(o.CustomerName), 60),
+		SpotID: spotID, // mijoz ismi/telefoni yuborilmaydi (ONDEXECOSY-691)
 	}
 	comment := orderMarker + o.Number
 	switch o.Type {
@@ -612,10 +608,9 @@ func BuildIncoming(o *OrderInfo, spotID string) poster.IncomingOrderRequest {
 // /api/orders). Pul SO'MDA: tiyin / 100.
 func BuildOrder(o *OrderInfo, spotID, courierID string, prods []poster.IncomingProduct) poster.OrderRequest {
 	req := poster.OrderRequest{SpotID: spotID, AutoAccept: true}
-	cl := &poster.OrderClient{
-		FirstName: truncateRunes(strings.TrimSpace(o.CustomerName), 60),
-		Phone:     NormalizePhone(o.CustomerPhone),
-	}
+	// Mijoz ismi/telefoni YUBORILMAYDI (egasi qarori, ONDEXECOSY-691) -
+	// faqat yetkazish manzili (kuryer uchun).
+	cl := &poster.OrderClient{}
 	comment := orderMarker + o.Number + " | OnDex'da qabul qilingan"
 	switch o.Type {
 	case "dine_in":
@@ -638,7 +633,7 @@ func BuildOrder(o *OrderInfo, spotID, courierID string, prods []poster.IncomingP
 	default:
 		req.ServiceMode = poster.ServiceTakeaway
 	}
-	if cl.Phone != "" {
+	if cl.Address != nil {
 		req.Client = cl
 	}
 	for _, p := range prods {

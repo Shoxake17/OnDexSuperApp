@@ -146,7 +146,7 @@ func (e *orderEnv) productID(t *testing.T) string {
 func (e *orderEnv) addOrder(t *testing.T, num string, mut func(*OrderInfo)) OrderInfo {
 	t.Helper()
 	o := OrderInfo{ID: "o-" + num, Number: num, Status: "created", Type: "delivery",
-		CustomerName: "Ali", CustomerPhone: "90 123 45 67", AddressText: "Chust, Navoiy 5",
+		AddressText:      "Chust, Navoiy 5",
 		Lines:            []OrderLine{{ProductID: e.productID(t), Name: "HotDog Mini", Qty: 2, PriceTiyin: 1800000}},
 		DeliveryFeeTiyin: 1000000, TotalTiyin: 4600000, CreatedAt: e.now}
 	if mut != nil {
@@ -174,7 +174,7 @@ func TestOrderPushedOnceWithMappedProducts(t *testing.T) {
 	}
 	req := e.fp.created[0]
 	if req.SpotID != "1" || req.ServiceMode != poster.ServiceDelivery || req.DeliveryPrice != 1000000 ||
-		req.Phone != "+998901234567" || req.Payment != nil {
+		req.Phone != "" || req.FirstName != "" || req.Payment != nil { // ONDEXECOSY-691: shaxsiy ma'lumot yo'q
 		t.Fatalf("so'rov: %+v", req)
 	}
 	if len(req.Products) != 1 || req.Products[0].ProductID != "6" || req.Products[0].Count != 2 || req.Products[0].Price != 1800000 {
@@ -506,7 +506,7 @@ func TestDineInCheckClosedWhenBillPaid(t *testing.T) {
 	e := newOrderEnv(t, true)
 	e.addOrder(t, "21", func(o *OrderInfo) {
 		o.Type, o.Status, o.TableLabel, o.DeliveryFeeTiyin, o.TotalTiyin = "dine_in", "accepted", "vip", 0, 3600000
-		o.CustomerPhone, o.AddressText = "", ""
+		o.AddressText = ""
 	})
 	e.tick(5 * time.Second)
 	if len(e.fp.direct) != 1 {

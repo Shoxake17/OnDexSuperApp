@@ -176,6 +176,12 @@ func kassaOrders(t *testing.T, w *World, base, productID string) {
 	if len(in) != 1 {
 		t.Fatalf("bitta buyurtma bir marta tushishi kerak: %d", len(in))
 	}
+	// ONDEXECOSY-691: mijoz ismi/telefoni Poster'ga yuborilmaydi.
+	for _, k := range []string{"phone", "first_name", "last_name", "email", "client_id"} {
+		if v, ok := in[0][k]; ok {
+			t.Fatalf("Poster'ga mijoz ma'lumoti ketdi: %s=%v", k, v)
+		}
+	}
 	prods, _ := in[0]["products"].([]any)
 	if in[0]["spot_id"] != "1" || len(prods) != 1 {
 		t.Fatalf("Poster so'rovi: %+v", in[0])
@@ -288,6 +294,9 @@ func kassaAcceptInOnDex(t *testing.T, w *World, base, productID string) {
 		t.Fatalf("qabul qilingach bitta chek ochilishi kerak: chek %d, onlayn +%d", len(checks), len(w.Poster.IncomingOrders())-incoming)
 	}
 	ch := checks[0]
+	if cl, ok := ch["client"].(map[string]any); ok && (cl["phone"] != nil || cl["firstName"] != nil) {
+		t.Fatalf("chekka mijoz ma'lumoti ketdi: %v", cl)
+	}
 	prods, _ := ch["products"].([]any)
 	if ch["spotId"] != "1" || ch["autoAccept"] != true || len(prods) != 1 {
 		t.Fatalf("chek so'rovi: %+v", ch)
