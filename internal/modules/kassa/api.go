@@ -91,6 +91,7 @@ const (
 	ActFinance   = "finance"   // book_transaction - moliyaviy tranzaksiyalar
 	ActSupply    = "supply"    // supply - ta'minot (omborga kirim)
 	ActPromotion = "promotion" // promotion - aksiya o'zgardi
+	ActWaste     = "waste"     // waste - hisobdan chiqarish (ombordan)
 )
 
 // Menyu manbai (ONDEXECOSY-675).

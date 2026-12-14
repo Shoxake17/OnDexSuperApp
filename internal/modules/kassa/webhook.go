@@ -218,6 +218,7 @@ var activityObjects = map[string]string{
 	"book_transaction":       ActFinance,
 	"supply":                 ActSupply,
 	"promotion":              ActPromotion,
+	"waste":                  ActWaste,
 }
 
 // note — faoliyat turi (takrorsiz).
@@ -273,8 +274,8 @@ func (s *Service) ProcessWebhooks(ctx context.Context) int {
 			case activityObjects[ev.Object] != "":
 				w.note(activityObjects[ev.Object])
 				// Aksiya o'zgardi - darhol qayta sinxron (aksiyalar SyncMenu ichida);
-				// ta'minot - ombor qoldig'i o'zgardi.
-				if ev.Object == "promotion" || (ev.Object == "supply" && c.StockSync && c.MenuMaster != MenuMasterOnDex) {
+				// ta'minot / hisobdan chiqarish - ombor qoldig'i o'zgardi.
+				if ev.Object == "promotion" || ((ev.Object == "supply" || ev.Object == "waste") && c.StockSync && c.MenuMaster != MenuMasterOnDex) {
 					w.menu = true
 				}
 			case ev.Object == ObjApplication && ev.Action == "removed":

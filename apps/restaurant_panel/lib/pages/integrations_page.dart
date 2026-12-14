@@ -528,6 +528,7 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
       'finance': 'moliya',
       'supply': 'ta\'minot',
       'promotion': 'aksiya',
+      'waste': 'hisobdan chiqarish',
     };
     return [
       for (final e in names.entries)
