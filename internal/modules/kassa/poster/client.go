@@ -291,6 +291,8 @@ type Product struct {
 	Modifications []Modification `json:"modifications"`
 	// GroupModifications — taom qo'shimchalari guruhlari (ONDEXECOSY-683).
 	GroupModifications []DishModGroup `json:"group_modifications"`
+	// Ingredients — tex.karta tarkibi (ONDEXECOSY-693).
+	Ingredients TechIngredients `json:"ingredients"`
 }
 
 // DishModGroup — taom qo'shimchalari guruhi.
@@ -351,34 +353,86 @@ func SplitExternal(ext string) (string, int) {
 	return base, n
 }
 
-// StockID — tovar bo'lsa ombor ID'si, aks holda "" (tex.karta qoldig'i
-// ingredientlar bo'yicha hisoblanadi va minusga ketadi - ishonchli emas).
-func (p Product) StockID() string {
-	id := strings.TrimSpace(string(p.IngredientID))
-	if string(p.Type) != "3" || id == "" || id == "0" {
-		return ""
-	}
-	return id
+// TechIngredient — tex.karta tarkibidagi element (menu.getProducts "ingredients").
+type TechIngredient struct {
+	IngredientID flexString `json:"ingredient_id"`
+	// Type — 1 ingredient, 2 yarim tayyor mahsulot (polufabrikat).
+	Type flexString `json:"structure_type"`
 }
 
-// Leftovers — storage.getStorageLeftovers (faqat tovarlar, nol qoldiqlar
-// bilan): ombor ID'si -> barcha omborlardagi jami qoldiq.
+// TechIngredients — massiv bo'lmasa (null, {} va h.k.) bo'sh: bitta g'alati
+// tex.karta butun menyu importini yiqitmasin.
+type TechIngredients []TechIngredient
+
+func (t *TechIngredients) UnmarshalJSON(b []byte) error {
+	var v []TechIngredient
+	b = bytes.TrimSpace(b)
+	if len(b) == 0 || b[0] != '[' || json.Unmarshal(b, &v) != nil {
+		v = nil
+	}
+	*t = v
+	return nil
+}
+
+// Ombor qoldig'i turlari (storage.getStorageLeftovers "ingredients_type").
+const (
+	StockIngredient = "1"
+	StockProduct    = "2"
+)
+
+// StockKey — qoldiq xaritasi kaliti: "tur:id" (ingredient va tovar ID'lari
+// to'qnashsa ham adashmaslik uchun).
+func StockKey(kind, id string) string { return kind + ":" + id }
+
+func validID(id string) bool { return id != "" && id != "0" }
+
+// StockID — tovar (type 3) bo'lsa ombor kaliti, aks holda "".
+func (p Product) StockID() string {
+	id := strings.TrimSpace(string(p.IngredientID))
+	if string(p.Type) != "3" || !validID(id) {
+		return ""
+	}
+	return StockKey(StockProduct, id)
+}
+
+// TechStockIDs — tex.karta (type 2) ingredientlarining ombor kalitlari
+// (ONDEXECOSY-693). Polufabrikat o'tkazib yuboriladi: uning qoldig'i
+// ishlab chiqarilgandagina yuritiladi va odatda bo'sh.
+func (p Product) TechStockIDs() []string {
+	if string(p.Type) != "2" {
+		return nil
+	}
+	var out []string
+	for _, in := range p.Ingredients {
+		id := strings.TrimSpace(string(in.IngredientID))
+		if string(in.Type) == "1" && validID(id) {
+			out = append(out, StockKey(StockIngredient, id))
+		}
+	}
+	return out
+}
+
+// Leftovers — storage.getStorageLeftovers (hamma turlar, nol qoldiqlar
+// bilan): StockKey -> barcha omborlardagi jami qoldiq. Hujjat: type=1 -
+// ingredient, 2 - tovar; filtr qo'yilmaydi, tur javobdagi ingredients_type'dan.
 func (c *Client) Leftovers(ctx context.Context) (map[string]float64, error) {
 	var rows []struct {
 		IngredientID flexString `json:"ingredient_id"`
 		Left         flexString `json:"ingredient_left"`
+		Kind         flexString `json:"ingredients_type"`
 	}
-	q := url.Values{"type": {"1"}, "zero_leftovers": {"true"}}
+	q := url.Values{"zero_leftovers": {"true"}}
 	if err := c.get(ctx, "storage.getStorageLeftovers", q, &rows); err != nil {
 		return nil, err
 	}
 	out := make(map[string]float64, len(rows))
 	for _, r := range rows {
 		v, err := strconv.ParseFloat(strings.TrimSpace(string(r.Left)), 64)
-		if err != nil || string(r.IngredientID) == "" {
+		kind := strings.TrimSpace(string(r.Kind))
+		if err != nil || !validID(string(r.IngredientID)) || (kind != StockIngredient && kind != StockProduct) {
 			continue
 		}
-		out[string(r.IngredientID)] = v
+		out[StockKey(kind, string(r.IngredientID))] = v
 	}
 	return out, nil
 }

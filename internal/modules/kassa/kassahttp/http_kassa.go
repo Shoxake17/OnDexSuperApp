@@ -180,6 +180,8 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 		}
 		var in struct {
 			Enabled *bool `json:"enabled"`
+			// TechCards — tex.karta ingredientlari ham (ONDEXECOSY-693), ixtiyoriy.
+			TechCards bool `json:"tech_cards"`
 		}
 		dec := json.NewDecoder(io.LimitReader(r.Body, 1<<10))
 		dec.DisallowUnknownFields()
@@ -187,11 +189,11 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 			httpx.Error(w, http.StatusBadRequest, errors.New(`{"enabled": true|false} kerak`))
 			return
 		}
-		if err := h.Svc.SetStockSync(r.Context(), rid, *in.Enabled); err != nil {
+		if err := h.Svc.SetStockSync(r.Context(), rid, *in.Enabled, in.TechCards); err != nil {
 			writeErr(w, err)
 			return
 		}
-		slog.Warn("kassa: ombor qoldig'i bo'yicha mavjudlik", "restaurant", rid, "enabled", *in.Enabled,
+		slog.Warn("kassa: ombor qoldig'i bo'yicha mavjudlik", "restaurant", rid, "enabled", *in.Enabled, "tech_cards", in.TechCards,
 			"by", identity.ClaimsFrom(r).Subject)
 		w.WriteHeader(http.StatusNoContent)
 	}))

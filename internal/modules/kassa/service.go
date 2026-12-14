@@ -210,7 +210,7 @@ func (s *Service) SyncMenu(ctx context.Context, restaurantID string) (*SyncResul
 				stock = nil
 			}
 		}
-		res, err = s.apply(ctx, restaurantID, conn.SpotID, products, stock)
+		res, err = s.apply(ctx, restaurantID, conn.SpotID, products, stock, conn.StockTechCards)
 	}
 	if err == nil {
 		s.markUnlinked(ctx, restaurantID, res)
@@ -267,6 +267,7 @@ func ToMenuItems(p poster.Product, spotID string) []MenuItem {
 		}
 		it.ExternalID = string(p.ID) + poster.VariantSep + string(m.ID)
 		it.StockID = "" // variant qoldig'i alohida - umumiy qoldiq qo'llanmaydi
+		it.TechStock = nil
 		out = append(out, it)
 	}
 	return out
@@ -314,12 +315,14 @@ func ToMenuItem(p poster.Product, spotID string) (MenuItem, bool) {
 		PriceTiyin: price,
 		ImageURL:   p.PhotoURL(),
 		StockID:    p.StockID(),
+		TechStock:  p.TechStockIDs(),
 		Visible:    visible && string(p.Hidden) != "1",
 		Modifiers:  posterModGroups(p.GroupModifications),
 	}, true
 }
 
-func (s *Service) apply(ctx context.Context, restaurantID, spotID string, products []poster.Product, stock map[string]float64) (*SyncResult, error) {
+func (s *Service) apply(ctx context.Context, restaurantID, spotID string, products []poster.Product,
+	stock map[string]float64, techCards bool) (*SyncResult, error) {
 	known, err := s.d.Store.ProductMap(ctx, restaurantID, ProviderPoster)
 	if err != nil {
 		return nil, err
@@ -337,8 +340,8 @@ func (s *Service) apply(ctx context.Context, restaurantID, spotID string, produc
 			continue
 		}
 		seen[it.ExternalID] = true
-		if left, ok := stock[it.StockID]; ok && it.StockID != "" && left <= 0 && it.Visible {
-			it.Visible = false // ONDEXECOSY-687: omborda tugadi
+		if it.Visible && outOfStock(it, stock, techCards) {
+			it.Visible = false // ONDEXECOSY-687/693: omborda tugadi
 			res.OutOfStock++
 		}
 		if err := s.upsert(ctx, restaurantID, it, known, photos[it.ExternalID], res); err != nil {
@@ -349,6 +352,23 @@ func (s *Service) apply(ctx context.Context, restaurantID, spotID string, produc
 		return nil, err
 	}
 	return res, nil
+}
+
+// outOfStock — tovar qoldig'i 0 yoki (techCards yoqilgan bo'lsa) tex.kartaning
+// biror ingredienti 0/minus. Qoldig'i ma'lum bo'lmagan kalit hisobga olinmaydi.
+func outOfStock(it MenuItem, stock map[string]float64, techCards bool) bool {
+	if left, ok := stock[it.StockID]; ok && it.StockID != "" && left <= 0 {
+		return true
+	}
+	if !techCards {
+		return false
+	}
+	for _, k := range it.TechStock {
+		if left, ok := stock[k]; ok && left <= 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // upsert — bitta taom: mavjud bo'lsa yangilanadi, yo'q bo'lsa yaratiladi.

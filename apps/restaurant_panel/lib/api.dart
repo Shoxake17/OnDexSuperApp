@@ -105,8 +105,10 @@ class RestaurantApi extends ApiClient {
           .toList();
 
   /// Poster ombor qoldig'i tugagan tovar OnDex'da avtomatik "mavjud emas".
-  Future<void> posterSetStockSync(bool enabled) =>
-      send('PUT', '/v2/kassa/poster/stock-sync', {'enabled': enabled});
+  /// [techCards] - tex.karta ingredienti tugasa taom ham (ONDEXECOSY-693).
+  Future<void> posterSetStockSync(bool enabled, {bool techCards = false}) =>
+      send('PUT', '/v2/kassa/poster/stock-sync',
+          {'enabled': enabled, 'tech_cards': enabled && techCards});
 
   /// OnDex Poster ilovasi (OAuth): brauzerda ochiladigan ruxsat havolasi.
   /// Egasi Poster'da ruxsat bergach token serverga to'g'ridan-to'g'ri keladi.

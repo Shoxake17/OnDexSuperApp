@@ -44,7 +44,7 @@ func (m *MemStore) SaveConnection(_ context.Context, c Connection) error {
 	if old, ok := m.conns[k]; ok {
 		c.AcceptIn = old.AcceptIn // faqat SetAcceptIn o'zgartiradi (pgstore bilan bir xil)
 		c.MenuMaster = old.MenuMaster
-		c.StockSync = old.StockSync
+		c.StockSync, c.StockTechCards = old.StockSync, old.StockTechCards
 	}
 	if c.AcceptIn == "" {
 		c.AcceptIn = AcceptInPoster
@@ -206,7 +206,7 @@ func (m *MemStore) SetMenuMaster(_ context.Context, restaurantID, provider, menu
 	return nil
 }
 
-func (m *MemStore) SetStockSync(_ context.Context, restaurantID, provider string, on bool) error {
+func (m *MemStore) SetStockSync(_ context.Context, restaurantID, provider string, on, techCards bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	k := key(restaurantID, provider)
@@ -214,7 +214,7 @@ func (m *MemStore) SetStockSync(_ context.Context, restaurantID, provider string
 	if !ok {
 		return ErrNotFound
 	}
-	c.StockSync = on
+	c.StockSync, c.StockTechCards = on, techCards
 	m.conns[k] = c
 	return nil
 }

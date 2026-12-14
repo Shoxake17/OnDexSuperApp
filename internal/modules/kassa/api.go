@@ -65,6 +65,10 @@ type Connection struct {
 	// StockSync (ONDEXECOSY-687) — tovar ombor qoldig'i tugasa taom OnDex'da
 	// "mavjud emas". Faqat SetStockSync bilan o'zgaradi; standart o'chiq.
 	StockSync bool `json:"stock_sync"`
+	// StockTechCards (ONDEXECOSY-693) — tex.karta ingredienti tugasa taom ham
+	// "mavjud emas". Faqat StockSync bilan birga; standart o'chiq (inventarizatsiya
+	// yuritilmasa ingredient qoldig'i minusga ketadi va butun menyu yashirinadi).
+	StockTechCards bool `json:"stock_tech_cards"`
 	// AcceptIn — buyurtma qayerda qabul qilinadi: AcceptInPoster (standart)
 	// yoki AcceptInOnDex. Faqat SetAcceptIn bilan o'zgaradi (qayta ulash
 	// tanlovni o'chirmaydi).
@@ -132,8 +136,10 @@ type MenuItem struct {
 	PriceTiyin int64
 	ImageURL   string
 	Visible    bool
-	// StockID — tovarning Poster ombor ID'si (tex.kartada bo'sh).
+	// StockID — tovarning Poster ombor kaliti (tex.kartada bo'sh).
 	StockID string
+	// TechStock — tex.karta ingredientlarining ombor kalitlari (ONDEXECOSY-693).
+	TechStock []string
 	// Modifiers — Poster qo'shimchalari guruhlari (ID "pg-"/"pm-" bilan).
 	Modifiers []ModGroup
 }
@@ -227,7 +233,7 @@ type Store interface {
 	// SetMenuMaster — menyu manbai (ulanish yo'q bo'lsa ErrNotFound).
 	SetMenuMaster(ctx context.Context, restaurantID, provider, menuMaster string) error
 	// SetStockSync — ombor qoldig'i bo'yicha mavjudlik (ulanish yo'q bo'lsa ErrNotFound).
-	SetStockSync(ctx context.Context, restaurantID, provider string, on bool) error
+	SetStockSync(ctx context.Context, restaurantID, provider string, on, techCards bool) error
 
 	// ClaimOrderPush — yangi yuborish yozuvini qo'shadi; allaqachon bo'lsa
 	// false (ikki aylanish bitta buyurtmani ikki marta yubormasin).

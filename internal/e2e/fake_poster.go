@@ -49,18 +49,26 @@ type FakePoster struct {
 	// Checks — POST /api/orders bilan to'g'ridan-to'g'ri ochilgan cheklar
 	// (OnDex panelida qabul qilish rejimi).
 	Checks []map[string]any
-	// Leftovers — tovar ombor qoldiqlari: ingredient_id -> qoldiq (ONDEXECOSY-687).
+	// Leftovers — ombor qoldiqlari: "tur:ingredient_id" -> qoldiq (tur: 1 ingredient,
+	// 2 tovar; ONDEXECOSY-687/693).
 	Leftovers map[string]string
 }
 
 // SetLeftover — omborda tovar qoldig'i o'zgardi.
-func (f *FakePoster) SetLeftover(ingredientID, left string) {
+func (f *FakePoster) SetLeftover(ingredientID, left string) { f.setLeftover("2", ingredientID, left) }
+
+// SetIngredientLeftover — omborda ingredient qoldig'i o'zgardi (ONDEXECOSY-693).
+func (f *FakePoster) SetIngredientLeftover(ingredientID, left string) {
+	f.setLeftover("1", ingredientID, left)
+}
+
+func (f *FakePoster) setLeftover(kind, ingredientID, left string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.Leftovers == nil {
 		f.Leftovers = map[string]string{}
 	}
-	f.Leftovers[ingredientID] = left
+	f.Leftovers[kind+":"+ingredientID] = left
 }
 
 // ProductByName — Poster menyusidagi taom (nusxa; yo'q bo'lsa nil).
@@ -485,13 +493,15 @@ func (f *FakePoster) serveStorage(rw http.ResponseWriter, r *http.Request, metho
 	if method != "storage.getStorageLeftovers" {
 		return false
 	}
-	if r.URL.Query().Get("type") != "1" || r.URL.Query().Get("zero_leftovers") != "true" {
+	// Hujjat: type=1 faqat ingredientlar, 2 faqat tovarlar - OnDex ikkalasini so'raydi.
+	if r.URL.Query().Has("type") || r.URL.Query().Get("zero_leftovers") != "true" {
 		_ = json.NewEncoder(rw).Encode(map[string]any{"error": 32, "message": "e2e: faqat tovarlar, nol qoldiqlar bilan"})
 		return true
 	}
 	out := []map[string]any{}
-	for id, left := range f.Leftovers {
-		out = append(out, map[string]any{"ingredient_id": id, "ingredient_left": left, "ingredients_type": "2"})
+	for k, left := range f.Leftovers {
+		kind, id, _ := strings.Cut(k, ":")
+		out = append(out, map[string]any{"ingredient_id": id, "ingredient_left": left, "ingredients_type": kind})
 	}
 	_ = json.NewEncoder(rw).Encode(map[string]any{"response": out})
 	return true

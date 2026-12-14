@@ -188,10 +188,10 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     }
   }
 
-  Future<void> _setStockSync(bool on) async {
+  Future<void> _setStockSync(bool on, {bool techCards = false}) async {
     setState(() => _busy = true);
     try {
-      await api.posterSetStockSync(on);
+      await api.posterSetStockSync(on, techCards: techCards);
       _snack(on
           ? 'Omborda tugagan tovarlar endi avtomatik "mavjud emas" bo\'ladi'
           : 'Ombor qoldig\'i bo\'yicha yashirish o\'chirildi');
@@ -627,6 +627,18 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
               'Poster omborida qoldig\'i 0 bo\'lgan tovarlar (masalan, ichimliklar) '
               'OnDex\'da "mavjud emas" bo\'ladi, qoldiq kelganda qaytadi. '
               'Tex.karta taomlariga ta\'sir qilmaydi.',
+            ),
+          ),
+        if (c['menu_master'] != 'ondex' && c['stock_sync'] == true)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: c['stock_tech_cards'] == true,
+            onChanged: _busy ? null : (v) => _setStockSync(true, techCards: v),
+            title: const Text('Ingredienti tugagan taomni ham yashirish'),
+            subtitle: const Text(
+              'Tex.karta tarkibidagi biror ingredient qoldig\'i 0 yoki minus bo\'lsa '
+              'taom OnDex\'da "mavjud emas" bo\'ladi. Faqat Poster\'da ombor '
+              'muntazam to\'ldirilsa yoqing - aks holda ko\'p taom yashirinadi.',
             ),
           ),
         if (_appAvailable && c['app_linked'] != true) ...[
