@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../widgets/page_header.dart';
@@ -93,6 +94,32 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  /// Poster ilovasi orqali ulash: ruxsat sahifasi brauzerda ochiladi, natija
+  /// OnDex sahifasida ko'rinadi; panelga qaytgach "Yangilash" holatni oladi.
+  Future<void> _connectApp() async {
+    setState(() => _busy = true);
+    try {
+      final url = await api.posterOAuthStart();
+      final ok = url.isNotEmpty &&
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      _snack(ok
+          ? 'Brauzerda Poster ochildi - ruxsat bering, so\'ng "Yangilash"ni bosing'
+          : 'Brauzer ochilmadi');
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  bool get _appAvailable => _status?['app_available'] == true;
+
+  Widget _appButton(String label) => OutlinedButton.icon(
+        onPressed: _busy ? null : _connectApp,
+        icon: const Icon(Icons.bolt_rounded),
+        label: Text(label),
+      );
 
   Future<void> _sync() async {
     setState(() => _busy = true);
@@ -434,6 +461,17 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (_appAvailable) ...[
+          const Text(
+            'Tavsiya: OnDex ilovasini Poster\'da o\'rnating - token kerak emas, '
+            'o\'zgarishlar (cheklar, menyu) soniyalarda keladi.',
+          ),
+          const SizedBox(height: 8),
+          _appButton('Poster ilovasi orqali ulash'),
+          const SizedBox(height: 16),
+          const Text('Yoki shaxsiy token bilan:'),
+          const SizedBox(height: 8),
+        ],
         const Text(
           'Poster > Access > Integrations bo\'limidagi "Personal integration" tokenini nusxalab qo\'ying.',
         ),
@@ -459,6 +497,11 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
         ),
       ],
     );
+  }
+
+  String _hookAt(Map<String, dynamic> c) {
+    final at = DateTime.tryParse(c['last_webhook_at'] as String? ?? '')?.toLocal();
+    return at == null ? ' - hali voqea kelmagan' : ' - oxirgi voqea ${_fmt(at)}';
   }
 
   Widget _spotPicker() => DropdownButtonFormField<String>(
@@ -499,6 +542,17 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
               : c['spot_id'] as String? ?? '',
         ),
         _row('Token', c['token_masked'] as String? ?? ''),
+        _row(
+          'Real vaqt (webhook)',
+          c['app_linked'] == true
+              ? 'yoqilgan${_hookAt(c)}'
+              : 'o\'chiq - o\'zgarishlar har $every daqiqada keladi',
+        ),
+        if (_appAvailable && c['app_linked'] != true) ...[
+          const SizedBox(height: 8),
+          _appButton('Real vaqtni yoqish (Poster ilovasi)'),
+          const SizedBox(height: 8),
+        ],
         _row(
           'Avtomatik sinxron',
           every > 0 ? 'yoqilgan — har $every daqiqada' : 'o\'chiq',

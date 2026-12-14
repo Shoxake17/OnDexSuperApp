@@ -96,6 +96,13 @@ class RestaurantApi extends ApiClient {
 
   Future<void> posterDisconnect() => send('DELETE', '/v2/kassa/poster/connect');
 
+  /// OnDex Poster ilovasi (OAuth): brauzerda ochiladigan ruxsat havolasi.
+  /// Egasi Poster'da ruxsat bergach token serverga to'g'ridan-to'g'ri keladi.
+  Future<String> posterOAuthStart() async =>
+      ((await send('POST', '/v2/kassa/poster/oauth/start') as Map)['url']
+              as String?) ??
+          '';
+
   /// Poster menyusini OnDex menyusiga import qiladi.
   Future<Map<String, dynamic>> posterSync() async => Map<String, dynamic>.from(
     await send('POST', '/v2/kassa/poster/sync') as Map,

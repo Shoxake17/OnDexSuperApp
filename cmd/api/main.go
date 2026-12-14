@@ -1731,6 +1731,13 @@ func main() {
 			st = kassa.NewMemStore()
 		}
 		deps := kassa.Deps{Store: st, Menu: api.KassaMenu(), Images: api.KassaImages(nil), Orders: api.KassaOrders()}
+		// OnDex Poster ilovasi (OAuth + webhook, ONDEXECOSY-684). Ikkalasi
+		// berilmasa o'chiq: restoran shaxsiy token bilan ulanadi (davriy sinxron).
+		publicAPI := strings.TrimRight(strings.TrimSpace(os.Getenv("PUBLIC_API_URL")), "/")
+		api.KassaPublicURL = publicAPI
+		if id, sec := strings.TrimSpace(os.Getenv("POSTER_APP_ID")), strings.TrimSpace(os.Getenv("POSTER_APP_SECRET")); id != "" && sec != "" && publicAPI != "" {
+			deps.App = &kassa.PosterApp{ID: id, Secret: sec, RedirectURI: publicAPI + "/v2/kassa/poster/oauth/callback"}
+		}
 		if secrets != nil { // nil *Box interfeysga tushsa nil emas bo'lib qoladi
 			deps.Secrets = secrets
 		}
@@ -1756,6 +1763,8 @@ func main() {
 				cancel()
 			}
 		})
+		// Poster webhook voqealari ishlovchisi (ilova sozlanmagan bo'lsa navbat bo'sh).
+		safego.Go("kassa.webhooks", func() { kassaSvc.RunWebhooks(context.Background()) })
 		// Buyurtmalar -> Poster va Poster holatlari (flag kassa.orders bilan).
 		safego.Go("kassa.orders", func() {
 			time.Sleep(time.Minute)

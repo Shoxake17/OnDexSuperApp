@@ -22,6 +22,8 @@ type HTTP struct {
 	Auth  identity.AuthFunc
 	Flags *flags.Service
 	Svc   *kassa.Service
+	// PublicURL — API'ning tashqi manzili (PUBLIC_API_URL): OAuth havolasi uchun.
+	PublicURL string
 }
 
 // StatusResponse — GET /v2/kassa/poster.
@@ -35,6 +37,8 @@ type StatusResponse struct {
 	AutoSyncMinutes int `json:"auto_sync_minutes"`
 	// OrdersEnabled — OnDex buyurtmalari Poster kassasiga yuboriladimi.
 	OrdersEnabled bool `json:"orders_enabled"`
+	// AppAvailable — "Poster ilovasi orqali ulash" (OAuth + webhook) bormi.
+	AppAvailable bool `json:"app_available"`
 }
 
 // OrdersResponse — GET /v2/kassa/poster/orders.
@@ -57,6 +61,7 @@ type ConnectResponse struct {
 //
 // Affitsiant va admin ATAYLAB yo'q: kassa tokeni - restoran egasining siri.
 func (h *HTTP) Register(mux *http.ServeMux) {
+	h.registerApp(mux)
 	mux.HandleFunc("GET /v2/kassa/poster", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
 		rid, biz, ok := h.gate(w, r)
 		if !ok {
@@ -68,7 +73,8 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, StatusResponse{Available: h.Svc.Available(), Connected: c != nil, Connection: c,
-			AutoSyncMinutes: int(kassa.AutoSyncInterval / time.Minute), OrdersEnabled: h.Svc.OrdersEnabled(r.Context(), biz)})
+			AutoSyncMinutes: int(kassa.AutoSyncInterval / time.Minute), OrdersEnabled: h.Svc.OrdersEnabled(r.Context(), biz),
+			AppAvailable: h.Svc.AppConfigured()})
 	}))
 
 	mux.HandleFunc("POST /v2/kassa/poster/connect", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {

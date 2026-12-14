@@ -140,6 +140,7 @@ func (s *Service) Connect(ctx context.Context, restaurantID, businessID, token, 
 	c.Account = poster.Account(token)
 	c.TokenEnc = enc
 	c.TokenMasked = mask(token)
+	c.AppLinked = false // shaxsiy token; OAuth bo'lsa OAuthComplete qayta yoqadi
 	c.SpotID, c.SpotName = spot.ID, spot.Name
 	c.LastError = ""
 	c.UpdatedAt = now

@@ -19,6 +19,14 @@ import (
 // PosterToken — soxta Poster qabul qiladigan yagona token.
 const PosterToken = "123456:0123456789abcdef0123456789abcdef"
 
+// Soxta OnDex Poster ilovasi (OAuth + webhook, ONDEXECOSY-684).
+const (
+	PosterAppID     = "e2e-app"
+	PosterAppSecret = "e2e-app-secret"
+	// PosterOAuthCode — Poster callback'ga beradigan bir martalik kod.
+	PosterOAuthCode = "e2ecode0123456789abcdef01234567"
+)
+
 // FakePoster — Poster API (v3) ning e2e uchun soxta nusxasi: haqiqiy
 // javob tuzilishi (hujjatdagi misollar asosida), tashqi tarmoq yo'q.
 type FakePoster struct {
@@ -160,6 +168,16 @@ func (w *World) posterURL(t *testing.T) string {
 		method := r.URL.Path[1:]
 		f.Calls[method]++
 		rw.Header().Set("Content-Type", "application/json")
+		if method == "api/v2/auth/access_token" { // OAuth: code -> token (hujjat: start/authApi)
+			if r.Method != http.MethodPost || r.ParseForm() != nil || r.PostForm.Get("application_id") != PosterAppID ||
+				r.PostForm.Get("application_secret") != PosterAppSecret || r.PostForm.Get("grant_type") != "authorization_code" ||
+				r.PostForm.Get("code") != PosterOAuthCode {
+				_ = json.NewEncoder(rw).Encode(map[string]any{"code": 40, "error_type": "auth", "error_message": "invalid code"})
+				return
+			}
+			_ = json.NewEncoder(rw).Encode(map[string]any{"access_token": PosterToken, "account_number": "123456"})
+			return
+		}
 		if r.URL.Query().Get("token") != PosterToken {
 			_ = json.NewEncoder(rw).Encode(map[string]any{"error": 10, "message": "Invalid token"})
 			return

@@ -163,6 +163,8 @@ type Deps struct {
 	// MediaPublicBaseURL — `R2_PUBLIC_URL`. Saqlangan to'liq manzildan
 	// obyekt kalitini ajratish uchun kerak (`scenes.ObjectKey`).
 	MediaPublicBaseURL string
+	// KassaPublicURL — `PUBLIC_API_URL`: Poster OAuth havolasi shu manzilda.
+	KassaPublicURL string
 	// ScenesUnavailable — `R2_SCENES_BUCKET` BERILGAN, lekin unga
 	// kirib bo'lmadi (ko'pincha R2 tokenida shu bucket uchun ruxsat
 	// yo'q).
@@ -566,7 +568,7 @@ func (s *Server) Routes(allowedOrigins []string) http.Handler {
 	// xizmat ulanmagan bo'lsa kirishdan keyin 503.
 	(&flagshttp.HTTP{Auth: s.auth, AdminAction: s.adminAction, Flags: s.FlagsSvc}).RegisterFlagRoutes(mux)
 	(&listingshttp.HTTP{Auth: s.auth, AdminAction: s.adminAction, Flags: s.FlagsSvc, Svc: s.ListingsSvc}).Register(mux)
-	(&kassahttp.HTTP{Auth: s.auth, Flags: s.FlagsSvc, Svc: s.KassaSvc}).Register(mux)
+	(&kassahttp.HTTP{Auth: s.auth, Flags: s.FlagsSvc, Svc: s.KassaSvc, PublicURL: s.KassaPublicURL}).Register(mux)
 	// newmodule:routes
 	ordershttpH.RegisterPickupRoutes(mux)
 	(&tablebill.HTTP{Auth: s.auth, OrderRepo: s.OrderRepo, Payments: s.Payments, TableBillSvc: s.TableBillSvc, TableSvc: s.TableSvc}).RegisterTablebill(mux)

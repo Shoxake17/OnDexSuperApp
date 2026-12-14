@@ -203,7 +203,6 @@ func (s *Service) RunWebhooks(ctx context.Context) {
 // webhookWork — bitta restoran uchun bajariladigan ish.
 type webhookWork struct {
 	orders, menu, appRemoved bool
-	ids                      []int64
 }
 
 // ProcessWebhooks — navbatdagi voqealarni bajaradi. Bajarilganlar soni.

@@ -123,6 +123,7 @@ func TestModuleKassa(t *testing.T) {
 	kassaPOSSales(t, w)
 	kassaDineIn(t, w, base, byName["Kapuchino"]["id"].(string))
 	kassaMenuMaster(t, w, base)
+	kassaPosterApp(t, w, base)
 
 	w.Do(t, w.Owner, "DELETE", base+"/connect", nil).Expect(t, 204)
 	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 409)
