@@ -272,3 +272,50 @@ func (p *PGStore) OpenOrderPushes(ctx context.Context, restaurantID, provider st
 	return p.listPushes(ctx, `WHERE restaurant_id = $1 AND provider = $2 AND state = 'sent'
 		AND NOT done AND created_at >= $3`, restaurantID, provider, since)
 }
+
+func (p *PGStore) SavePOSSales(ctx context.Context, sales []POSSale) error {
+	if len(sales) == 0 {
+		return nil
+	}
+	b := &pgx.Batch{}
+	for _, s := range sales {
+		b.Queue(`INSERT INTO kassa.pos_sale (restaurant_id, provider, transaction_id, closed_at, service_mode,
+			cash_tiyin, card_tiyin, other_tiyin) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+			ON CONFLICT (restaurant_id, provider, transaction_id) DO UPDATE SET closed_at = EXCLUDED.closed_at,
+			    service_mode = EXCLUDED.service_mode, cash_tiyin = EXCLUDED.cash_tiyin,
+			    card_tiyin = EXCLUDED.card_tiyin, other_tiyin = EXCLUDED.other_tiyin`,
+			s.RestaurantID, s.Provider, s.TransactionID, s.ClosedAt, s.ServiceMode, s.CashTiyin, s.CardTiyin, s.OtherTiyin)
+	}
+	return p.pool.SendBatch(ctx, b).Close()
+}
+
+func (p *PGStore) POSSales(ctx context.Context, restaurantID, provider string, from, to time.Time) ([]POSSale, error) {
+	rows, err := p.pool.Query(ctx, `SELECT restaurant_id, provider, transaction_id, closed_at, service_mode,
+		cash_tiyin, card_tiyin, other_tiyin FROM kassa.pos_sale
+		WHERE restaurant_id = $1 AND provider = $2 AND closed_at >= $3 AND closed_at < $4
+		ORDER BY closed_at LIMIT 100000`, restaurantID, provider, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []POSSale
+	for rows.Next() {
+		var s POSSale
+		if err := rows.Scan(&s.RestaurantID, &s.Provider, &s.TransactionID, &s.ClosedAt, &s.ServiceMode,
+			&s.CashTiyin, &s.CardTiyin, &s.OtherTiyin); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func (p *PGStore) LatestPOSSale(ctx context.Context, restaurantID, provider string) (time.Time, error) {
+	var at *time.Time
+	err := p.pool.QueryRow(ctx, `SELECT max(closed_at) FROM kassa.pos_sale WHERE restaurant_id = $1 AND provider = $2`,
+		restaurantID, provider).Scan(&at)
+	if err != nil || at == nil {
+		return time.Time{}, err
+	}
+	return *at, nil
+}

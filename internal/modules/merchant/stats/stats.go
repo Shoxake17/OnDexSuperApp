@@ -338,6 +338,33 @@ type Result struct {
 	TopProductsTotal int          `json:"top_products_total"`
 	BusiestHours     *BusyHours   `json:"busiest_hours"`
 	BusiestWeekday   *BusyWeekday `json:"busiest_weekday"`
+	// POS — kassada (Poster'da) to'g'ridan-to'g'ri urilgan cheklar
+	// (ONDEXECOSY-680). OnDex buyurtmalariga QO'SHILMAYDI - alohida ko'rsatiladi;
+	// kassa ulanmagan bo'lsa yo'q.
+	POS *POS `json:"pos,omitempty"`
+}
+
+// POS — davrdagi kassa sotuvlari.
+type POS struct {
+	Provider     string   `json:"provider"`
+	Checks       int      `json:"checks"`
+	RevenueTiyin int64    `json:"revenue_tiyin"`
+	CashTiyin    int64    `json:"cash_tiyin"`
+	CardTiyin    int64    `json:"card_tiyin"`
+	OtherTiyin   int64    `json:"other_tiyin"`
+	Days         []POSDay `json:"days"`
+}
+
+// POSDay — bir kunlik kassa sotuvi (YYYY-MM-DD).
+type POSDay struct {
+	Date         string `json:"date"`
+	Checks       int    `json:"checks"`
+	RevenueTiyin int64  `json:"revenue_tiyin"`
+}
+
+// POSSource — kassa sotuvlari manbai: [from, to) davr; ulanmagan - (nil, nil).
+type POSSource interface {
+	POSStats(ctx context.Context, restaurantID string, from, to time.Time) (*POS, error)
 }
 
 // Compute — barcha ko'rsatkichlarni hisoblaydi. `rows` — ikkala davr

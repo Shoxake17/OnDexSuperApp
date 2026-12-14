@@ -16,6 +16,7 @@ import (
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/kassa"
 	"chustapp/internal/modules/media/images"
+	"chustapp/internal/modules/merchant/stats"
 	"chustapp/internal/modules/orders"
 	"chustapp/internal/modules/tablebill"
 )
@@ -256,6 +257,29 @@ func (k kassaOrders) Advance(ctx context.Context, orderID, to string) error {
 // Reject — Poster'da bekor qilindi: yangi buyurtma restoran nomidan rad
 // etiladi (to'lov servis ichida qaytariladi). Qabul qilinganini OnDex
 // qoidasi restoranga bekor qildirmaydi.
+// kassaPOS — statistika uchun kassa sotuvlari (ONDEXECOSY-680).
+type kassaPOS struct{ svc *kassa.Service }
+
+func (s *Server) posSource() stats.POSSource {
+	if s.KassaSvc == nil {
+		return nil
+	}
+	return kassaPOS{svc: s.KassaSvc}
+}
+
+func (k kassaPOS) POSStats(ctx context.Context, restaurantID string, from, to time.Time) (*stats.POS, error) {
+	p, err := k.svc.POSStatsFor(ctx, restaurantID, from, to)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	out := &stats.POS{Provider: p.Provider, Checks: p.Checks, RevenueTiyin: p.RevenueTiyin, CashTiyin: p.CashTiyin,
+		CardTiyin: p.CardTiyin, OtherTiyin: p.OtherTiyin, Days: make([]stats.POSDay, 0, len(p.Days))}
+	for _, d := range p.Days {
+		out.Days = append(out.Days, stats.POSDay{Date: d.Date, Checks: d.Checks, RevenueTiyin: d.RevenueTiyin})
+	}
+	return out, nil
+}
+
 func (k kassaOrders) DineInPayment(ctx context.Context, orderID string) (kassa.DineInPayment, error) {
 	if k.s.TableBillSvc == nil {
 		return kassa.DineInPayment{}, nil

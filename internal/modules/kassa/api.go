@@ -177,6 +177,12 @@ type Store interface {
 	Connections(ctx context.Context, provider string) ([]Connection, error)
 	// SetAcceptIn — buyurtma qabul qilinadigan joy (ulanish yo'q bo'lsa ErrNotFound).
 	SetAcceptIn(ctx context.Context, restaurantID, provider, acceptIn string) error
+	// SavePOSSales — kassa sotuvlarini yozadi (takror - yangilanadi).
+	SavePOSSales(ctx context.Context, sales []POSSale) error
+	// POSSales — restoranning [from, to) da yopilgan kassa sotuvlari.
+	POSSales(ctx context.Context, restaurantID, provider string, from, to time.Time) ([]POSSale, error)
+	// LatestPOSSale — oxirgi import qilingan sotuv vaqti (yo'q - nol vaqt).
+	LatestPOSSale(ctx context.Context, restaurantID, provider string) (time.Time, error)
 	// SetMenuMaster — menyu manbai (ulanish yo'q bo'lsa ErrNotFound).
 	SetMenuMaster(ctx context.Context, restaurantID, provider, menuMaster string) error
 
@@ -205,3 +211,17 @@ var (
 	// ErrSpot — tanlangan filial Poster akkauntida yo'q.
 	ErrSpot = errors.New("bu filial Poster akkauntida topilmadi")
 )
+
+// POSSale (ONDEXECOSY-680) — kassada (Poster'da) to'g'ridan-to'g'ri urilgan
+// va yopilgan chek. OnDex buyurtmasidan ochilgan cheklar kirmaydi (ular
+// OnDex statistikasida bor - ikki marta sanalmasin).
+type POSSale struct {
+	RestaurantID  string
+	Provider      string
+	TransactionID string
+	ClosedAt      time.Time
+	ServiceMode   int
+	CashTiyin     int64
+	CardTiyin     int64
+	OtherTiyin    int64
+}

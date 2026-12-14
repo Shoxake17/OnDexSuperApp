@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"chustapp/internal/modules/kassa"
+	"chustapp/internal/modules/merchant/stats"
 )
 
 // kassa (ONDEXECOSY-232): Poster integratsiyasi.
@@ -119,6 +120,7 @@ func TestModuleKassa(t *testing.T) {
 		t.Fatalf("narx o'zgarishi va yo'qolgan taom: %+v", sr)
 	}
 
+	kassaPOSSales(t, w)
 	kassaDineIn(t, w, base, byName["Kapuchino"]["id"].(string))
 	kassaMenuMaster(t, w, base)
 
@@ -504,5 +506,36 @@ func kassaDineIn(t *testing.T, w *World, base, productID string) {
 	}
 	if total := int64(o["total_tiyin"].(float64)); sum != total {
 		t.Fatalf("stol cheki summasi %d, OnDex %d", sum, total)
+	}
+}
+
+// kassaPOSSales (ONDEXECOSY-680): kassada urilgan yopiq cheklar restoran
+// statistikasida "pos" bo'limida; OnDex buyurtmasidan ochilgan chek va
+// boshqa filial cheki kirmaydi; takror import ikki marta sanamaydi; OnDex
+// buyurtmalari ko'rsatkichlariga qo'shilmaydi.
+func kassaPOSSales(t *testing.T, w *World) {
+	t.Helper()
+	ctx := context.Background()
+	now := w.now()
+	w.Poster.AddPOSCheck("501", "1", now.Add(-time.Hour), 5000000, 0, "")
+	w.Poster.AddPOSCheck("502", "1", now.Add(-30*time.Minute), 0, 3250000, "stol 3")
+	w.Poster.AddPOSCheck("503", "1", now.Add(-20*time.Minute), 1000000, 0, "OnDex #1 | OnDex'da qabul qilingan")
+	w.Poster.AddPOSCheck("504", "2", now.Add(-10*time.Minute), 7000000, 0, "")
+	for range 2 {
+		if _, err := w.api.KassaSvc.ImportPOS(ctx, RestA); err != nil {
+			t.Fatalf("kassa sotuvlari: %v", err)
+		}
+	}
+	day := now.In(stats.Location).Format("2006-01-02")
+	var res stats.Result
+	w.Do(t, w.Owner, "GET", "/restaurants/"+RestA+"/stats?from="+day+"&to="+day, nil).Expect(t, 200).JSON(t, &res)
+	if res.POS == nil || res.POS.Checks != 2 || res.POS.RevenueTiyin != 8250000 || res.POS.CashTiyin != 5000000 ||
+		res.POS.CardTiyin != 3250000 || len(res.POS.Days) != 1 || res.POS.Days[0].Date != day {
+		t.Fatalf("statistikada kassa sotuvlari: %+v", res.POS)
+	}
+	var b stats.Result
+	w.Do(t, w.OwnerB, "GET", "/restaurants/"+RestB+"/stats?from="+day+"&to="+day, nil).Expect(t, 200).JSON(t, &b)
+	if b.POS != nil && b.POS.Checks != 0 {
+		t.Fatalf("B restoraniga A ning kassa sotuvlari tushmasligi kerak: %+v", b.POS)
 	}
 }

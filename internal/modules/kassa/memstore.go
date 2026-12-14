@@ -14,10 +14,11 @@ type MemStore struct {
 	maps   map[string]map[string]string
 	photos map[string]map[string]Photo
 	pushes map[string]OrderPush // provider\x00orderID
+	pos    map[string]POSSale   // restaurant\x00provider\x00transaction
 }
 
 func NewMemStore() *MemStore {
-	return &MemStore{conns: map[string]Connection{}, maps: map[string]map[string]string{}, photos: map[string]map[string]Photo{}, pushes: map[string]OrderPush{}}
+	return &MemStore{conns: map[string]Connection{}, maps: map[string]map[string]string{}, photos: map[string]map[string]Photo{}, pushes: map[string]OrderPush{}, pos: map[string]POSSale{}}
 }
 
 func key(restaurantID, provider string) string { return restaurantID + "\x00" + provider }
@@ -195,4 +196,38 @@ func (m *MemStore) SetMenuMaster(_ context.Context, restaurantID, provider, menu
 	c.MenuMaster = menuMaster
 	m.conns[k] = c
 	return nil
+}
+
+func (m *MemStore) SavePOSSales(_ context.Context, sales []POSSale) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range sales {
+		m.pos[s.RestaurantID+"\x00"+s.Provider+"\x00"+s.TransactionID] = s
+	}
+	return nil
+}
+
+func (m *MemStore) POSSales(_ context.Context, restaurantID, provider string, from, to time.Time) ([]POSSale, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []POSSale
+	for _, s := range m.pos {
+		if s.RestaurantID == restaurantID && s.Provider == provider && !s.ClosedAt.Before(from) && s.ClosedAt.Before(to) {
+			out = append(out, s)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ClosedAt.Before(out[j].ClosedAt) })
+	return out, nil
+}
+
+func (m *MemStore) LatestPOSSale(_ context.Context, restaurantID, provider string) (time.Time, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var at time.Time
+	for _, s := range m.pos {
+		if s.RestaurantID == restaurantID && s.Provider == provider && s.ClosedAt.After(at) {
+			at = s.ClosedAt
+		}
+	}
+	return at, nil
 }

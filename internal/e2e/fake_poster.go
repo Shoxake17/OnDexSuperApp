@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // PosterToken — soxta Poster qabul qiladigan yagona token.
@@ -26,6 +27,8 @@ type FakePoster struct {
 	Calls    map[string]int
 	// Incoming — Poster'ga tushgan onlayn buyurtmalar (so'rov tanasi + holat).
 	Incoming []map[string]any
+	// POSChecks — kassada urilgan yopiq cheklar (dash.getTransactions status=2).
+	POSChecks []map[string]any
 	// Categories — menyu kategoriyalari (ID = indeks + 1).
 	Categories []string
 	// Writes — menyuga yozuvlar ("menu.createProduct Nom").
@@ -60,6 +63,17 @@ func (f *FakePoster) SetPrice(name string, tiyin int64) {
 			p["spots"] = []map[string]any{{"spot_id": "1", "price": json.Number(itoa(tiyin)), "visible": "1"}}
 		}
 	}
+}
+
+// AddPOSCheck — kassada chek urildi va yopildi (pul tiyinda, hujjatdagidek).
+func (f *FakePoster) AddPOSCheck(id, spot string, closed time.Time, cash, card int64, comment string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.POSChecks = append(f.POSChecks, map[string]any{
+		"transaction_id": id, "spot_id": spot, "status": "2", "date_close": itoa(closed.UnixMilli()),
+		"service_mode": "1", "payed_cash": itoa(cash), "payed_card": itoa(card), "payed_third_party": "0",
+		"payed_bonus": "0", "transaction_comment": comment,
+	})
 }
 
 // AddProduct — Poster'da yangi taom qo'shildi.
@@ -232,6 +246,11 @@ func (f *FakePoster) serveChecks(rw http.ResponseWriter, r *http.Request, method
 		_ = json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"id": n, "status": 1}})
 	case "dash.getTransactions":
 		out := []map[string]any{}
+		if r.URL.Query().Get("status") == "2" { // yopilgan cheklar (kassa sotuvlari)
+			out = append(out, f.POSChecks...)
+			_ = json.NewEncoder(rw).Encode(map[string]any{"response": out})
+			return true
+		}
 		for _, c := range f.Checks {
 			out = append(out, map[string]any{"transaction_id": c["transaction_id"], "status": itoa(int64(c["check_status"].(int))),
 				"processing_status": itoa(int64(c["stage"].(int))), "transaction_comment": c["comment"]})

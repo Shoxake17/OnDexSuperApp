@@ -406,6 +406,7 @@ func (s *Service) SyncAll(ctx context.Context) int {
 			slog.Warn("kassa: avtomatik sinxron xato", "restaurant", c.RestaurantID, "err", err)
 		} else {
 			n++
+			s.importPOSLogged(cctx, c.RestaurantID)
 		}
 		cancel()
 	}

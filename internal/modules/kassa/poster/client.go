@@ -863,3 +863,54 @@ func (p Product) SpotState() (map[string]int64, map[string]bool) {
 	}
 	return price, vis
 }
+
+// ClosedTx — yopilgan chek (dash.getTransactions status=2). Pul TIYINDA.
+type ClosedTx struct {
+	ID          flexString `json:"transaction_id"`
+	SpotID      flexString `json:"spot_id"`
+	DateClose   flexString `json:"date_close"`
+	ServiceMode flexString `json:"service_mode"`
+	PayedCash   flexString `json:"payed_cash"`
+	PayedCard   flexString `json:"payed_card"`
+	PayedThird  flexString `json:"payed_third_party"`
+	PayedBonus  flexString `json:"payed_bonus"`
+	Comment     string     `json:"transaction_comment"`
+}
+
+func i64(f flexString) int64 {
+	n, err := strconv.ParseInt(string(f), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// Closed — yopilish vaqti (unix soniya yoki millisoniya; 0 - nol vaqt).
+func (t ClosedTx) Closed() time.Time {
+	n := i64(t.DateClose)
+	switch {
+	case n <= 0:
+		return time.Time{}
+	case n > 1e12:
+		return time.UnixMilli(n).UTC()
+	}
+	return time.Unix(n, 0).UTC()
+}
+
+// Money — naqd, karta va boshqa (bonus, uchinchi tomon) to'lovlar, tiyinda.
+func (t ClosedTx) Money() (cash, card, other int64) {
+	return i64(t.PayedCash), i64(t.PayedCard), i64(t.PayedThird) + i64(t.PayedBonus)
+}
+
+// ClosedTransactions — [from, to] kunlaridagi yopilgan cheklar.
+func (c *Client) ClosedTransactions(ctx context.Context, from, to time.Time) ([]ClosedTx, error) {
+	q := url.Values{}
+	q.Set("dateFrom", from.Format("20060102"))
+	q.Set("dateTo", to.Format("20060102"))
+	q.Set("status", "2")
+	var out []ClosedTx
+	if err := c.get(ctx, "dash.getTransactions", q, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}

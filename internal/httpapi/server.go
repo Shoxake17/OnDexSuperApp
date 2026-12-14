@@ -545,7 +545,7 @@ func (s *Server) Routes(allowedOrigins []string) http.Handler {
 	s.trackinghttpH.RegisterTrackingRoutes(mux)
 	voicehttpH := &voicehttp.HTTP{Auth: s.auth, OrderSvc: s.OrderSvc, RestaurantFor: s.trackinghttpH.RestaurantFor, Voice: s.Voice}
 	voicehttpH.RegisterVoiceRoutes(mux)
-	statshttpH := &statshttp.HTTP{Auth: s.auth, Cache: s.Cache, CatalogRepo: s.CatalogRepo, HistoryLimiter: s.historyLimiter, HistorySource: s.HistorySource, RestaurantOrderViews: s.restaurantOrderViews, StatsLimiter: s.statsLimiter, StatsSource: s.StatsSource}
+	statshttpH := &statshttp.HTTP{Auth: s.auth, Cache: s.Cache, CatalogRepo: s.CatalogRepo, HistoryLimiter: s.historyLimiter, HistorySource: s.HistorySource, RestaurantOrderViews: s.restaurantOrderViews, StatsLimiter: s.statsLimiter, StatsSource: s.StatsSource, POSSource: s.posSource()}
 	statshttpH.RegisterStatsRoutes(mux)
 	financehttpH := &financehttp.HTTP{Auth: s.auth, Cache: s.Cache, CatalogRepo: s.CatalogRepo, DropRestaurantsCache: s.dropRestaurantsCache, MC: s.MC}
 	financehttpH.RegisterFinanceRoutes(mux)
