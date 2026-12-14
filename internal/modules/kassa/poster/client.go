@@ -208,6 +208,24 @@ type Spot struct {
 	Name string `json:"spot_name"`
 }
 
+// Promotion — clients.getPromotions elementi (faqat ko'rsatish uchun).
+type Promotion struct {
+	ID        flexString `json:"promotion_id"`
+	Name      string     `json:"name"`
+	DateStart string     `json:"date_start"`
+	DateEnd   string     `json:"date_end"`
+	AutoApply flexString `json:"auto_apply"`
+}
+
+// Promotions — clients.getPromotions.
+func (c *Client) Promotions(ctx context.Context) ([]Promotion, error) {
+	var out []Promotion
+	if err := c.get(ctx, "clients.getPromotions", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // Spots — access.getSpots. Tokenni tekshirish uchun ham ishlatiladi.
 func (c *Client) Spots(ctx context.Context) ([]Spot, error) {
 	var out []Spot

@@ -27,6 +27,7 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
   bool _disabled = false; // flag o'chiq (404)
   final _token = TextEditingController();
   String _spotId = '';
+  Future<List<Map<String, dynamic>>>? _promos;
 
   @override
   void initState() {
@@ -562,6 +563,59 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
           c['app_linked'] == true
               ? 'yoqilgan${_hookAt(c)}'
               : 'o\'chiq - o\'zgarishlar har $every daqiqada keladi',
+        ),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('Poster aksiyalari'),
+          subtitle: const Text(
+            'Faqat ko\'rish uchun: aksiyalar Poster kassasida qo\'llanadi. '
+            'OnDex buyurtmasiga chegirma OnDex menyusida beriladi.',
+          ),
+          onExpansionChanged: (open) {
+            if (open && _promos == null) {
+              setState(() => _promos = api.posterPromotions());
+            }
+          },
+          children: [
+            FutureBuilder<List<Map<String, dynamic>>>(
+              future: _promos,
+              builder: (context, snap) {
+                if (snap.connectionState != ConnectionState.done) {
+                  return const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: CircularProgressIndicator(),
+                  );
+                }
+                if (snap.hasError) {
+                  return Text('Yuklanmadi: ${snap.error}');
+                }
+                final list = snap.data ?? const [];
+                if (list.isEmpty) {
+                  return const ListTile(title: Text('Poster\'da aksiya yo\'q'));
+                }
+                return Column(
+                  children: [
+                    for (final p in list)
+                      ListTile(
+                        dense: true,
+                        leading: Icon(
+                          p['active'] == true
+                              ? Icons.local_offer_rounded
+                              : Icons.history_rounded,
+                        ),
+                        title: Text(p['name'] as String? ?? ''),
+                        subtitle: Text([
+                          p['active'] == true ? 'faol' : 'nofaol',
+                          if ((p['date_end'] as String? ?? '').isNotEmpty)
+                            '${p['date_end']} gacha',
+                          if (p['auto_apply'] == true) 'avtomatik',
+                        ].join(' · ')),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
         ),
         if (c['menu_master'] != 'ondex')
           SwitchListTile(

@@ -96,6 +96,14 @@ class RestaurantApi extends ApiClient {
 
   Future<void> posterDisconnect() => send('DELETE', '/v2/kassa/poster/connect');
 
+  /// Poster aksiyalari (faqat ko'rish; Poster kassasida qo'llanadi).
+  Future<List<Map<String, dynamic>>> posterPromotions() async =>
+      (((await send('GET', '/v2/kassa/poster/promotions') as Map)['items']
+                  as List?) ??
+              const [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+
   /// Poster ombor qoldig'i tugagan tovar OnDex'da avtomatik "mavjud emas".
   Future<void> posterSetStockSync(bool enabled) =>
       send('PUT', '/v2/kassa/poster/stock-sync', {'enabled': enabled});

@@ -205,6 +205,8 @@ func (s *Service) RunWebhooks(ctx context.Context) {
 // webhookWork — bitta restoran uchun bajariladigan ish.
 type webhookWork struct {
 	orders, menu, appRemoved bool
+	// P6: kassa apparati, xodim, ulangan filial o'zgardi / o'chirildi.
+	devices, staff, spotChanged, spotRemoved bool
 }
 
 // ObjStock — ombor qoldig'i o'zgardi (har sotuvda keladi - faqat StockSync yoqilganda ishlanadi).
@@ -252,6 +254,16 @@ func (s *Service) ProcessWebhooks(ctx context.Context) int {
 				w.menu = true
 			case ev.Object == ObjApplication && ev.Action == "removed":
 				w.appRemoved = true
+			case ev.Object == ObjRegister:
+				w.devices = true
+			case ev.Object == ObjWaiter:
+				w.staff = true
+			case ev.Object == ObjSpot && ev.ObjectID == c.SpotID:
+				if ev.Action == "removed" {
+					w.spotRemoved = true
+				} else {
+					w.spotChanged = true
+				}
 			}
 		}
 		done = append(done, ev.ID)
@@ -287,6 +299,7 @@ func (s *Service) applyWebhookWork(ctx context.Context, c *Connection, w *webhoo
 		}
 		return
 	}
+	s.applyStructure(ctx, c, w)
 	if w.orders && s.ordersAllowed(ctx, c) {
 		cctx, cancel := context.WithTimeout(ctx, time.Minute)
 		if err := s.SyncOrders(cctx, c.RestaurantID); err != nil {

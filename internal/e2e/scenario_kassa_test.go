@@ -125,6 +125,7 @@ func TestModuleKassa(t *testing.T) {
 	kassaMenuMaster(t, w, base)
 	kassaPosterApp(t, w, base)
 	kassaStock(t, w, base)
+	kassaPromotionsAndStructure(t, w, base)
 
 	w.Do(t, w.Owner, "DELETE", base+"/connect", nil).Expect(t, 204)
 	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 409)

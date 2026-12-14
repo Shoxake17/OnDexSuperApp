@@ -158,6 +158,20 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 		}
 	}))
 
+	// ONDEXECOSY-688: Poster aksiyalari (faqat o'qish - panelda ko'rsatiladi).
+	mux.HandleFunc("GET /v2/kassa/poster/promotions", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, _, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		list, err := h.Svc.Promotions(r.Context(), rid)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": list})
+	}))
+
 	// ONDEXECOSY-687: tovar ombor qoldig'i tugasa taom "mavjud emas".
 	mux.HandleFunc("PUT /v2/kassa/poster/stock-sync", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
 		rid, _, ok := h.gate(w, r)
