@@ -106,6 +106,15 @@ type OrderPush struct {
 	// (chek yetkazilgach shu bilan yopiladi; 0 - eski yozuv, yopilmaydi).
 	Prepaid    bool  `json:"prepaid"`
 	TotalTiyin int64 `json:"total_tiyin"`
+	// DineIn — stol buyurtmasi: chek stol hisobi to'langanda yopiladi.
+	DineIn bool `json:"dine_in"`
+}
+
+// DineInPayment — stol hisobining to'lov holati (Orders.DineInPayment).
+type DineInPayment struct {
+	Paid          bool
+	CashTiyin     int64
+	CashlessTiyin int64
 }
 
 // OrderLine — buyurtma qatori.
@@ -133,6 +142,8 @@ type OrderInfo struct {
 	DiscountTiyin    int64
 	TotalTiyin       int64
 	Prepaid          bool // karta/hamyon bilan to'langan (yoki ushlab turilgan)
+	// TableLabel — stol buyurtmasida stol nomi ("5", "VIP-2").
+	TableLabel string
 	// AwaitingPayment — onlayn to'lov hali o'tmagan: yuborilmaydi (to'langach yuboriladi).
 	AwaitingPayment bool
 	CreatedAt       time.Time
@@ -152,6 +163,9 @@ type Orders interface {
 	// Reject — buyurtma hali "created" bo'lsa rad etadi (to'lov qaytariladi);
 	// aks holda ErrNotAllowed.
 	Reject(ctx context.Context, orderID string) error
+	// DineInPayment — stol buyurtmasi hisobining to'lov holati (hisobga
+	// hali bog'lanmagan bo'lsa Paid=false, xato emas).
+	DineInPayment(ctx context.Context, orderID string) (DineInPayment, error)
 }
 
 // ErrNotAllowed — OnDex qoidasi bu o'tishga ruxsat bermaydi.
@@ -262,7 +276,19 @@ func (s *Service) SyncOrders(ctx context.Context, restaurantID string) error {
 }
 
 func pushable(o *OrderInfo, acceptIn string) bool {
-	if o.Type != "delivery" && o.Type != "pickup" || o.AwaitingPayment {
+	if o.AwaitingPayment {
+		return false
+	}
+	if o.Type == "dine_in" {
+		// ONDEXECOSY-679: stol buyurtmasi qabul qilingach (ofitsiant/restoran)
+		// Poster'da stol cheki bo'ladi - qabul OnDex'da bo'lgani uchun har doim.
+		switch o.Status {
+		case "accepted", "preparing", "ready", "served":
+			return true
+		}
+		return false
+	}
+	if o.Type != "delivery" && o.Type != "pickup" {
 		return false
 	}
 	if acceptIn == AcceptInOnDex {
@@ -321,7 +347,7 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 			}
 		}
 		// Oldingi urinish javobsiz qolgan bo'lishi mumkin: avval Poster'da qidiramiz.
-		if conn.AcceptIn == AcceptInOnDex {
+		if conn.AcceptIn == AcceptInOnDex || o.Type == "dine_in" {
 			if tx := s.findCheck(ctx, cl, o); tx != "" {
 				p.State, p.PosterStatus, p.LastError = PushSent, poster.IncomingAccepted, ""
 				p.TransactionID, p.CheckStatus, p.PosterStage = tx, poster.CheckOpen, poster.StageOpen
@@ -350,7 +376,7 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 		prods = append(prods, poster.IncomingProduct{ProductID: ext, Count: l.Qty, Price: l.PriceTiyin})
 	}
 	prods = SpreadDiscount(prods, orderDiscount(o))
-	p.Prepaid, p.TotalTiyin = o.Prepaid, o.TotalTiyin
+	p.Prepaid, p.TotalTiyin, p.DineIn = o.Prepaid, o.TotalTiyin, o.Type == "dine_in"
 	note := ""
 	if len(unmapped) > 0 {
 		note = "Poster menyusida yo'q: " + strings.Join(unmapped, ", ")
@@ -362,36 +388,8 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 		return
 	}
 
-	var (
-		externalID, tx string
-		status         int
-	)
-	if conn.AcceptIn == AcceptInOnDex {
-		courier := ""
-		if o.Type == "delivery" {
-			courier = s.posterCourier(ctx, cl, conn)
-			if courier == "" {
-				note = appendNote(note, "Poster'da kuryer xodimi yo'q - \"yo'lda\"/\"yetkazildi\" chekka yozilmaydi")
-				p.Warning = note
-			}
-		}
-		req := BuildOrder(o, conn.SpotID, courier, prods)
-		if note != "" {
-			req.Comment = appendNote(req.Comment, note)
-		}
-		tx, err = cl.CreateOrder(ctx, req)
-		status = poster.IncomingAccepted
-	} else {
-		req := BuildIncoming(o, conn.SpotID)
-		req.Products = prods
-		if note != "" {
-			req.Comment = appendNote(req.Comment, note)
-		}
-		var res *poster.IncomingOrder
-		if res, err = cl.CreateIncomingOrder(ctx, req); err == nil {
-			externalID, status = res.OrderID(), res.StatusCode()
-		}
-	}
+	var direct = conn.AcceptIn == AcceptInOnDex || p.DineIn
+	externalID, tx, status, err := s.sendOrder(ctx, cl, conn, o, p, prods, note, direct)
 	p.UpdatedAt = s.d.Now()
 	if err != nil {
 		perr := mapPosterErr(err)
@@ -409,6 +407,45 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 	p.Attempts++
 	s.savePush(ctx, p)
 	slog.Info("kassa: buyurtma Poster'ga yuborildi", "order", o.ID, "poster_order", p.ExternalID, "check", p.TransactionID)
+}
+
+// sendOrder — buyurtmani Poster'ga yozadi: to'g'ridan-to'g'ri chek (OnDex'da
+// qabul / stol buyurtmasi) yoki onlayn buyurtma (Poster'da qabul).
+func (s *Service) sendOrder(ctx context.Context, cl *poster.Client, conn *Connection, o *OrderInfo, p *OrderPush,
+	prods []poster.IncomingProduct, note string, direct bool) (externalID, tx string, status int, err error) {
+	if !direct {
+		req := BuildIncoming(o, conn.SpotID)
+		req.Products = prods
+		if note != "" {
+			req.Comment = appendNote(req.Comment, note)
+		}
+		res, err := cl.CreateIncomingOrder(ctx, req)
+		if err != nil {
+			return "", "", 0, err
+		}
+		return res.OrderID(), "", res.StatusCode(), nil
+	}
+	courier := ""
+	if o.Type == "delivery" {
+		if courier = s.posterCourier(ctx, cl, conn); courier == "" {
+			note = appendNote(note, "Poster'da kuryer xodimi yo'q - \"yo'lda\"/\"yetkazildi\" chekka yozilmaydi")
+			p.Warning = note
+		}
+	}
+	req := BuildOrder(o, conn.SpotID, courier, prods)
+	if p.DineIn && o.TableLabel != "" {
+		if id, terr := cl.TableFor(ctx, conn.SpotID, o.TableLabel); terr == nil && id > 0 {
+			req.TableID = id
+		} else {
+			note = appendNote(note, "Poster'da \""+o.TableLabel+"\" stoli topilmadi - chek stolsiz")
+			p.Warning = note
+		}
+	}
+	if note != "" {
+		req.Comment = appendNote(req.Comment, note)
+	}
+	tx, err = cl.CreateOrder(ctx, req)
+	return "", tx, poster.IncomingAccepted, err
 }
 
 // couriers — restoran -> Poster kuryer xodim ID'si (faqat topilgani keshlanadi:
@@ -571,6 +608,11 @@ func BuildOrder(o *OrderInfo, spotID, courierID string, prods []poster.IncomingP
 	}
 	comment := orderMarker + o.Number + " | OnDex'da qabul qilingan"
 	switch o.Type {
+	case "dine_in":
+		req.ServiceMode = poster.ServiceDineIn
+		if o.TableLabel != "" {
+			comment = appendNote(comment, "Stol "+o.TableLabel)
+		}
 	case "delivery":
 		req.ServiceMode = poster.ServiceDelivery
 		req.Delivery = &poster.OrderDelivery{DeliveryPrice: float64(o.DeliveryFeeTiyin) / 100}

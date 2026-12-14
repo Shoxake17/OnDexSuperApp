@@ -119,6 +119,7 @@ func TestModuleKassa(t *testing.T) {
 		t.Fatalf("narx o'zgarishi va yo'qolgan taom: %+v", sr)
 	}
 
+	kassaDineIn(t, w, base, byName["Kapuchino"]["id"].(string))
 	kassaMenuMaster(t, w, base)
 
 	w.Do(t, w.Owner, "DELETE", base+"/connect", nil).Expect(t, 204)
@@ -452,4 +453,56 @@ func kassaMenuMaster(t *testing.T, w *World, base string) {
 	}
 
 	w.Do(t, w.Owner, "PUT", base+"/menu-master", map[string]any{"menu_master": "poster"}).Expect(t, 204)
+}
+
+// kassaDineIn (ONDEXECOSY-679): QR stol buyurtmasi qabul qilingach Poster'da
+// shu raqamli stolga chek (serviceMode 1) ochiladi; berilgach ham stol
+// hisobi to'lanmaguncha ochiq; ofitsiant naqd yopgach chek naqd yopiladi.
+func kassaDineIn(t *testing.T, w *World, base, productID string) {
+	t.Helper()
+	ctx := context.Background()
+	svc := w.api.KassaSvc
+	tb := w.Do(t, w.Owner, "POST", "/restaurants/"+RestA+"/tables",
+		map[string]any{"label": "4", "zone": "Zal", "kind": "table", "capacity": 4}).Expect(t, 201).Map(t)
+	token, _ := tb["qr_token"].(string)
+	before := len(w.Poster.CreatedChecks())
+	w.Advance(time.Second)
+	o := w.Do(t, w.Customer, "POST", "/orders", map[string]any{
+		"items": []map[string]any{{"product_id": productID, "qty": 2}}, "table_token": token,
+		"party_size": 2, "payment_method": "cash", "idempotency_key": "e2e-kassa-dinein",
+	}).Expect(t, 201).Map(t)
+	oid, _ := o["id"].(string)
+	svc.SyncOrdersAll(ctx)
+	if c := len(w.Poster.CreatedChecks()); c != before {
+		t.Fatalf("qabul qilinmagan stol buyurtmasi chek bo'lmasligi kerak: %d", c-before)
+	}
+	w.Accept(t, oid)
+	svc.SyncOrdersAll(ctx)
+	cks := w.Poster.CreatedChecks()
+	if len(cks) != before+1 {
+		t.Fatalf("stol buyurtmasi chek bo'lishi kerak: %d", len(cks)-before)
+	}
+	ch := cks[len(cks)-1]
+	if ch["serviceMode"] != float64(1) || ch["tableId"] != float64(31) || ch["delivery"] != nil {
+		t.Fatalf("stol cheki: %+v", ch)
+	}
+	for _, to := range []string{"preparing", "ready", "served"} {
+		w.Transition(t, w.Owner, oid, to)
+	}
+	svc.SyncOrdersAll(ctx)
+	if c := w.Poster.CreatedChecks()[len(cks)-1]; c["check_status"] != 1 {
+		t.Fatalf("hisob to'lanmaguncha stol cheki ochiq qolishi kerak: %+v", c)
+	}
+	v := w.Do(t, w.Customer, "GET", "/tables/bill?token="+token, nil).Expect(t, 200).Map(t)
+	billID := v["bill"].(map[string]any)["id"].(string)
+	w.Do(t, w.Owner, "POST", "/bills/"+billID+"/close", map[string]any{"method": "cash"}).Expect(t, 200)
+	svc.SyncOrdersAll(ctx)
+	c := w.Poster.CreatedChecks()[len(cks)-1]
+	sum := checkSumTiyin(c)
+	if want := fmt.Sprintf("%d.%02d", sum/100, sum%100); c["check_status"] != 2 || c["payed_cash"] != want || c["payed_card"] != "0.00" {
+		t.Fatalf("stol cheki naqd %s bilan yopilishi kerak: %+v", want, c)
+	}
+	if total := int64(o["total_tiyin"].(float64)); sum != total {
+		t.Fatalf("stol cheki summasi %d, OnDex %d", sum, total)
+	}
 }

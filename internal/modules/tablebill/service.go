@@ -439,3 +439,40 @@ func (s *Service) Tips(ctx context.Context, restaurantID string, from, to time.T
 	}
 	return out, err
 }
+
+// Settlement — stol buyurtmasi hisobining to'lov holati (kassa: Poster
+// chekini yopish uchun). Naqd - xodim naqd qabul qilgani; qolgani (ilova
+// kartasi, terminal, zaklad) - naqdsiz.
+type Settlement struct {
+	Paid          bool
+	CashTiyin     int64
+	CashlessTiyin int64
+}
+
+// SettlementOf — buyurtma hisobga bog'lanmagan bo'lsa ErrNotFound.
+func (s *Service) SettlementOf(ctx context.Context, orderID string) (*Settlement, error) {
+	billID, err := s.d.Store.BillOf(ctx, orderID)
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.d.Store.Get(ctx, billID)
+	if err != nil {
+		return nil, err
+	}
+	out := &Settlement{Paid: b.Status == StatusPaid, CashlessTiyin: b.DepositTiyin}
+	shares, err := s.d.Store.Shares(ctx, billID)
+	if err != nil {
+		return nil, err
+	}
+	for _, sh := range shares {
+		if sh.Status != SharePaid {
+			continue
+		}
+		if sh.Method == MethodCash {
+			out.CashTiyin += sh.AmountTiyin
+		} else {
+			out.CashlessTiyin += sh.AmountTiyin
+		}
+	}
+	return out, nil
+}

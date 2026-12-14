@@ -17,6 +17,7 @@ import (
 	"chustapp/internal/modules/kassa"
 	"chustapp/internal/modules/media/images"
 	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/tablebill"
 )
 
 // kassaMenu — kassa modulining Menu porti katalog ustida (kompozitsiya
@@ -126,7 +127,8 @@ func (k kassaOrders) Recent(ctx context.Context, restaurantID string, since time
 			DeliveryFeeTiyin: o.DeliveryFeeTiyin, DiscountTiyin: o.DiscountTiyin, TotalTiyin: o.TotalTiyin,
 			Prepaid: (o.PaymentMethod == orders.PaymentCard || o.PaymentMethod == orders.PaymentWallet) &&
 				(o.PaymentState == orders.PaymentHeld || o.PaymentState == orders.PaymentPaid),
-			CreatedAt: o.CreatedAt,
+			CreatedAt:  o.CreatedAt,
+			TableLabel: o.TableLabel,
 		}
 		online := o.PaymentMethod == orders.PaymentCard || o.PaymentMethod == orders.PaymentWallet
 		info.AwaitingPayment = online && !info.Prepaid
@@ -254,6 +256,20 @@ func (k kassaOrders) Advance(ctx context.Context, orderID, to string) error {
 // Reject — Poster'da bekor qilindi: yangi buyurtma restoran nomidan rad
 // etiladi (to'lov servis ichida qaytariladi). Qabul qilinganini OnDex
 // qoidasi restoranga bekor qildirmaydi.
+func (k kassaOrders) DineInPayment(ctx context.Context, orderID string) (kassa.DineInPayment, error) {
+	if k.s.TableBillSvc == nil {
+		return kassa.DineInPayment{}, nil
+	}
+	st, err := k.s.TableBillSvc.SettlementOf(ctx, orderID)
+	if errors.Is(err, tablebill.ErrNotFound) {
+		return kassa.DineInPayment{}, nil // hali hisobga bog'lanmagan
+	}
+	if err != nil {
+		return kassa.DineInPayment{}, err
+	}
+	return kassa.DineInPayment{Paid: st.Paid, CashTiyin: st.CashTiyin, CashlessTiyin: st.CashlessTiyin}, nil
+}
+
 func (k kassaOrders) Reject(ctx context.Context, orderID string) error {
 	if k.s.OrderSvc == nil {
 		return errNoOrders

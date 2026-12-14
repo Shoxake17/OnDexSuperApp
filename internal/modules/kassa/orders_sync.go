@@ -111,7 +111,7 @@ func (s *Service) syncOne(ctx context.Context, cl *poster.Client, conn *Connecti
 		return
 	}
 	// OnDex buyurtmasi Poster'dan tashqari yakunlangan (OnDex'da rad etildi va h.k.).
-	if ondexTerminal(st) && st != "delivered" {
+	if ondexTerminal(st) && st != "delivered" && (st != "served" || !p.DineIn) {
 		switch {
 		case p.PosterStatus <= 0:
 			p.Warning = appendNote(p.Warning, "OnDex'da yakunlandi ("+st+") — Poster'dagi onlayn buyurtmani qo'lda bekor qiling")
@@ -127,7 +127,40 @@ func (s *Service) syncOne(ctx context.Context, cl *poster.Client, conn *Connecti
 	if st, stop = s.syncCheck(ctx, cl, p, st, lookups); stop {
 		return
 	}
+	if p.DineIn {
+		s.syncDineIn(ctx, cl, conn, p, st)
+		return
+	}
 	s.syncDelivery(ctx, cl, conn, p, st)
+}
+
+// syncDineIn (ONDEXECOSY-679) — stol buyurtmasi berildi (served) va stol
+// hisobi to'liq to'landi: chek naqd/naqdsiz ulush bo'yicha yopiladi.
+func (s *Service) syncDineIn(ctx context.Context, cl *poster.Client, conn *Connection, p *OrderPush, st string) {
+	checkOpen := p.CheckStatus != poster.CheckClosed && p.CheckStatus != poster.CheckRemoved
+	if !checkOpen || p.TransactionID == "" {
+		p.Done = st == "served"
+		return
+	}
+	if st != "served" || p.TotalTiyin <= 0 {
+		return
+	}
+	pay, err := s.d.Orders.DineInPayment(ctx, p.OrderID)
+	if err != nil {
+		slog.Warn("kassa: stol hisobi o'qilmadi", "order", p.OrderID, "err", err)
+		return
+	}
+	if !pay.Paid {
+		return // hisob hali to'lanmagan - keyingi aylanishda
+	}
+	p.Done = s.closeCheck(ctx, cl, conn, p, func(sum int64) (int64, int64) {
+		all := pay.CashTiyin + pay.CashlessTiyin
+		if all <= 0 {
+			return 0, sum
+		}
+		cash := sum * pay.CashTiyin / all
+		return cash, sum - cash
+	})
 }
 
 // syncIncoming — onlayn buyurtma: qabul (chek ID'si bilan) yoki bekor.
@@ -239,7 +272,12 @@ func (s *Service) syncDelivery(ctx context.Context, cl *poster.Client, conn *Con
 	case p.PushedStage >= poster.StageDelivered:
 		// ONDEXECOSY-677: yetkazildi - chek to'lov bilan yopiladi (eski yozuvda
 		// summa yo'q - avvalgidek ochiq qoladi, kassir yopadi).
-		p.Done = p.TotalTiyin <= 0 || s.closeCheck(ctx, cl, conn, p)
+		p.Done = p.TotalTiyin <= 0 || s.closeCheck(ctx, cl, conn, p, func(sum int64) (int64, int64) {
+			if p.Prepaid {
+				return 0, sum
+			}
+			return sum, 0
+		})
 	}
 }
 
@@ -247,7 +285,8 @@ func (s *Service) syncDelivery(ctx context.Context, cl *poster.Client, conn *Con
 // karta, aks holda naqd (kuryer olgan). Summa Poster chekining O'Z summasi
 // (chek muvozanatda qoladi); OnDex jamidan farq qilsa ogohlantirish.
 // false - tarmoq xatosi (keyingi aylanishda qayta).
-func (s *Service) closeCheck(ctx context.Context, cl *poster.Client, conn *Connection, p *OrderPush) bool {
+func (s *Service) closeCheck(ctx context.Context, cl *poster.Client, conn *Connection, p *OrderPush,
+	split func(sum int64) (cash, card int64)) bool {
 	tx, err := cl.Transaction(ctx, p.TransactionID)
 	if err == nil && tx.StatusCode() != poster.CheckOpen {
 		p.CheckStatus, p.PosterStage = tx.StatusCode(), tx.Stage() // kassir o'zi yopgan/o'chirgan
@@ -267,11 +306,7 @@ func (s *Service) closeCheck(ctx context.Context, cl *poster.Client, conn *Conne
 			sum = ps
 		}
 		req := poster.CloseRequest{SpotID: conn.SpotID, TabletID: tabletID, TransactionID: p.TransactionID}
-		if p.Prepaid {
-			req.CardTiyin = sum
-		} else {
-			req.CashTiyin = sum
-		}
+		req.CashTiyin, req.CardTiyin = split(sum)
 		err = cl.CloseTransaction(ctx, req)
 	}
 	var apiErr *poster.APIError
@@ -279,7 +314,7 @@ func (s *Service) closeCheck(ctx context.Context, cl *poster.Client, conn *Conne
 	case err == nil:
 		p.CheckStatus, p.PosterStage = poster.CheckClosed, poster.StageClosed
 		slog.Info("kassa: yetkazilgan buyurtma cheki Poster'da yopildi", "order", p.OrderID, "check", p.TransactionID,
-			"prepaid", p.Prepaid, "sum", sum)
+			"prepaid", p.Prepaid, "dine_in", p.DineIn, "sum", sum)
 		return true
 	case errors.As(err, &apiErr):
 		p.Warning = appendNote(p.Warning, "Poster cheki yopilmadi: "+apiErr.Message+" - kassada yoping")

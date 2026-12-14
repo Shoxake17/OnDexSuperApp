@@ -654,6 +654,45 @@ type OrderRequest struct {
 	Comment     string         `json:"comment,omitempty"`
 	Products    []OrderProduct `json:"products"`
 	Delivery    *OrderDelivery `json:"delivery,omitempty"`
+	// TableID — zaldagi stol (serviceMode 1); 0 - stolsiz.
+	TableID int `json:"tableId,omitempty"`
+}
+
+// Table — zal stoli (spots.getTableHallTables).
+type Table struct {
+	ID      flexString `json:"table_id"`
+	Num     flexString `json:"table_num"`
+	Title   string     `json:"table_title"`
+	Deleted flexString `json:"is_deleted"`
+}
+
+// TableFor — filialda raqami yoki nomi label ga teng stol ID'si (0 - yo'q).
+func (c *Client) TableFor(ctx context.Context, spotID, label string) (int, error) {
+	q := url.Values{}
+	q.Set("spot_id", spotID)
+	q.Set("without_deleted", "1")
+	var out []Table
+	if err := c.get(ctx, "spots.getTableHallTables", q, &out); err != nil {
+		return 0, err
+	}
+	// OnDex stol nomi "Zal · 4" ko'rinishida bo'lishi mumkin: avval to'liq nom,
+	// keyin zonadan keyingi qism.
+	wants := []string{strings.ToLower(strings.TrimSpace(label))}
+	if i := strings.LastIndex(label, "·"); i >= 0 {
+		wants = append(wants, strings.ToLower(strings.TrimSpace(label[i+len("·"):])))
+	}
+	for _, want := range wants {
+		for _, t := range out {
+			if string(t.Deleted) == "1" || want == "" {
+				continue
+			}
+			if strings.ToLower(strings.TrimSpace(string(t.Num))) == want || strings.ToLower(strings.TrimSpace(t.Title)) == want {
+				id, _ := strconv.Atoi(string(t.ID))
+				return id, nil
+			}
+		}
+	}
+	return 0, nil
 }
 
 // CreateOrder — Poster'da chek yaratadi, chek ID'sini qaytaradi.

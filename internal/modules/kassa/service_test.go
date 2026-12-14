@@ -77,7 +77,8 @@ type fakePoster struct {
 	// Cheklar: transaction_id -> {status, processing_status}; stages - OnDex yozgan bosqichlar.
 	tx     map[string][2]int
 	stages []string
-	closed []string // "tx:naqd:karta" (so'mda)
+	closed []string         // "tx:naqd:karta" (so'mda)
+	direct []map[string]any // POST /api/orders (to'g'ridan-to'g'ri cheklar)
 }
 
 // accept — kassir onlayn buyurtmani qabul qildi: chek ochiladi (ochiq, 10).
@@ -163,6 +164,24 @@ func (f *fakePoster) server(t *testing.T) string {
 			}
 			f.stages = append(f.stages, r.PostForm.Get("transaction_id")+":"+r.PostForm.Get("processing_status"))
 			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"error_code": 0}})
+		case "/orders":
+			var req map[string]any
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil {
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": 32, "message": "bad request"})
+				return
+			}
+			id := strconv.Itoa(7000 + len(f.direct))
+			f.direct = append(f.direct, req)
+			if f.tx == nil {
+				f.tx = map[string][2]int{}
+			}
+			f.tx[id] = [2]int{1, 10}
+			n, _ := strconv.Atoi(id)
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"id": n}})
+		case "/spots.getTableHallTables":
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": []map[string]any{
+				{"table_id": "11", "table_num": "4", "table_title": "", "is_deleted": "0"},
+				{"table_id": "12", "table_num": "5", "table_title": "VIP", "is_deleted": "0"}}})
 		case "/transactions.closeTransaction":
 			if r.ParseForm() != nil || r.PostForm.Get("spot_tablet_id") != "3" || r.PostForm.Get("spot_id") != "1" {
 				_ = json.NewEncoder(w).Encode(map[string]any{"error": 32, "message": "bad close"})
