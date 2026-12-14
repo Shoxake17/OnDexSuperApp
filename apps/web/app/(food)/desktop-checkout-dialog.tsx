@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, CreditCard, MapPin, UtensilsCrossed, X } from "lucide-react";
+import { Banknote, CreditCard, Gift, MapPin, UtensilsCrossed, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useCart } from "@/lib/cart-context";
@@ -51,6 +51,8 @@ type Quote = {
   total_tiyin: number;
   promotion_name?: string;
   promotion_discount_tiyin?: number;
+  // Aksiya sovg'asi qatorlari (gift: true) - ONDEXECOSY-690.
+  lines?: { name?: string; qty?: number; total_tiyin?: number; gift?: boolean }[];
 };
 
 export default function DesktopCheckoutDialog({
@@ -341,6 +343,23 @@ export default function DesktopCheckoutDialog({
                     </div>
                   );
                 })}
+                {(quote?.lines ?? [])
+                  .filter((l) => l.gift)
+                  .map((l, i) => (
+                    <div key={`gift-${i}`} className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/5 text-brand">
+                        <Gift size={18} />
+                      </div>
+                      <p className="min-w-0 flex-1 truncate text-[14px]">
+                        {l.name}
+                        <span className="block text-[12px] text-white/45">Aksiya sovg&apos;asi</span>
+                      </p>
+                      <p className="shrink-0 text-[13px] text-white/45">×{l.qty ?? 1}</p>
+                      <p className="w-[92px] shrink-0 text-right text-[14px] font-semibold text-brand">
+                        {(l.total_tiyin ?? 0) <= 0 ? "Bepul" : formatSum(l.total_tiyin ?? 0)}
+                      </p>
+                    </div>
+                  ))}
               </div>
             </section>
 
