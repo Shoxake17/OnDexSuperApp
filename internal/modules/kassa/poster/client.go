@@ -961,9 +961,12 @@ func (c *Client) Categories(ctx context.Context) ([]Category, error) {
 }
 
 // CreateCategory — menu.createCategory, yangi kategoriya ID'si.
+// `parent_category` SHART (0 - ildiz): busiz Poster "xato 34:
+// parent_category is empty" qaytaradi (prod, 2026-12-15).
 func (c *Client) CreateCategory(ctx context.Context, name string) (string, error) {
 	form := url.Values{}
 	form.Set("category_name", name)
+	form.Set("parent_category", "0")
 	var out flexString
 	if err := c.postForm(ctx, "menu.createCategory", form, &out); err != nil {
 		return "", err
@@ -1031,9 +1034,24 @@ func (w ProductWrite) form() url.Values {
 }
 
 // CreateProduct — menu.createProduct, yangi mahsulot ID'si.
+//
+// `cost` (tannarx) yaratishda SHART: busiz Poster "xato 34: cost is
+// empty" qaytaradi (prod, 2026-12-15). OnDex tannarxni bilmaydi - 0
+// yuboriladi, restoran uni Poster'da to'ldiradi. Yangilashda (UpdateProduct)
+// ATAYLAB yuborilmaydi: aks holda Poster'da kiritilgan tannarx har
+// sinxronda 0 ga qaytardi.
 func (c *Client) CreateProduct(ctx context.Context, w ProductWrite) (string, error) {
+	// Hujjat JS bilan chiziladi va o'qib bo'lmadi: filialga xos narxda
+	// (`different_spots_prices=1`) tannarx bitta qiymatmi yoki
+	// `cost[filial]` mi - noma'lum. Ikkalasi yuboriladi, ortiqchasini Poster
+	// e'tiborsiz qoldiradi.
+	form := w.form()
+	form.Set("cost", "0")
+	for spot := range w.Price {
+		form.Set("cost["+spot+"]", "0")
+	}
 	var out flexString
-	if err := c.postForm(ctx, "menu.createProduct", w.form(), &out); err != nil {
+	if err := c.postForm(ctx, "menu.createProduct", form, &out); err != nil {
 		return "", err
 	}
 	if out == "" || out == "0" {
