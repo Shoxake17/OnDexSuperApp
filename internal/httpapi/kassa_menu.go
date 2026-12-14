@@ -40,7 +40,7 @@ func (m kassaMenu) Product(ctx context.Context, restaurantID, productID string) 
 	}
 	p := list[0]
 	return &kassa.CatalogProduct{ID: p.ID, Name: p.Name, Category: p.Category, PriceTiyin: p.PriceTiyin,
-		ImageURL: p.ImageURL, Available: p.Available}, nil
+		ImageURL: p.ImageURL, Available: p.Available, Modifiers: toKassaMods(p.Modifiers)}, nil
 }
 
 func (m kassaMenu) SaveProduct(ctx context.Context, restaurantID string, in kassa.CatalogProduct) (string, error) {
@@ -58,6 +58,11 @@ func (m kassaMenu) SaveProduct(ctx context.Context, restaurantID string, in kass
 		p = &catalog.Product{ID: httpx.NewID(), RestaurantID: restaurantID}
 	}
 	p.Name, p.Category, p.PriceTiyin, p.ImageURL, p.Available = in.Name, in.Category, in.PriceTiyin, in.ImageURL, in.Available
+	if mods, err := catalog.NormalizeModifiers(fromKassaMods(in.Modifiers)); err == nil {
+		p.Modifiers = mods
+	} else {
+		return "", err
+	}
 	if err := m.s.CatalogRepo.SaveProduct(ctx, p); err != nil {
 		return "", err
 	}
@@ -75,7 +80,7 @@ func (m kassaMenu) List(ctx context.Context, restaurantID string) ([]kassa.Catal
 	for _, p := range list {
 		if p.RestaurantID == restaurantID {
 			out = append(out, kassa.CatalogProduct{ID: p.ID, Name: p.Name, Category: p.Category, PriceTiyin: p.PriceTiyin,
-				ImageURL: p.ImageURL, Available: p.Available})
+				ImageURL: p.ImageURL, Available: p.Available, Modifiers: toKassaMods(p.Modifiers)})
 		}
 	}
 	return out, nil
@@ -90,7 +95,7 @@ func (m kassaMenu) FindByName(ctx context.Context, restaurantID, name string) (*
 	for _, p := range list {
 		if p.RestaurantID == restaurantID && strings.ToLower(strings.TrimSpace(p.Name)) == want {
 			return &kassa.CatalogProduct{ID: p.ID, Name: p.Name, Category: p.Category, PriceTiyin: p.PriceTiyin,
-				ImageURL: p.ImageURL, Available: p.Available}, nil
+				ImageURL: p.ImageURL, Available: p.Available, Modifiers: toKassaMods(p.Modifiers)}, nil
 		}
 	}
 	return nil, kassa.ErrNotFound
@@ -141,7 +146,8 @@ func (k kassaOrders) Recent(ctx context.Context, restaurantID string, since time
 			if it.DiscountPriceTiyin > 0 && it.DiscountPriceTiyin < price {
 				price = it.DiscountPriceTiyin
 			}
-			info.Lines = append(info.Lines, kassa.OrderLine{ProductID: it.ProductID, Name: it.Name, Qty: it.Qty, PriceTiyin: price})
+			info.Lines = append(info.Lines, kassa.OrderLine{ProductID: it.ProductID, Name: it.Name, Qty: it.Qty, PriceTiyin: price,
+				Mods: toLineMods(it.Modifiers)})
 		}
 		if o.CustomerID != "" && k.s.UserRepo != nil {
 			u, ok := users[o.CustomerID]
@@ -399,4 +405,41 @@ func (k kassaImages) Mirror(ctx context.Context, restaurantID, src string) (stri
 	}
 	key := "products/" + httpx.NewID() + ".webp"
 	return images.UploadImmutable(ctx, k.store, key, webp, "image/webp")
+}
+
+// ── Qo'shimchalar: katalog <-> kassa (ONDEXECOSY-683) ──────────────────
+
+func toKassaMods(gs []catalog.ModifierGroup) []kassa.ModGroup {
+	if len(gs) == 0 {
+		return nil
+	}
+	out := make([]kassa.ModGroup, 0, len(gs))
+	for _, g := range gs {
+		kg := kassa.ModGroup{ID: g.ID, Name: g.Name, Min: g.Min, Max: g.Max}
+		for _, o := range g.Options {
+			kg.Options = append(kg.Options, kassa.ModOption{ID: o.ID, Name: o.Name, PriceTiyin: o.PriceTiyin, Available: o.Available})
+		}
+		out = append(out, kg)
+	}
+	return out
+}
+
+func fromKassaMods(gs []kassa.ModGroup) []catalog.ModifierGroup {
+	out := make([]catalog.ModifierGroup, 0, len(gs))
+	for _, g := range gs {
+		cg := catalog.ModifierGroup{ID: g.ID, Name: g.Name, Min: g.Min, Max: g.Max}
+		for _, o := range g.Options {
+			cg.Options = append(cg.Options, catalog.ModifierOption{ID: o.ID, Name: o.Name, PriceTiyin: o.PriceTiyin, Available: o.Available})
+		}
+		out = append(out, cg)
+	}
+	return out
+}
+
+func toLineMods(ms []orders.ItemModifier) []kassa.LineMod {
+	var out []kassa.LineMod
+	for _, m := range ms {
+		out = append(out, kassa.LineMod{OptionID: m.OptionID, Name: m.Name, PriceTiyin: m.PriceTiyin})
+	}
+	return out
 }

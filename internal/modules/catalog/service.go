@@ -14,6 +14,8 @@ import (
 type ItemRequest struct {
 	ProductID string `json:"product_id"`
 	Qty       int    `json:"qty"`
+	// Modifiers — tanlangan qo'shimcha variantlari ID'lari (ONDEXECOSY-683).
+	Modifiers []string `json:"modifiers,omitempty"`
 }
 
 type Service struct {
@@ -104,12 +106,20 @@ func (s *Service) PriceOrder(ctx context.Context, reqs []ItemRequest) (restauran
 		if p.DiscountPriceTiyin > 0 && p.DiscountPriceTiyin < p.PriceTiyin {
 			discountPrice = p.DiscountPriceTiyin
 		}
+		add, mods, err := p.ResolveModifiers(r.Modifiers)
+		if err != nil {
+			return "", nil, err
+		}
+		if discountPrice > 0 {
+			discountPrice += add
+		}
 		items = append(items, orders.Item{
 			ProductID:          p.ID,
 			Name:               p.Name,
 			Qty:                r.Qty,
-			PriceTiyin:         p.PriceTiyin,
+			PriceTiyin:         p.PriceTiyin + add,
 			DiscountPriceTiyin: discountPrice,
+			Modifiers:          mods,
 			ImageURL:           p.ImageURL,
 			Category:           p.Category,
 			// 3D model — AR ko'rinishi uchun (buyurtma vaqtidagi

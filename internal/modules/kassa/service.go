@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -287,6 +288,7 @@ func ToMenuItem(p poster.Product, spotID string) (MenuItem, bool) {
 		PriceTiyin: price,
 		ImageURL:   p.PhotoURL(),
 		Visible:    visible && string(p.Hidden) != "1",
+		Modifiers:  posterModGroups(p.GroupModifications),
 	}, true
 }
 
@@ -326,8 +328,9 @@ func (s *Service) upsert(ctx context.Context, restaurantID string, it MenuItem, 
 		case err == nil:
 			next := *cur
 			next.Name, next.Category, next.PriceTiyin, next.Available = it.Name, it.Category, it.PriceTiyin, it.Visible
+			next.Modifiers = mergePosterMods(cur.Modifiers, it.Modifiers)
 			ph := s.applyPhoto(ctx, restaurantID, it, &next, old, res)
-			if next == *cur {
+			if reflect.DeepEqual(next, *cur) {
 				res.Unchanged++
 				return nil
 			}
@@ -350,7 +353,8 @@ func (s *Service) upsert(ctx context.Context, restaurantID string, it MenuItem, 
 		known[it.ExternalID] = linked
 		return s.upsert(ctx, restaurantID, it, known, old, res)
 	}
-	p := CatalogProduct{Name: it.Name, Category: it.Category, PriceTiyin: it.PriceTiyin, Available: it.Visible}
+	p := CatalogProduct{Name: it.Name, Category: it.Category, PriceTiyin: it.PriceTiyin, Available: it.Visible,
+		Modifiers: mergePosterMods(nil, it.Modifiers)}
 	ph := s.applyPhoto(ctx, restaurantID, it, &p, old, res)
 	pid, err := s.d.Menu.SaveProduct(ctx, restaurantID, p)
 	if err != nil {

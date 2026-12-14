@@ -122,7 +122,8 @@ type OrderLine struct {
 	ProductID  string
 	Name       string
 	Qty        int
-	PriceTiyin int64 // bir dona, chegirma bilan (mijoz to'lagan narx)
+	PriceTiyin int64 // bir dona, chegirma bilan (mijoz to'lagan narx), qo'shimchalar ichida
+	Mods       []LineMod
 }
 
 // OrderInfo — Poster'ga yuborish uchun kerakli buyurtma ma'lumoti.
@@ -366,21 +367,27 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 	}
 
 	var prods []poster.IncomingProduct
-	var unmapped []string
+	var unmapped, extras []string
 	for _, l := range o.Lines {
 		ext := rev[l.ProductID]
 		if ext == "" || l.Qty <= 0 {
 			unmapped = append(unmapped, fmt.Sprintf("%s x%d", l.Name, l.Qty))
 			continue
 		}
-		base, mod := poster.SplitExternal(ext)
-		prods = append(prods, poster.IncomingProduct{ProductID: base, ModificatorID: mod, Count: l.Qty, Price: l.PriceTiyin})
+		pp, other := posterLine(ext, l)
+		prods = append(prods, pp)
+		if len(other) > 0 {
+			extras = append(extras, fmt.Sprintf("%s: %s", l.Name, strings.Join(other, ", ")))
+		}
 	}
 	prods = SpreadDiscount(prods, orderDiscount(o))
 	p.Prepaid, p.TotalTiyin, p.DineIn = o.Prepaid, o.TotalTiyin, o.Type == "dine_in"
 	note := ""
 	if len(unmapped) > 0 {
 		note = "Poster menyusida yo'q: " + strings.Join(unmapped, ", ")
+	}
+	if len(extras) > 0 {
+		note = appendNote(note, "Qo'shimchalar: "+strings.Join(extras, "; "))
 	}
 	p.Warning = note
 	if len(prods) == 0 {
@@ -633,8 +640,11 @@ func BuildOrder(o *OrderInfo, spotID, courierID string, prods []poster.IncomingP
 		req.Client = cl
 	}
 	for _, p := range prods {
-		req.Products = append(req.Products, poster.OrderProduct{ID: p.ProductID, ModificatorID: p.ModificatorID,
-			Count: p.Count, Price: float64(p.Price) / 100})
+		op := poster.OrderProduct{ID: p.ProductID, ModificatorID: p.ModificatorID, Count: p.Count, Price: float64(p.Price) / 100}
+		for _, id := range p.DishMods {
+			op.Modification = append(op.Modification, poster.OrderMod{ID: id, Count: 1})
+		}
+		req.Products = append(req.Products, op)
 	}
 	// To'lov chekka yozilmaydi (Poster to'lovli chekni yopib qo'yishi mumkin -
 	// keyin bosqich yozilmaydi); kassir izohdan ko'radi.

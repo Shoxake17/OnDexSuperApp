@@ -381,6 +381,8 @@ type QuoteLine struct {
 	// TotalTiyin — SubtotalTiyin - DiscountTiyin, ya'ni mijoz shu taom
 	// uchun haqiqatda to'laydigan summa.
 	TotalTiyin int64 `json:"total_tiyin"`
+	// Modifiers — tanlangan qo'shimchalar (narxi UnitPriceTiyin ichida).
+	Modifiers []ItemModifier `json:"modifiers,omitempty"`
 }
 
 // Quote — priceCart'ning ochiq (public) o'rovi, HTTP handler uchun.
@@ -430,6 +432,7 @@ func (s *Service) QuoteFor(ctx context.Context, restaurantID string, items []Ite
 			SubtotalTiyin:  lineSubtotal,
 			DiscountTiyin:  lineDiscounts[i],
 			TotalTiyin:     lineSubtotal - lineDiscounts[i],
+			Modifiers:      it.Modifiers,
 		})
 	}
 	for _, ap := range applied.Promotions {

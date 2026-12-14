@@ -120,7 +120,28 @@ type MenuItem struct {
 	PriceTiyin int64
 	ImageURL   string
 	Visible    bool
+	// Modifiers — Poster qo'shimchalari guruhlari (ID "pg-"/"pm-" bilan).
+	Modifiers []ModGroup
 }
+
+// ModGroup/ModOption — taom qo'shimchalari (katalog modelining kassa nusxasi).
+type ModGroup struct {
+	ID, Name string
+	Min, Max int
+	Options  []ModOption
+}
+
+type ModOption struct {
+	ID, Name   string
+	PriceTiyin int64
+	Available  bool
+}
+
+// Poster qo'shimchalari ID prefikslari.
+const (
+	PosterModGroupPrefix  = "pg-"
+	PosterModOptionPrefix = "pm-"
+)
 
 // CatalogProduct — katalogdagi taomning integratsiyaga kerakli qismi.
 type CatalogProduct struct {
@@ -130,6 +151,7 @@ type CatalogProduct struct {
 	PriceTiyin int64
 	ImageURL   string
 	Available  bool
+	Modifiers  []ModGroup
 }
 
 // Menu — katalog porti. Kompozitsiya ildizi (httpapi) catalog.Repository

@@ -298,6 +298,15 @@ func (h *HTTP) RegisterCatalogRoutes(mux *http.ServeMux) {
 				httpx.Error(w, http.StatusBadRequest, errors.New("description juda uzun"))
 				return
 			}
+			keepModifiers := p.Modifiers == nil // maydon yuborilmagan - mavjudi saqlanadi
+			if !keepModifiers {
+				mods, err := catalog.NormalizeModifiers(p.Modifiers)
+				if err != nil {
+					httpx.Error(w, http.StatusBadRequest, err)
+					return
+				}
+				p.Modifiers = mods
+			}
 			p.RestaurantID = restaurantID
 			if p.ID == "" {
 				p.ID = httpx.NewID()
@@ -343,6 +352,9 @@ func (h *HTTP) RegisterCatalogRoutes(mux *http.ServeMux) {
 					// qiymat ataylab e'tiborga olinmaydi: 3D model holati
 					// `internal/model3d` ning ishi, panelniki emas.
 					p.Model3DURL = cur.Model3DURL
+					if keepModifiers {
+						p.Modifiers = cur.Modifiers
+					}
 					p.Model3DStatus = cur.Model3DStatus
 					p.Model3DTaskID = cur.Model3DTaskID
 				}

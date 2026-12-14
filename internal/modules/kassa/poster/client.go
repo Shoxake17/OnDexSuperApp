@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -264,7 +265,39 @@ type Product struct {
 	// Modifications — mahsulot variantlari (o'lcham/hajm): har birining o'z
 	// narxi bor; buyurtmada modificatorId bilan yuboriladi.
 	Modifications []Modification `json:"modifications"`
+	// GroupModifications — taom qo'shimchalari guruhlari (ONDEXECOSY-683).
+	GroupModifications []DishModGroup `json:"group_modifications"`
 }
+
+// DishModGroup — taom qo'shimchalari guruhi.
+type DishModGroup struct {
+	ID            flexString `json:"dish_modification_group_id"`
+	Name          string     `json:"name"`
+	NumMin        flexString `json:"num_min"`
+	NumMax        flexString `json:"num_max"`
+	Deleted       flexString `json:"is_deleted"`
+	Modifications []DishMod  `json:"modifications"`
+}
+
+// DishMod — qo'shimcha; narx HISOB VALYUTASIDA (hujjat: "price":99.99).
+type DishMod struct {
+	ID    flexString `json:"dish_modification_id"`
+	Name  string     `json:"name"`
+	Price flexString `json:"price"`
+}
+
+// PriceTiyin — qo'shimcha narxi tiyinda.
+func (d DishMod) PriceTiyin() int64 {
+	f, err := strconv.ParseFloat(string(d.Price), 64)
+	if err != nil || f < 0 {
+		return 0
+	}
+	return int64(math.Round(f * 100))
+}
+
+// Min/Max — tanlov chegarasi (raqam emas - 0).
+func (g DishModGroup) Min() int { return atoi(g.NumMin) }
+func (g DishModGroup) Max() int { return atoi(g.NumMax) }
 
 // Modification — mahsulot varianti (menu.getProducts "modifications").
 type Modification struct {
@@ -366,6 +399,10 @@ type IncomingProduct struct {
 	// ModificatorID — mahsulot varianti (0 - variantsiz).
 	ModificatorID int `json:"modificator_id,omitempty"`
 	Count         int `json:"count"`
+	// Modification — taom qo'shimchalari, hujjatdagidek JSON matn:
+	// [{"m":142,"a":1}] (MarshalModification). DishMods - shu ro'yxat.
+	Modification string `json:"modification,omitempty"`
+	DishMods     []int  `json:"-"`
 	// Price — tiyinda. Berilsa Poster narxi o'rniga shu olinadi (mijoz
 	// OnDex'da qancha to'lagan bo'lsa kassada ham shu).
 	Price int64 `json:"price,omitempty"`
@@ -655,6 +692,31 @@ type OrderProduct struct {
 	ModificatorID int     `json:"modificatorId,omitempty"`
 	Count         int     `json:"count"`
 	Price         float64 `json:"price,omitempty"` // so'm
+	// Modification — taom qo'shimchalari (createOrder: [{id, count}]).
+	Modification []OrderMod `json:"modification,omitempty"`
+}
+
+// OrderMod — chekdagi taom qo'shimchasi.
+type OrderMod struct {
+	ID    int `json:"id"`
+	Count int `json:"count"`
+}
+
+// MarshalModification — onlayn buyurtma uchun qo'shimchalar matni.
+func MarshalModification(ids []int) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	type ma struct {
+		M int `json:"m"`
+		A int `json:"a"`
+	}
+	list := make([]ma, 0, len(ids))
+	for _, id := range ids {
+		list = append(list, ma{M: id, A: 1})
+	}
+	b, _ := json.Marshal(list)
+	return string(b)
 }
 
 // OrderAddress — yetkazish manzili.
