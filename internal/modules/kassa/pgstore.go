@@ -17,15 +17,16 @@ func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
 
 const connCols = `restaurant_id, business_id, provider, account, token_enc, token_masked, spot_id, spot_name,
 	last_sync_at, last_error, last_sync, created_at, updated_at, orders_from, accept_in, menu_master,
-	app_linked, account_login, last_webhook_at, stock_sync, stock_tech_cards`
+	app_linked, account_login, last_webhook_at, stock_sync, stock_tech_cards, activity`
 
 func scanConn(row pgx.Row) (*Connection, error) {
 	var c Connection
 	var last []byte
 	var lastAt, ordersFrom, hookAt *time.Time
+	var act []byte
 	err := row.Scan(&c.RestaurantID, &c.BusinessID, &c.Provider, &c.Account, &c.TokenEnc, &c.TokenMasked,
 		&c.SpotID, &c.SpotName, &lastAt, &c.LastError, &last, &c.CreatedAt, &c.UpdatedAt, &ordersFrom, &c.AcceptIn, &c.MenuMaster,
-		&c.AppLinked, &c.AccountLogin, &hookAt, &c.StockSync, &c.StockTechCards)
+		&c.AppLinked, &c.AccountLogin, &hookAt, &c.StockSync, &c.StockTechCards, &act)
 	if err != nil {
 		return nil, err
 	}
@@ -40,6 +41,9 @@ func scanConn(row pgx.Row) (*Connection, error) {
 	}
 	if len(last) > 0 {
 		_ = json.Unmarshal(last, &c.LastSync)
+	}
+	if len(act) > 2 {
+		_ = json.Unmarshal(act, &c.Activity)
 	}
 	return &c, nil
 }
@@ -146,9 +150,17 @@ func (p *PGStore) PruneWebhookEvents(ctx context.Context, before time.Time) erro
 	return err
 }
 
-func (p *PGStore) TouchWebhook(ctx context.Context, restaurantID, provider string, at time.Time) error {
-	_, err := p.pool.Exec(ctx, `UPDATE kassa.connection SET last_webhook_at = $3
-		WHERE restaurant_id = $1 AND provider = $2`, restaurantID, provider, at)
+func (p *PGStore) TouchWebhook(ctx context.Context, restaurantID, provider string, at time.Time, kinds []string) error {
+	act := make(map[string]time.Time, len(kinds))
+	for _, k := range kinds {
+		act[k] = at.UTC()
+	}
+	b, err := json.Marshal(act)
+	if err != nil {
+		return err
+	}
+	_, err = p.pool.Exec(ctx, `UPDATE kassa.connection SET last_webhook_at = $3, activity = activity || $4::jsonb
+		WHERE restaurant_id = $1 AND provider = $2`, restaurantID, provider, at, b)
 	return err
 }
 

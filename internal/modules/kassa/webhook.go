@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -205,8 +206,25 @@ func (s *Service) RunWebhooks(ctx context.Context) {
 // webhookWork — bitta restoran uchun bajariladigan ish.
 type webhookWork struct {
 	orders, menu, appRemoved bool
+	// activity — kassa faoliyati turlari (ONDEXECOSY-696).
+	activity []string
 	// P6: kassa apparati, xodim, ulangan filial o'zgardi / o'chirildi.
 	devices, staff, spotChanged, spotRemoved bool
+}
+
+// activityObjects — Poster webhook obyekti -> kassa faoliyati turi (ONDEXECOSY-696).
+var activityObjects = map[string]string{
+	"cash_shift_transaction": ActShift,
+	"book_transaction":       ActFinance,
+	"supply":                 ActSupply,
+	"promotion":              ActPromotion,
+}
+
+// note — faoliyat turi (takrorsiz).
+func (w *webhookWork) note(kind string) {
+	if !slices.Contains(w.activity, kind) {
+		w.activity = append(w.activity, kind)
+	}
 }
 
 // ObjStock — ombor qoldig'i o'zgardi (har sotuvda keladi - faqat StockSync yoqilganda ishlanadi).
@@ -252,6 +270,13 @@ func (s *Service) ProcessWebhooks(ctx context.Context) int {
 				w.orders = true
 			case menuObjects[ev.Object], ev.Object == ObjStock && c.StockSync && c.MenuMaster != MenuMasterOnDex:
 				w.menu = true
+			case activityObjects[ev.Object] != "":
+				w.note(activityObjects[ev.Object])
+				// Aksiya o'zgardi - darhol qayta sinxron (aksiyalar SyncMenu ichida);
+				// ta'minot - ombor qoldig'i o'zgardi.
+				if ev.Object == "promotion" || (ev.Object == "supply" && c.StockSync && c.MenuMaster != MenuMasterOnDex) {
+					w.menu = true
+				}
 			case ev.Object == ObjApplication && ev.Action == "removed":
 				w.appRemoved = true
 			case ev.Object == ObjRegister:
@@ -285,7 +310,7 @@ func (s *Service) ProcessWebhooks(ctx context.Context) int {
 }
 
 func (s *Service) applyWebhookWork(ctx context.Context, c *Connection, w *webhookWork, now time.Time) {
-	if err := s.d.Store.TouchWebhook(ctx, c.RestaurantID, ProviderPoster, now); err != nil {
+	if err := s.d.Store.TouchWebhook(ctx, c.RestaurantID, ProviderPoster, now, w.activity); err != nil {
 		slog.Warn("kassa: webhook vaqti yozilmadi", "restaurant", c.RestaurantID, "err", err)
 	}
 	if w.appRemoved {

@@ -35,6 +35,17 @@ func kassaPromotionsAndStructure(t *testing.T, w *World, base string) {
 	if st.Connection.LastError == kassa.ErrSpotRemoved.Error() {
 		t.Fatal("boshqa filial o'chirilishi ulanishga ta'sir qilmasligi kerak")
 	}
+	// ONDEXECOSY-696: kassa smenasi va aksiya voqealari panelda faoliyat bo'lib ko'rinadi.
+	if len(st.Connection.Activity) != 0 {
+		t.Fatalf("faoliyat hali yo'q: %v", st.Connection.Activity)
+	}
+	w.Do(t, nil, "POST", base+"/webhook", posterWebhook("cash_shift_transaction", "31", "added", ts+2, PosterAppSecret)).Expect(t, 200)
+	w.Do(t, nil, "POST", base+"/webhook", posterWebhook("promotion", "8", "changed", ts+2, PosterAppSecret)).Expect(t, 200)
+	w.api.KassaSvc.ProcessWebhooks(context.Background())
+	w.Do(t, w.Owner, "GET", base, nil).Expect(t, 200).JSON(t, &st)
+	if a := st.Connection.Activity; a[kassa.ActShift].IsZero() || a[kassa.ActPromotion].IsZero() || !a[kassa.ActFinance].IsZero() {
+		t.Fatalf("faoliyat: smena va aksiya kutilgan: %v", a)
+	}
 	w.Do(t, nil, "POST", base+"/webhook", posterWebhook("spot", "1", "removed", ts+1, PosterAppSecret)).Expect(t, 200)
 	w.api.KassaSvc.ProcessWebhooks(context.Background())
 	w.Do(t, w.Owner, "GET", base, nil).Expect(t, 200).JSON(t, &st)

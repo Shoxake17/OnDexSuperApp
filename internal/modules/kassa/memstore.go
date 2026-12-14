@@ -45,6 +45,7 @@ func (m *MemStore) SaveConnection(_ context.Context, c Connection) error {
 		c.AcceptIn = old.AcceptIn // faqat SetAcceptIn o'zgartiradi (pgstore bilan bir xil)
 		c.MenuMaster = old.MenuMaster
 		c.StockSync, c.StockTechCards = old.StockSync, old.StockTechCards
+		c.Activity = old.Activity
 	}
 	if c.AcceptIn == "" {
 		c.AcceptIn = AcceptInPoster
@@ -295,12 +296,22 @@ func (m *MemStore) MarkWebhookEvents(_ context.Context, ids []int64, at time.Tim
 
 func (m *MemStore) PruneWebhookEvents(context.Context, time.Time) error { return nil }
 
-func (m *MemStore) TouchWebhook(_ context.Context, restaurantID, provider string, at time.Time) error {
+func (m *MemStore) TouchWebhook(_ context.Context, restaurantID, provider string, at time.Time, kinds []string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	k := key(restaurantID, provider)
 	if c, ok := m.conns[k]; ok {
 		c.LastWebhookAt = at
+		if len(kinds) > 0 {
+			act := make(map[string]time.Time, len(c.Activity)+len(kinds))
+			for k, v := range c.Activity {
+				act[k] = v
+			}
+			for _, kind := range kinds {
+				act[kind] = at
+			}
+			c.Activity = act
+		}
 		m.conns[k] = c
 	}
 	return nil

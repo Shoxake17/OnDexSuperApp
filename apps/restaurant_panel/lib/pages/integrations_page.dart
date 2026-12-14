@@ -520,6 +520,22 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     return at == null ? ' - hali voqea kelmagan' : ' - oxirgi voqea ${_fmt(at)}';
   }
 
+  /// Poster kassa faoliyati (ONDEXECOSY-696): smena, moliya, ta'minot, aksiya.
+  String _activity(Map<String, dynamic> c) {
+    final a = Map<String, dynamic>.from((c['activity'] as Map?) ?? const {});
+    const names = {
+      'shift': 'smena',
+      'finance': 'moliya',
+      'supply': 'ta\'minot',
+      'promotion': 'aksiya',
+    };
+    return [
+      for (final e in names.entries)
+        if (DateTime.tryParse(a[e.key] as String? ?? '') case final at?)
+          '${e.value} ${_fmt(at.toLocal())}',
+    ].join(' · ');
+  }
+
   Widget _spotPicker() => DropdownButtonFormField<String>(
         initialValue:
             _spots.any((s) => s['spot_id'] == _spotId) ? _spotId : null,
@@ -564,12 +580,13 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
               ? 'yoqilgan${_hookAt(c)}'
               : 'o\'chiq - o\'zgarishlar har $every daqiqada keladi',
         ),
+        if (_activity(c).isNotEmpty) _row('Kassa faoliyati', _activity(c)),
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           title: const Text('Poster aksiyalari'),
           subtitle: const Text(
-            'Faqat ko\'rish uchun: aksiyalar Poster kassasida qo\'llanadi. '
-            'OnDex buyurtmasiga chegirma OnDex menyusida beriladi.',
+            'Faol aksiyalar OnDex buyurtmalariga ham avtomatik qo\'llanadi '
+            '(sovg\'a savatga o\'zi qo\'shiladi). O\'zgartirish - Poster\'da.',
           ),
           onExpansionChanged: (open) {
             if (open && _promos == null) {

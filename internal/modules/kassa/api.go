@@ -80,7 +80,18 @@ type Connection struct {
 	AccountLogin string `json:"account_login,omitempty"`
 	// LastWebhookAt — oxirgi webhook voqeasi ishlangan vaqt.
 	LastWebhookAt time.Time `json:"last_webhook_at,omitzero"`
+	// Activity — Poster'dagi kassa faoliyati (ONDEXECOSY-696): tur -> oxirgi
+	// webhook vaqti. Turlar: ActShift, ActFinance, ActSupply, ActPromotion.
+	Activity map[string]time.Time `json:"activity,omitempty"`
 }
+
+// Kassa faoliyati turlari (panelda ko'rinadi).
+const (
+	ActShift     = "shift"     // cash_shift_transaction - kassa smenasi amallari
+	ActFinance   = "finance"   // book_transaction - moliyaviy tranzaksiyalar
+	ActSupply    = "supply"    // supply - ta'minot (omborga kirim)
+	ActPromotion = "promotion" // promotion - aksiya o'zgardi
+)
 
 // Menyu manbai (ONDEXECOSY-675).
 const (
@@ -253,8 +264,9 @@ type Store interface {
 	MarkWebhookEvents(ctx context.Context, ids []int64, at time.Time) error
 	// PruneWebhookEvents — before dan oldin ishlangan voqealarni o'chiradi.
 	PruneWebhookEvents(ctx context.Context, before time.Time) error
-	// TouchWebhook — ulanishning oxirgi webhook vaqti.
-	TouchWebhook(ctx context.Context, restaurantID, provider string, at time.Time) error
+	// TouchWebhook — ulanishning oxirgi webhook vaqti va (ONDEXECOSY-696)
+	// [kinds] faoliyat turlarining oxirgi vaqti.
+	TouchWebhook(ctx context.Context, restaurantID, provider string, at time.Time, kinds []string) error
 }
 
 var (
