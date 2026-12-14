@@ -177,7 +177,8 @@ func (w *World) posterURL(t *testing.T) string {
 			for _, io := range f.all() {
 				if io["transaction_id"] != nil && io["transaction_id"] == r.URL.Query().Get("transaction_id") {
 					_ = json.NewEncoder(rw).Encode(map[string]any{"response": []map[string]any{{
-						"transaction_id": io["transaction_id"], "status": io["check_status"], "processing_status": io["stage"]}}})
+						"transaction_id": io["transaction_id"], "status": io["check_status"], "processing_status": io["stage"],
+						"sum": itoa(checkSumTiyin(io))}}})
 					return
 				}
 			}
@@ -232,6 +233,20 @@ func (f *FakePoster) serveChecks(rw http.ResponseWriter, r *http.Request, method
 				"processing_status": itoa(int64(c["stage"].(int))), "transaction_comment": c["comment"]})
 		}
 		_ = json.NewEncoder(rw).Encode(map[string]any{"response": out})
+	case "transactions.closeTransaction":
+		// Hujjat: summalar hisob valyutasida (so'm, kasr bilan).
+		if r.Method != http.MethodPost || r.ParseForm() != nil || r.PostForm.Get("spot_tablet_id") != "1" ||
+			r.PostForm.Get("spot_id") != "1" {
+			_ = json.NewEncoder(rw).Encode(map[string]any{"error": 32, "message": "bad request"})
+			return true
+		}
+		for _, c := range f.all() {
+			if c["transaction_id"] == r.PostForm.Get("transaction_id") && c["check_status"] == 1 {
+				c["check_status"], c["stage"] = 2, 60
+				c["payed_cash"], c["payed_card"] = r.PostForm.Get("payed_cash"), r.PostForm.Get("payed_card")
+			}
+		}
+		_ = json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"err_code": 0}})
 	case "transactions.removeTransaction":
 		if r.Method != http.MethodPost || r.ParseForm() != nil || r.PostForm.Get("spot_tablet_id") != "1" {
 			_ = json.NewEncoder(rw).Encode(map[string]any{"error": 32, "message": "bad request"})
@@ -337,3 +352,36 @@ func (w *World) posterImageClient() *http.Client {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// checkSumTiyin — chek summasi tiyinda: to'g'ridan-to'g'ri chek (POST
+// /api/orders) - narxlar so'mda; onlayn buyurtma - tiyinda.
+func checkSumTiyin(c map[string]any) int64 {
+	num := func(v any) float64 {
+		switch x := v.(type) {
+		case float64:
+			return x
+		case int64:
+			return float64(x)
+		case int:
+			return float64(x)
+		case json.Number:
+			f, _ := x.Float64()
+			return f
+		}
+		return 0
+	}
+	_, isCheck := c["spotId"]
+	var sum float64
+	prods, _ := c["products"].([]any)
+	for _, p := range prods {
+		m, _ := p.(map[string]any)
+		sum += num(m["price"]) * num(m["count"])
+	}
+	if isCheck {
+		if d, _ := c["delivery"].(map[string]any); d != nil {
+			sum += num(d["deliveryPrice"])
+		}
+		return int64(sum*100 + 0.5)
+	}
+	return int64(sum+0.5) + int64(num(c["delivery_price"]))
+}

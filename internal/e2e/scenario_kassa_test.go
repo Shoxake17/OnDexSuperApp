@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -320,6 +321,38 @@ func kassaAcceptInOnDex(t *testing.T, w *World, base, productID string) {
 	svc.SyncOrdersAll(ctx)
 	if c := w.Poster.CreatedChecks()[0]; c["check_status"] != 3 {
 		t.Fatalf("OnDex'da bekor bo'lgan buyurtma cheki o'chirilishi kerak: %+v", c)
+	}
+
+	// ONDEXECOSY-677: yetkazilgan naqd buyurtma - chek 40 -> 50 -> naqd bilan yopiladi.
+	courier, _ := addCourier(t, w, "+998901110677", "")
+	w.ShiftOn(t, courier)
+	w.Advance(time.Second)
+	dl := w.PlaceOrder(t, w.Customer, Cart(productID, 2), "cash", "e2e-kassa-ondex-close")
+	dlID, _ := dl["id"].(string)
+	w.Accept(t, dlID)
+	svc.SyncOrdersAll(ctx)
+	w.AcceptOffer(t, courier, dlID)
+	w.Deliver(t, courier, dlID)
+	for range 4 {
+		svc.SyncOrdersAll(ctx)
+	}
+	cks := w.Poster.CreatedChecks()
+	dc := cks[len(cks)-1]
+	total := int64(dl["total_tiyin"].(float64))
+	if dc["pushed_stage"] != 50 || dc["check_status"] != 2 {
+		t.Fatalf("yetkazilgan buyurtma cheki 50 va yopilgan bo'lishi kerak: %+v", dc)
+	}
+	if want := fmt.Sprintf("%d.%02d", total/100, total%100); dc["payed_cash"] != want || dc["payed_card"] != "0.00" {
+		t.Fatalf("chek naqd %s bilan yopilishi kerak: naqd %v, karta %v", want, dc["payed_cash"], dc["payed_card"])
+	}
+	if got := checkSumTiyin(dc); got != total {
+		t.Fatalf("Poster chek summasi %d, OnDex jami %d", got, total)
+	}
+	w.Do(t, w.Owner, "GET", base+"/orders", nil).Expect(t, 200).JSON(t, &ol)
+	for _, it := range ol.Items {
+		if it.OrderID == dlID && (!it.Done || it.CheckStatus != 2 || it.Warning != "") {
+			t.Fatalf("panelda yopilgan chek: %+v", it)
+		}
 	}
 	w.Do(t, w.Owner, "PUT", base+"/accept-in", map[string]any{"accept_in": "poster"}).Expect(t, 204)
 }

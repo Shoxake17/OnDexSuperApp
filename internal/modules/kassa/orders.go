@@ -102,6 +102,10 @@ type OrderPush struct {
 	PushedStage int `json:"-"`
 	// Done — kuzatuv tugadi (buyurtma yakunlandi yoki bekor bo'ldi).
 	Done bool `json:"done"`
+	// Prepaid/TotalTiyin — yuborilgan paytdagi to'lov turi va OnDex jami
+	// (chek yetkazilgach shu bilan yopiladi; 0 - eski yozuv, yopilmaydi).
+	Prepaid    bool  `json:"prepaid"`
+	TotalTiyin int64 `json:"total_tiyin"`
 }
 
 // OrderLine — buyurtma qatori.
@@ -345,6 +349,8 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 		}
 		prods = append(prods, poster.IncomingProduct{ProductID: ext, Count: l.Qty, Price: l.PriceTiyin})
 	}
+	prods = SpreadDiscount(prods, orderDiscount(o))
+	p.Prepaid, p.TotalTiyin = o.Prepaid, o.TotalTiyin
 	note := ""
 	if len(unmapped) > 0 {
 		note = "Poster menyusida yo'q: " + strings.Join(unmapped, ", ")
@@ -548,8 +554,8 @@ func BuildIncoming(o *OrderInfo, spotID string) poster.IncomingOrderRequest {
 	} else {
 		comment = appendNote(comment, "Naqd to'lov")
 	}
-	if o.DiscountTiyin > 0 {
-		comment = appendNote(comment, fmt.Sprintf("OnDex chegirmasi: %d so'm", o.DiscountTiyin/100))
+	if d := orderDiscount(o); d > 0 {
+		comment = appendNote(comment, fmt.Sprintf("OnDex chegirmasi %d so'm narxlarga taqsimlangan", d/100))
 	}
 	req.Comment = comment
 	return req
@@ -593,8 +599,8 @@ func BuildOrder(o *OrderInfo, spotID, courierID string, prods []poster.IncomingP
 	} else {
 		comment = appendNote(comment, "Naqd to'lov")
 	}
-	if o.DiscountTiyin > 0 {
-		comment = appendNote(comment, fmt.Sprintf("OnDex chegirmasi: %d so'm", o.DiscountTiyin/100))
+	if d := orderDiscount(o); d > 0 {
+		comment = appendNote(comment, fmt.Sprintf("OnDex chegirmasi %d so'm narxlarga taqsimlangan", d/100))
 	}
 	req.Comment = comment
 	return req
@@ -633,4 +639,63 @@ func truncateRunes(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
+}
+
+// orderDiscount — qatorlar narxiga kirmagan buyurtma chegirmasi (aksiya,
+// promokod, olib ketish chegirmasi): qatorlar + yetkazish - jami.
+func orderDiscount(o *OrderInfo) int64 {
+	var lines int64
+	for _, l := range o.Lines {
+		lines += l.PriceTiyin * int64(l.Qty)
+	}
+	if d := lines + o.DeliveryFeeTiyin - o.TotalTiyin; d > 0 {
+		return d
+	}
+	return 0
+}
+
+// SpreadDiscount (ONDEXECOSY-678) — buyurtma chegirmasini Poster chek
+// qatorlariga ulush bo'yicha taqsimlaydi: chek summasi OnDex'da mijoz
+// to'lagan summaga TIYINIGACHA teng bo'ladi. Bo'linmay qolgan qoldiq uchun
+// qator ikkiga ajratiladi (n-r dona narx, r dona narx+1). Chegirma qatorlardan
+// katta yoki bir dona narxi 0 ga tushsa - o'zgartirilmaydi (izohda qoladi).
+func SpreadDiscount(prods []poster.IncomingProduct, discount int64) []poster.IncomingProduct {
+	var sum int64
+	for _, p := range prods {
+		sum += p.Price * int64(p.Count)
+	}
+	if discount <= 0 || sum <= 0 || discount >= sum {
+		return prods
+	}
+	totals := make([]int64, len(prods))
+	left := discount
+	for i, p := range prods {
+		line := p.Price * int64(p.Count)
+		cut := discount * line / sum
+		totals[i], left = line-cut, left-cut
+	}
+	for i := range totals { // butun bo'linmagan qoldiq (< qatorlar soni)
+		if left == 0 {
+			break
+		}
+		take := min(left, totals[i])
+		totals[i], left = totals[i]-take, left-take
+	}
+	out := make([]poster.IncomingProduct, 0, len(prods)+1)
+	for i, p := range prods {
+		n := int64(p.Count)
+		unit, rem := totals[i]/n, totals[i]%n
+		if unit <= 0 {
+			return prods
+		}
+		if rem == 0 {
+			out = append(out, poster.IncomingProduct{ProductID: p.ProductID, Count: p.Count, Price: unit})
+			continue
+		}
+		if n-rem > 0 {
+			out = append(out, poster.IncomingProduct{ProductID: p.ProductID, Count: int(n - rem), Price: unit})
+		}
+		out = append(out, poster.IncomingProduct{ProductID: p.ProductID, Count: int(rem), Price: unit + 1})
+	}
+	return out
 }

@@ -77,6 +77,7 @@ type fakePoster struct {
 	// Cheklar: transaction_id -> {status, processing_status}; stages - OnDex yozgan bosqichlar.
 	tx     map[string][2]int
 	stages []string
+	closed []string // "tx:naqd:karta" (so'mda)
 }
 
 // accept — kassir onlayn buyurtmani qabul qildi: chek ochiladi (ochiq, 10).
@@ -162,6 +163,17 @@ func (f *fakePoster) server(t *testing.T) string {
 			}
 			f.stages = append(f.stages, r.PostForm.Get("transaction_id")+":"+r.PostForm.Get("processing_status"))
 			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"error_code": 0}})
+		case "/transactions.closeTransaction":
+			if r.ParseForm() != nil || r.PostForm.Get("spot_tablet_id") != "3" || r.PostForm.Get("spot_id") != "1" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": 32, "message": "bad close"})
+				return
+			}
+			id := r.PostForm.Get("transaction_id")
+			f.closed = append(f.closed, id+":"+r.PostForm.Get("payed_cash")+":"+r.PostForm.Get("payed_card"))
+			if v, ok := f.tx[id]; ok {
+				f.tx[id] = [2]int{2, v[1]}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"err_code": 0}})
 		case "/incomingOrders.getIncomingOrder":
 			for _, io := range f.incoming {
 				if io["incoming_order_id"] == r.URL.Query().Get("incoming_order_id") {

@@ -448,6 +448,52 @@ type Transaction struct {
 	Status           flexString `json:"status"`
 	ProcessingStatus flexString `json:"processing_status"`
 	Comment          string     `json:"transaction_comment"`
+	// Sum — chek summasi TIYINDA ("cents", dash.getTransaction hujjati).
+	Sum flexString `json:"sum"`
+}
+
+// SumTiyin — chek summasi tiyinda (0 - noma'lum).
+func (t Transaction) SumTiyin() int64 {
+	n, err := strconv.ParseInt(string(t.Sum), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// CloseRequest — transactions.closeTransaction. Summalar TIYINDA beriladi;
+// Poster'ga hisob valyutasida (so'm, 2 xona) yuboriladi - hujjat misolida
+// payed_cash 1000 va acquirer amount 1660.11.
+type CloseRequest struct {
+	SpotID, TabletID, TransactionID string
+	CashTiyin, CardTiyin            int64
+}
+
+func somString(tiyin int64) string {
+	return strconv.FormatInt(tiyin/100, 10) + "." + fmt.Sprintf("%02d", tiyin%100)
+}
+
+// CloseTransaction — chekni to'lov bilan yopadi.
+func (c *Client) CloseTransaction(ctx context.Context, r CloseRequest) error {
+	if r.TransactionID == "" || r.CashTiyin < 0 || r.CardTiyin < 0 {
+		return errors.New("poster: closeTransaction so'rovi noto'g'ri")
+	}
+	form := url.Values{}
+	form.Set("spot_id", r.SpotID)
+	form.Set("spot_tablet_id", r.TabletID)
+	form.Set("transaction_id", r.TransactionID)
+	form.Set("payed_cash", somString(r.CashTiyin))
+	form.Set("payed_card", somString(r.CardTiyin))
+	var out struct {
+		ErrCode json.Number `json:"err_code"`
+	}
+	if err := c.postForm(ctx, "transactions.closeTransaction", form, &out); err != nil {
+		return err
+	}
+	if code := out.ErrCode.String(); code != "" && code != "0" {
+		return &APIError{Method: "transactions.closeTransaction", Message: "err_code " + code}
+	}
+	return nil
 }
 
 func atoi(f flexString) int {

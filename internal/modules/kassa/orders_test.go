@@ -2,6 +2,7 @@ package kassa
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -327,8 +328,12 @@ func TestFullFlowPosterAndOnDexInSync(t *testing.T) {
 		t.Fatalf("Poster'ga yozilgan bosqichlar: %v", e.fp.stages)
 	}
 	p, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-10")
-	if !p.Done || p.PushedStage != 50 || p.PosterStage != 30 {
+	if !p.Done || p.PushedStage != 50 || p.CheckStatus != poster.CheckClosed || p.PosterStage != poster.StageClosed {
 		t.Fatalf("holat: %+v", p)
+	}
+	// ONDEXECOSY-677: naqd buyurtma - chek OnDex jami bilan naqd yopiladi.
+	if want := fmt.Sprintf("%s:%d.00:0.00", tx, p.TotalTiyin/100); strings.Join(e.fp.closed, ",") != want {
+		t.Fatalf("yopilish: %v, kutilgan %s", e.fp.closed, want)
 	}
 }
 
