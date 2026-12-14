@@ -219,6 +219,9 @@ func (c *Client) Spots(ctx context.Context) ([]Spot, error) {
 // flexString — Poster raqamlarni ba'zan "123", ba'zan 123 qilib beradi.
 type flexString string
 
+// FlexString — tashqaridan (kassa paketi) yasash uchun.
+type FlexString = flexString
+
 func (f *flexString) UnmarshalJSON(b []byte) error {
 	s := strings.TrimSpace(string(b))
 	if s == "null" {
@@ -258,6 +261,37 @@ type Product struct {
 	Price map[string]flexString `json:"price"`
 	// Workshop — stansiya (sex) ID'si; tahrirda saqlanadi (kafe akkauntida majburiy).
 	Workshop flexString `json:"workshop"`
+	// Modifications — mahsulot variantlari (o'lcham/hajm): har birining o'z
+	// narxi bor; buyurtmada modificatorId bilan yuboriladi.
+	Modifications []Modification `json:"modifications"`
+}
+
+// Modification — mahsulot varianti (menu.getProducts "modifications").
+type Modification struct {
+	ID    flexString  `json:"modificator_id"`
+	Name  string      `json:"modificator_name"`
+	Spots []SpotPrice `json:"spots"`
+}
+
+// PriceAt — variantning filialdagi narxi (tiyin) va ko'rinishi.
+func (m Modification) PriceAt(spotID string) (int64, bool, bool) {
+	return Product{Spots: m.Spots}.PriceAt(spotID)
+}
+
+// VariantSep — variantli tashqi ID ajratuvchisi: "mahsulot:variant".
+const VariantSep = ":"
+
+// SplitExternal — "6:147" -> ("6", 147); variantsiz "6" -> ("6", 0).
+func SplitExternal(ext string) (string, int) {
+	base, mod, ok := strings.Cut(ext, VariantSep)
+	if !ok {
+		return ext, 0
+	}
+	n, err := strconv.Atoi(mod)
+	if err != nil || n <= 0 {
+		return base, 0
+	}
+	return base, n
 }
 
 // Products — menu.getProducts (taomlar va mahsulotlar).
@@ -329,7 +363,9 @@ const (
 // IncomingProduct — buyurtma qatori.
 type IncomingProduct struct {
 	ProductID string `json:"product_id"`
-	Count     int    `json:"count"`
+	// ModificatorID — mahsulot varianti (0 - variantsiz).
+	ModificatorID int `json:"modificator_id,omitempty"`
+	Count         int `json:"count"`
 	// Price — tiyinda. Berilsa Poster narxi o'rniga shu olinadi (mijoz
 	// OnDex'da qancha to'lagan bo'lsa kassada ham shu).
 	Price int64 `json:"price,omitempty"`
@@ -615,9 +651,10 @@ func (c *Client) SetDeliveryStage(ctx context.Context, spotID, tabletID, transac
 
 // OrderProduct — chek qatori.
 type OrderProduct struct {
-	ID    string  `json:"id"`
-	Count int     `json:"count"`
-	Price float64 `json:"price,omitempty"` // so'm
+	ID            string  `json:"id"`
+	ModificatorID int     `json:"modificatorId,omitempty"`
+	Count         int     `json:"count"`
+	Price         float64 `json:"price,omitempty"` // so'm
 }
 
 // OrderAddress — yetkazish manzili.

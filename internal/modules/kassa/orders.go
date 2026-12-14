@@ -373,7 +373,8 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 			unmapped = append(unmapped, fmt.Sprintf("%s x%d", l.Name, l.Qty))
 			continue
 		}
-		prods = append(prods, poster.IncomingProduct{ProductID: ext, Count: l.Qty, Price: l.PriceTiyin})
+		base, mod := poster.SplitExternal(ext)
+		prods = append(prods, poster.IncomingProduct{ProductID: base, ModificatorID: mod, Count: l.Qty, Price: l.PriceTiyin})
 	}
 	prods = SpreadDiscount(prods, orderDiscount(o))
 	p.Prepaid, p.TotalTiyin, p.DineIn = o.Prepaid, o.TotalTiyin, o.Type == "dine_in"
@@ -632,7 +633,8 @@ func BuildOrder(o *OrderInfo, spotID, courierID string, prods []poster.IncomingP
 		req.Client = cl
 	}
 	for _, p := range prods {
-		req.Products = append(req.Products, poster.OrderProduct{ID: p.ProductID, Count: p.Count, Price: float64(p.Price) / 100})
+		req.Products = append(req.Products, poster.OrderProduct{ID: p.ProductID, ModificatorID: p.ModificatorID,
+			Count: p.Count, Price: float64(p.Price) / 100})
 	}
 	// To'lov chekka yozilmaydi (Poster to'lovli chekni yopib qo'yishi mumkin -
 	// keyin bosqich yozilmaydi); kassir izohdan ko'radi.
@@ -730,14 +732,19 @@ func SpreadDiscount(prods []poster.IncomingProduct, discount int64) []poster.Inc
 		if unit <= 0 {
 			return prods
 		}
+		line := func(count int, price int64) poster.IncomingProduct {
+			q := p
+			q.Count, q.Price = count, price
+			return q
+		}
 		if rem == 0 {
-			out = append(out, poster.IncomingProduct{ProductID: p.ProductID, Count: p.Count, Price: unit})
+			out = append(out, line(p.Count, unit))
 			continue
 		}
 		if n-rem > 0 {
-			out = append(out, poster.IncomingProduct{ProductID: p.ProductID, Count: int(n - rem), Price: unit})
+			out = append(out, line(int(n-rem), unit))
 		}
-		out = append(out, poster.IncomingProduct{ProductID: p.ProductID, Count: int(rem), Price: unit + 1})
+		out = append(out, line(int(rem), unit+1))
 	}
 	return out
 }

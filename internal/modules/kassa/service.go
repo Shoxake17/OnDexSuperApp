@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -210,6 +211,59 @@ func (s *Service) recordSync(ctx context.Context, conn *Connection, res *SyncRes
 
 // ToMenuItem — Poster mahsuloti -> provayderdan mustaqil taom.
 // ok=false: bu filialda narxi yo'q yoki nomi bo'sh (import qilinmaydi).
+// ToMenuItems — Poster mahsuloti -> OnDex taomlari (ONDEXECOSY-681): variantli
+// mahsulot (o'lcham/hajm) har varianti alohida taom bo'ladi - "Nom (Variant)",
+// tashqi ID "mahsulot:variant", o'z narxi bilan. Variantsiz - bitta taom.
+func ToMenuItems(p poster.Product, spotID string) []MenuItem {
+	if len(p.Modifications) == 0 {
+		if it, ok := ToMenuItem(p, spotID); ok {
+			return []MenuItem{it}
+		}
+		return nil
+	}
+	var out []MenuItem
+	for _, m := range p.Modifications {
+		price, visible, ok := m.PriceAt(spotID)
+		mn := strings.TrimSpace(m.Name)
+		if !ok || price < 0 || string(m.ID) == "" || mn == "" {
+			continue
+		}
+		v := p
+		v.Modifications, v.Spots, v.Price = nil, []poster.SpotPrice{{SpotID: poster.FlexString(spotID),
+			Price: poster.FlexString(strconv.FormatInt(price, 10)), Visible: boolFlag(visible)}}, nil
+		v.Name = strings.TrimSpace(p.Name) + " (" + mn + ")"
+		it, ok := ToMenuItem(v, spotID)
+		if !ok {
+			continue
+		}
+		it.ExternalID = string(p.ID) + poster.VariantSep + string(m.ID)
+		out = append(out, it)
+	}
+	return out
+}
+
+// flattenItems — barcha mahsulotlar (variantlar yoyilgan) va o'tkazib
+// yuborilganlar soni.
+func flattenItems(products []poster.Product, spotID string) ([]MenuItem, int) {
+	var out []MenuItem
+	skipped := 0
+	for _, p := range products {
+		items := ToMenuItems(p, spotID)
+		if len(items) == 0 {
+			skipped++
+		}
+		out = append(out, items...)
+	}
+	return out, skipped
+}
+
+func boolFlag(b bool) poster.FlexString {
+	if b {
+		return "1"
+	}
+	return "0"
+}
+
 func ToMenuItem(p poster.Product, spotID string) (MenuItem, bool) {
 	name := strings.TrimSpace(p.Name)
 	price, visible, ok := p.PriceAt(spotID)
@@ -244,12 +298,9 @@ func (s *Service) apply(ctx context.Context, restaurantID, spotID string, produc
 	}
 	res := &SyncResult{}
 	seen := map[string]bool{}
-	for _, p := range products {
-		it, ok := ToMenuItem(p, spotID)
-		if !ok {
-			res.Skipped++
-			continue
-		}
+	items, skipped := flattenItems(products, spotID)
+	res.Skipped += skipped
+	for _, it := range items {
 		if seen[it.ExternalID] {
 			continue
 		}

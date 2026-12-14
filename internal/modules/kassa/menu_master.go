@@ -113,9 +113,16 @@ func (s *Service) applyOnDexMaster(ctx context.Context, cl *poster.Client, conn 
 	if err != nil {
 		return nil, err
 	}
+	live := map[string]bool{}
+	for _, p := range products {
+		live[string(p.ID)] = true
+		for _, m := range p.Modifications {
+			live[string(p.ID)+poster.VariantSep+string(m.ID)] = true
+		}
+	}
 	rev := map[string]string{} // OnDex ID -> Poster'da MAVJUD tashqi ID
 	for ext, pid := range known {
-		if _, live := byExt[ext]; live {
+		if live[ext] {
 			rev[pid] = ext
 		}
 	}
@@ -153,6 +160,12 @@ func (s *Service) applyOnDexMaster(ctx context.Context, cl *poster.Client, conn 
 			mappedNames[normName(p.Name)] = true
 			continue
 		}
+		if _, mod := poster.SplitExternal(ext); mod > 0 {
+			// Variant narxi Poster mahsuloti ichida (modifications) - OnDex'dan
+			// yozilmaydi; variant Poster'da boshqariladi.
+			res.Unchanged++
+			continue
+		}
 		s.updateInPoster(ctx, w, p, byExt[ext], res)
 	}
 	return res, nil
@@ -163,12 +176,9 @@ func (s *Service) applyOnDexMaster(ctx context.Context, cl *poster.Client, conn 
 func (s *Service) importNewPoster(ctx context.Context, conn *Connection, products []poster.Product,
 	known map[string]string, photos map[string]Photo, res *SyncResult) (map[string]string, error) {
 	rid := conn.RestaurantID
-	for _, p := range products {
-		it, ok := ToMenuItem(p, conn.SpotID)
-		if !ok {
-			res.Skipped++
-			continue
-		}
+	items, skipped := flattenItems(products, conn.SpotID)
+	res.Skipped += skipped
+	for _, it := range items {
 		if _, has := known[it.ExternalID]; has {
 			continue
 		}
