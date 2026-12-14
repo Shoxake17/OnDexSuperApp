@@ -73,6 +73,7 @@ Future<void> _run(
   SettingsLeaveGuard? guard,
   http.Response? Function(http.Request request)? respond,
   required Future<void> Function(List<http.Request> requests) body,
+  VoidCallback? onOpenIntegrations,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -89,6 +90,7 @@ Future<void> _run(
             guard: guard ?? SettingsLeaveGuard(),
             open: true,
             onOpenChanged: (_) async {},
+            onOpenIntegrations: onOpenIntegrations,
           ),
         ),
       ));
@@ -225,13 +227,12 @@ void main() {
   });
 
   testWidgets('to\'lov usullari: hammasini o\'chirib bo\'lmaydi', (tester) async {
-    await _run(tester, body: (requests) async {
+    await _run(tester, initial: _settings(online: false), body: (requests) async {
       // "Tahrirlash" tugmasi yo'q — kalitlar darhol bosiladi, kuchga "Saqlash" bilan kiradi.
       expect(find.byKey(const ValueKey('payments-edit')), findsNothing);
       await _tapKey(tester, 'pay-cash');
       expect(find.text('Saqlanmagan o\'zgarishlar'), findsOneWidget);
       expect(_patches(requests), isEmpty);
-      await _tapKey(tester, 'pay-online');
       expect(find.text('Kamida bitta to\'lov usuli yoqilgan bo\'lishi kerak'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('settings-save')));
@@ -256,86 +257,59 @@ void main() {
     });
   });
 
-  testWidgets('onlayn to\'lov ulanmagan bo\'lsa uni yoqib bo\'lmaydi', (tester) async {
-    await _run(tester, initial: _settings(online: false, onlineAvailable: false), body: (_) async {
-      expect(tester.widget<Switch>(find.byKey(const ValueKey('pay-online'))).onChanged, isNull);
-      expect(tester.widget<Switch>(find.byKey(const ValueKey('pay-cash'))).onChanged, isNotNull);
-    });
-  });
-
-  // ┌─ PAYME / CLICK / UZUM — HAQIQIY KALITLAR ─────────────────────────┐
-  // Har biri alohida yoqiladi/o'chiriladi. O'chirilgani mijozga
-  // ko'rinmaydi (server ham rad etadi) — shuning uchun bu yerdagi qiymat
-  // aynan serverga yuboriladi.
+  // ┌─ ONLAYN TO'LOVLAR — INTEGRATSIYALARDA (ONDEXECOSY-699) ───────────┐
+  // Karta, Payme, Click, Uzum bu sahifada YOQILMAYDI: ular tashqi xizmat
+  // va faqat Integratsiyalar bo'limida boshqariladi. Bu yerda — qisqa
+  // holat va havola. Saqlashda esa ularning joriy qiymati O'ZGARMASDAN
+  // yuboriladi (server butun `payment_methods` ni kutadi).
   // └───────────────────────────────────────────────────────────────────┘
-  testWidgets('Payme, Click, Uzum — haqiqiy logotip va ishlaydigan kalit', (tester) async {
-    await _run(tester, body: (_) async {
-      expect(_assetImage('assets/payments/click.png'), findsOneWidget);
-      expect(_assetImage('assets/payments/payme.png'), findsOneWidget);
-      expect(_assetImage('assets/payments/uzum.png'), findsOneWidget);
-      for (final t in ['Click', 'Payme', 'Uzum']) {
-        expect(find.text(t), findsOneWidget);
-      }
-      expect(find.text('Tez orada'), findsNothing);
-      for (final key in ['pay-click', 'pay-payme', 'pay-uzum']) {
-        final s = tester.widget<Switch>(find.byKey(ValueKey(key)));
-        expect(s.value, isFalse, reason: key);
-        expect(s.onChanged, isNotNull, reason: key);
-      }
+  testWidgets('onlayn usullar bu yerda kalit emas — Integratsiyalarga havola', (tester) async {
+    var opened = 0;
+    await _run(
+      tester,
+      initial: _settings(payme: true, uzum: true),
+      onOpenIntegrations: () => opened++,
+      body: (_) async {
+        for (final key in ['pay-online', 'pay-click', 'pay-payme', 'pay-uzum']) {
+          expect(find.byKey(ValueKey(key)), findsNothing, reason: key);
+        }
+        expect(_assetImage('assets/payments/click.png'), findsNothing);
+        expect(find.textContaining('Yoqilgan: Onlayn karta, Payme, Uzum'), findsOneWidget);
+        await _tapKey(tester, 'pay-online-link');
+        expect(opened, 1);
+      },
+    );
+  });
+
+  testWidgets('hech bir onlayn usul yoqilmagan: qayerda ulanishi aytiladi', (tester) async {
+    await _run(tester, initial: _settings(online: false), body: (_) async {
+      expect(find.textContaining('Integratsiyalar bo\'limida ulanadi'), findsOneWidget);
     });
   });
 
-  testWidgets('Uzum yoqilsa FAQAT uzum o\'zgaradi va serverga yuboriladi', (tester) async {
-    await _run(tester, body: (requests) async {
-      await _tapKey(tester, 'pay-uzum');
-      expect(tester.widget<Switch>(find.byKey(const ValueKey('pay-uzum'))).value, isTrue);
-      expect(tester.widget<Switch>(find.byKey(const ValueKey('pay-click'))).value, isFalse);
-      expect(tester.widget<Switch>(find.byKey(const ValueKey('pay-payme'))).value, isFalse);
-
+  testWidgets('naqd o\'zgarsa onlayn usullar qiymati saqlanib yuboriladi', (tester) async {
+    await _run(tester, initial: _settings(terminal: true, payme: true, click: true), body: (requests) async {
+      await _tapKey(tester, 'pay-cash');
       await tester.tap(find.byKey(const ValueKey('settings-save')));
       await tester.pumpAndSettle();
       final body = jsonDecode(_patches(requests).single.body) as Map<String, dynamic>;
       expect(body, {
         'payment_methods': {
-          'cash': true,
-          'card_terminal': false,
+          'cash': false,
+          'card_terminal': true,
           'card_online': true,
-          'payme': false,
-          'click': false,
-          'uzum': true,
+          'payme': true,
+          'click': true,
+          'uzum': false,
           'ondex_wallet': true,
         },
       });
     });
   });
 
-  testWidgets('saqlangan Payme/Click/Uzum holati kalitlarda ko\'rinadi', (tester) async {
-    await _run(tester, initial: _settings(payme: true, click: false, uzum: true), body: (_) async {
-      bool on(String k) => tester.widget<Switch>(find.byKey(ValueKey(k))).value;
-      expect(on('pay-payme'), isTrue);
-      expect(on('pay-click'), isFalse);
-      expect(on('pay-uzum'), isTrue);
-    });
-  });
-
   testWidgets('faqat Uzum yoqiq bo\'lsa ham to\'lov usullari yaroqli', (tester) async {
     await _run(tester, initial: _settings(cash: false, online: false, uzum: true), body: (_) async {
       expect(find.text('Kamida bitta to\'lov usuli yoqilgan bo\'lishi kerak'), findsNothing);
-    });
-  });
-
-  testWidgets('hisob ulanmagan bo\'lsa Payme/Click/Uzum yoqib bo\'lmaydi, sababi aytiladi', (tester) async {
-    await _run(tester, initial: _settings(online: false, onlineAvailable: false), body: (_) async {
-      for (final key in ['pay-click', 'pay-payme', 'pay-uzum']) {
-        expect(tester.widget<Switch>(find.byKey(ValueKey(key))).onChanged, isNull, reason: key);
-      }
-      expect(find.textContaining('Moliya'), findsWidgets);
-    });
-  });
-
-  testWidgets('hisob ulanmagan, lekin yoqilgan usulni O\'CHIRISH mumkin', (tester) async {
-    await _run(tester, initial: _settings(uzum: true, onlineAvailable: false), body: (_) async {
-      expect(tester.widget<Switch>(find.byKey(const ValueKey('pay-uzum'))).onChanged, isNotNull);
     });
   });
 

@@ -339,7 +339,7 @@ class _RestaurantShellState extends State<RestaurantShell> {
       case _iStatistics:
         return StatisticsPage(controller: _stats);
       case _iFinance:
-        return const FinancePage();
+        return FinancePage(onOpenIntegrations: () => _goTo(_iIntegrations));
       case _iSettings:
         return RestaurantSettingsPage(
           guard: _settingsGuard,
@@ -347,6 +347,7 @@ class _RestaurantShellState extends State<RestaurantShell> {
           onOpenChanged: _toggleOpen,
           // Logo o'zgarsa yuqori panel va yon menyuda ham darhol yangilansin.
           onSaved: _loadInfo,
+          onOpenIntegrations: () => _goTo(_iIntegrations),
         );
       case _iStaff:
         return const StaffPage();
@@ -374,7 +375,7 @@ class _RestaurantShellState extends State<RestaurantShell> {
       case _iChat:
         return const SupportChatPage();
       case _iIntegrations:
-        return const IntegrationsPage();
+        return IntegrationsPage(onOpenFinance: () => _goTo(_iFinance));
       default:
         return const SizedBox.shrink();
     }

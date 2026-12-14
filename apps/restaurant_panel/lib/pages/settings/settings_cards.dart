@@ -693,48 +693,34 @@ class _HoursCard extends StatelessWidget {
 
 /// Kalitlar to'g'ridan-to'g'ri bosiladi, lekin o'zgarish faqat "Saqlash"
 /// bosilgach kuchga kiradi (sarlavhada "Saqlanmagan o'zgarishlar" chiqadi).
+///
+/// Onlayn to'lovlar (karta, Payme, Click, Uzum) bu yerda EMAS —
+/// Integratsiyalar bo'limida (ONDEXECOSY-699): har bir tashqi xizmat
+/// bitta joyda ulanadi va boshqariladi. Bu yerda faqat ularning qisqa
+/// holati va o'sha bo'limga havola turadi.
 class _PaymentsCard extends StatelessWidget {
   const _PaymentsCard({
     required this.cash,
     required this.terminal,
-    required this.online,
-    required this.payme,
-    required this.click,
-    required this.uzum,
-    required this.onlineAvailable,
+    required this.onlineSummary,
     required this.valid,
     required this.onWalletLocked,
     required this.onCash,
     required this.onTerminal,
-    required this.onOnline,
-    required this.onPayme,
-    required this.onClick,
-    required this.onUzum,
+    this.onOpenIntegrations,
   });
 
   final bool cash;
   final bool terminal;
-  final bool online;
-  final bool payme;
-  final bool click;
-  final bool uzum;
-  final bool onlineAvailable;
+
+  /// Yoqilgan onlayn usullar ("Onlayn karta, Payme") — bo'sh bo'lsa
+  /// hech biri yoqilmagan.
+  final String onlineSummary;
   final bool valid;
   final VoidCallback onWalletLocked;
   final ValueChanged<bool> onCash;
   final ValueChanged<bool> onTerminal;
-  final ValueChanged<bool> onOnline;
-  final ValueChanged<bool> onPayme;
-  final ValueChanged<bool> onClick;
-  final ValueChanged<bool> onUzum;
-
-  /// Onlayn usul: yoqish uchun to'lov hisobi ulangan bo'lishi kerak
-  /// (server ham rad etadi), o'chirish har doim mumkin.
-  ValueChanged<bool>? _onlineHandler(bool current, ValueChanged<bool> h) =>
-      onlineAvailable || current ? h : null;
-
-  String _onlineCaption(String text) =>
-      onlineAvailable ? text : 'Avval Moliya bo\'limida to\'lov hisobini ulang';
+  final VoidCallback? onOpenIntegrations;
 
   @override
   Widget build(BuildContext context) {
@@ -754,41 +740,6 @@ class _PaymentsCard extends StatelessWidget {
         caption: 'Joyida, terminal orqali',
         value: terminal,
         onChanged: onTerminal,
-      ),
-      _PayTile(
-        switchKey: const ValueKey('pay-online'),
-        leading: const _PayIcon(icon: Icons.credit_card_rounded, color: OnDexColors.info, bg: OnDexColors.infoBg),
-        title: 'Onlayn karta',
-        caption: _onlineCaption('Uzcard, Humo — oldindan'),
-        value: online,
-        // Ulanmagan tizimni YOQIB bo'lmaydi (server ham rad etadi), faqat o'chirish mumkin.
-        onChanged: _onlineHandler(online, onOnline),
-      ),
-      // Payme / Click / Uzum — har biri ALOHIDA: o'chirilgan usul mijozga
-      // ko'rinmaydi va server ham u bilan to'lovni rad etadi.
-      _PayTile(
-        switchKey: const ValueKey('pay-click'),
-        leading: const _BrandLogo(asset: 'assets/payments/click.png'),
-        title: 'Click',
-        caption: _onlineCaption('Click ilovasi orqali'),
-        value: click,
-        onChanged: _onlineHandler(click, onClick),
-      ),
-      _PayTile(
-        switchKey: const ValueKey('pay-payme'),
-        leading: const _BrandLogo(asset: 'assets/payments/payme.png'),
-        title: 'Payme',
-        caption: _onlineCaption('Payme ilovasi orqali'),
-        value: payme,
-        onChanged: _onlineHandler(payme, onPayme),
-      ),
-      _PayTile(
-        switchKey: const ValueKey('pay-uzum'),
-        leading: const _BrandLogo(asset: 'assets/payments/uzum.png'),
-        title: 'Uzum',
-        caption: _onlineCaption('Uzum ilovasi orqali'),
-        value: uzum,
-        onChanged: _onlineHandler(uzum, onUzum),
       ),
       // OnDex Wallet — platforma qoidasi: DOIM yoqilgan. Kalit faol ko'rinadi,
       // bosilsa holati o'zgarmaydi, faqat sababi aytiladi.
@@ -819,12 +770,64 @@ class _PaymentsCard extends StatelessWidget {
               children: [for (final t in tiles) SizedBox(width: width, child: t)],
             );
           }),
+          const SizedBox(height: 10),
+          _OnlineLink(summary: onlineSummary, onOpen: onOpenIntegrations),
           if (!valid) ...[
             const SizedBox(height: 10),
             const Text('Kamida bitta to\'lov usuli yoqilgan bo\'lishi kerak',
                 style: TextStyle(fontSize: 12.5, color: OnDexColors.danger, fontWeight: FontWeight.w600)),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Onlayn to'lovlar qatori: qaysilari yoqilgan + Integratsiyalar havolasi.
+class _OnlineLink extends StatelessWidget {
+  const _OnlineLink({required this.summary, this.onOpen});
+
+  final String summary;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      key: const ValueKey('pay-online-link'),
+      onTap: onOpen,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+        decoration: BoxDecoration(
+          color: OnDexColors.pageBg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: OnDexColors.cardBorder),
+        ),
+        child: Row(
+          children: [
+            const _PayIcon(icon: Icons.hub_outlined, color: OnDexColors.info, bg: OnDexColors.infoBg),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Onlayn to\'lovlar',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: OnDexColors.ink)),
+                  Text(
+                    summary.isEmpty
+                        ? 'Karta, Payme, Click, Uzum — Integratsiyalar bo\'limida ulanadi'
+                        : 'Yoqilgan: $summary — Integratsiyalar bo\'limida boshqariladi',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11.5, color: OnDexColors.inkDim),
+                  ),
+                ],
+              ),
+            ),
+            if (onOpen != null) const Icon(Icons.chevron_right_rounded, color: OnDexColors.inkFaint),
+          ],
+        ),
       ),
     );
   }

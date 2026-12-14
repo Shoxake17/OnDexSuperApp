@@ -39,7 +39,12 @@ class RestaurantSettingsPage extends StatefulWidget {
     required this.open,
     required this.onOpenChanged,
     this.onSaved,
+    this.onOpenIntegrations,
   });
+
+  /// Onlayn to'lovlar (karta, Payme, Click, Uzum) Integratsiyalar
+  /// bo'limida boshqariladi (ONDEXECOSY-699) — qobiq o'sha bo'limga o'tkazadi.
+  final VoidCallback? onOpenIntegrations;
 
   /// Qobiq boshqa sahifaga o'tishdan oldin saqlanmagan o'zgarishni so'raydi.
   final SettingsLeaveGuard guard;
@@ -591,19 +596,17 @@ class _RestaurantSettingsPageState extends State<RestaurantSettingsPage> {
                   _PaymentsCard(
                     cash: _payCash,
                     terminal: _payTerminal,
-                    online: _payOnline,
-                    payme: _payPayme,
-                    click: _payClick,
-                    uzum: _payUzum,
-                    onlineAvailable: s.onlineAvailable,
+                    onlineSummary: [
+                      if (_payOnline) 'Onlayn karta',
+                      if (_payPayme) 'Payme',
+                      if (_payClick) 'Click',
+                      if (_payUzum) 'Uzum',
+                    ].join(', '),
                     valid: _paymentsValid,
                     onWalletLocked: () => _toast('OnDex Wallet doim yoqilgan — uni o\'chirib bo\'lmaydi'),
                     onCash: (v) => setState(() => _payCash = v),
                     onTerminal: (v) => setState(() => _payTerminal = v),
-                    onOnline: (v) => setState(() => _payOnline = v),
-                    onPayme: (v) => setState(() => _payPayme = v),
-                    onClick: (v) => setState(() => _payClick = v),
-                    onUzum: (v) => setState(() => _payUzum = v),
+                    onOpenIntegrations: widget.onOpenIntegrations,
                   ),
                   const SizedBox(height: 16),
                   // Olib ketish (Borish, Plane 477) — mustaqil karta, o'zi saqlaydi.

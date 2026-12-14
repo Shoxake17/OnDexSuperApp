@@ -1,33 +1,72 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../theme.dart';
 import '../widgets/page_header.dart';
+import 'finance_page.dart' show FinancePage;
+import 'integrations/poster_integration.dart';
+import 'integrations/rahmat_connect.dart';
 
-/// "Integratsiyalar" — restoranning o'z kassa tizimi (Poster, keyin iiko).
+/// "Integratsiyalar" — restoran ulagan BARCHA tashqi xizmatlar bitta
+/// joyda (ONDEXECOSY-699, `image/integratsiya.png` bo'yicha).
 ///
-/// Oqim: token kiritiladi -> server uni Poster'da TEKSHIRADI va shifrlab
-/// saqlaydi (token hech qachon qaytarilmaydi, faqat oxirgi 4 belgi) ->
-/// "Menyuni import qilish" Poster menyusini OnDex menyusiga ko'chiradi.
-/// Poster - manba: narx, nom, turkum va ko'rinish undan olinadi.
+/// ┌─ QOIDA ───────────────────────────────────────────────────────────┐
+/// Har bir tashqi xizmat (kassa, to'lov shlyuzi, to'lov ilovalari) FAQAT
+/// shu yerda ulanadi, uziladi va sozlanadi. "Restoran sozlamalari" va
+/// "Moliya" da ular faqat havola sifatida ko'rinadi — bitta narsa ikki
+/// joyda yoqib-o'chirilsa, egasi qaysi biri to'g'riligini bilmay qoladi.
+///
+/// Kartadagi holat FAQAT serverdan: "Ulangan" yozuvi haqiqiy ulanishni
+/// bildiradi. Hali qurilmagan xizmat "Tez orada" bilan, bosilmaydi.
+///
+/// Yangi xizmat qo'shish: [_IntegrationsPageState._items] ga bitta
+/// yozuv va [_IntegrationsPageState._detail] ga tafsilot.
+/// └───────────────────────────────────────────────────────────────────┘
 class IntegrationsPage extends StatefulWidget {
-  const IntegrationsPage({super.key});
+  const IntegrationsPage({super.key, this.onOpenFinance});
+
+  /// Rahmat tafsilotidagi "Tushumlarni ko'rish" — Moliya bo'limiga.
+  final VoidCallback? onOpenFinance;
 
   @override
   State<IntegrationsPage> createState() => _IntegrationsPageState();
 }
 
+/// Kartadagi holat belgisi.
+enum IntegrationState { connected, notConnected, soon }
+
+class _Integration {
+  const _Integration({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.logo,
+    required this.state,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final Widget logo;
+  final IntegrationState state;
+}
+
+/// To'lov usuli kaliti (`payment_methods`) va ko'rinadigan nomi.
+const _payMethods = {
+  'payme': 'Payme',
+  'click': 'Click',
+  'uzum': 'Uzum',
+};
+
 class _IntegrationsPageState extends State<IntegrationsPage> {
-  Map<String, dynamic>? _status;
-  List<Map<String, dynamic>> _spots = [];
-  List<Map<String, dynamic>> _orders = [];
-  String? _error;
+  Map<String, dynamic>? _settings;
+  Map<String, dynamic>? _poster;
   bool _loading = true;
   bool _busy = false;
-  bool _disabled = false; // flag o'chiq (404)
-  final _token = TextEditingController();
-  String _spotId = '';
-  Future<List<Map<String, dynamic>>>? _promos;
+  String? _error;
+
+  /// Ochiq tafsilot (`null` — kartalar ro'yxati).
+  String? _openId;
 
   @override
   void initState() {
@@ -35,771 +74,833 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     _load();
   }
 
-  @override
-  void dispose() {
-    _token.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        _loading = _settings == null;
+        _error = null;
+      });
+    }
     try {
-      final s = await api.posterStatus();
-      var orders = <Map<String, dynamic>>[];
-      if (s['connected'] == true && s['orders_enabled'] == true) {
-        final r = await api.posterOrders();
-        orders = ((r['items'] as List?) ?? const [])
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-      }
+      final results = await Future.wait([
+        api.restaurantSettings(),
+        // Kassa integratsiyasi yoqilmagan restoranda 404 — bu xato emas.
+        api.posterStatus().then<Map<String, dynamic>?>((v) => v,
+            onError: (Object _) => null),
+      ]);
       if (!mounted) return;
       setState(() {
-        _status = s;
-        _orders = orders;
-        _spotId = (s['connection'] as Map?)?['spot_id'] as String? ?? '';
+        _settings = results[0];
+        _poster = results[1];
+        _loading = false;
+        _error = null;
       });
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
-        _disabled = e.statusCode == 404;
-        _error = _disabled ? null : e.message;
+        _loading = false;
+        _error = e.message;
       });
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Ma\'lumotni yuklab bo\'lmadi. Internet aloqasini tekshiring.';
+      });
+    }
+  }
+
+  void _toast(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  Map<String, dynamic> get _pm => Map<String, dynamic>.from(
+      (_settings?['payment_methods'] as Map?) ?? const {});
+
+  bool get _rahmatConnected =>
+      ((_settings?['multicard_store_id'] as String?) ?? '').isNotEmpty;
+
+  /// Onlayn usulni YOQISH mumkinmi (server ham tekshiradi).
+  bool get _onlineAvailable => _settings?['online_payments_available'] == true;
+
+  /// Bitta to'lov usulini yoqadi/o'chiradi. Server butun `payment_methods`
+  /// ni kutadi — qolganlari joriy qiymati bilan yuboriladi.
+  Future<void> _setMethod(String key, bool on) async {
+    final pm = _pm;
+    bool v(String k) => k == key ? on : pm[k] == true;
+    setState(() => _busy = true);
+    try {
+      final json = await api.updateRestaurantSettings({
+        'payment_methods': {
+          'cash': v('cash'),
+          'card_terminal': v('card_terminal'),
+          'card_online': v('card_online'),
+          'payme': v('payme'),
+          'click': v('click'),
+          'uzum': v('uzum'),
+          // Platforma qoidasi — doim yoqilgan (server `false` ni rad etadi).
+          'ondex_wallet': true,
+        },
+      });
+      if (!mounted) return;
+      setState(() => _settings = json);
+      _toast(on ? 'Yoqildi — mijozlar endi bu usulni ko\'radi' : 'O\'chirildi');
+    } on ApiException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      _toast('Saqlab bo\'lmadi. Internet aloqasini tekshiring.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  List<_Integration> _items() {
+    final pm = _pm;
+    IntegrationState pay(String k) => pm[k] == true && _rahmatConnected
+        ? IntegrationState.connected
+        : IntegrationState.notConnected;
+    return [
+      _Integration(
+        id: 'poster',
+        name: 'Poster',
+        description: 'Kassa tizimi: menyu, buyurtmalar va cheklar avtomatik.',
+        logo: const _IconLogo(
+            icon: Icons.point_of_sale_rounded,
+            color: OnDexColors.primary,
+            bg: OnDexColors.primaryTint),
+        state: _poster?['connected'] == true
+            ? IntegrationState.connected
+            : IntegrationState.notConnected,
+      ),
+      _Integration(
+        id: 'rahmat',
+        name: 'Rahmat (Multicard)',
+        description:
+            'Onlayn to\'lov hisobi: pul to\'g\'ridan-to\'g\'ri restoran hisobiga.',
+        logo: const _IconLogo(
+            icon: Icons.account_balance_rounded,
+            color: OnDexColors.teal,
+            bg: OnDexColors.tealBg),
+        state: _rahmatConnected
+            ? IntegrationState.connected
+            : IntegrationState.notConnected,
+      ),
+      for (final e in _payMethods.entries)
+        _Integration(
+          id: e.key,
+          name: e.value,
+          description:
+              '${e.value} ilovasi orqali to\'lov qabul qiling.',
+          logo: _AssetLogo('assets/payments/${e.key}.png'),
+          state: pay(e.key),
+        ),
+      const _Integration(
+        id: 'octo',
+        name: 'Octo',
+        description: 'Karta orqali onlayn to\'lov — o\'z hisobingiz bilan.',
+        logo: _IconLogo(
+            icon: Icons.credit_card_rounded,
+            color: OnDexColors.purple,
+            bg: OnDexColors.purpleBg),
+        state: IntegrationState.soon,
+      ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final open = _openId == null
+        ? null
+        : _items().where((i) => i.id == _openId).firstOrNull;
+    return Stack(
+      children: [
+        SingleChildScrollView(
+          padding: kPagePadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (open == null) ...[
+                const PageHeader(
+                  title: 'Integratsiyalar',
+                  subtitle:
+                      'Kassa va to\'lov xizmatlarini ulang, holatini kuzating',
+                ),
+                const SizedBox(height: 20),
+                if (_loading)
+                  const SizedBox(
+                      height: 220,
+                      child: Center(child: CircularProgressIndicator()))
+                else if (_error != null && _settings == null)
+                  ErrorText(message: _error!, onRetry: _load)
+                else
+                  _grid(),
+              ] else
+                _detailView(open),
+            ],
+          ),
+        ),
+        if (_busy)
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
+      ],
+    );
+  }
+
+  Widget _grid() {
+    final items = _items();
+    return LayoutBuilder(builder: (context, box) {
+      const gap = 14.0;
+      final columns = box.maxWidth >= 900 ? 2 : 1;
+      final width =
+          ((box.maxWidth - gap * (columns - 1)) / columns).floorToDouble();
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: [
+          for (final i in items)
+            SizedBox(
+              width: width,
+              child: IntegrationTile(
+                key: ValueKey('integration-${i.id}'),
+                name: i.name,
+                description: i.description,
+                logo: i.logo,
+                state: i.state,
+                onTap: i.state == IntegrationState.soon
+                    ? null
+                    : () => setState(() => _openId = i.id),
+              ),
+            ),
+        ],
+      );
+    });
+  }
+
+  Widget _detailView(_Integration i) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey('integrations-back'),
+            onPressed: () {
+              setState(() => _openId = null);
+              _load(quiet: true);
+            },
+            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            label: const Text('Integratsiyalar'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _DetailHeader(item: i),
+        const SizedBox(height: 16),
+        _detail(i.id),
+      ],
+    );
+  }
+
+  Widget _detail(String id) {
+    switch (id) {
+      case 'poster':
+        return PosterIntegration(onChanged: () => _load(quiet: true));
+      case 'rahmat':
+        return _RahmatDetail(
+          settings: _settings ?? const {},
+          busy: _busy,
+          onChanged: () => _load(quiet: true),
+          onCardOnline: (v) => _setMethod('card_online', v),
+          onOpenFinance: widget.onOpenFinance,
+        );
+      default:
+        final name = _payMethods[id];
+        if (name == null) return const SizedBox.shrink();
+        return _PayMethodDetail(
+          name: name,
+          enabled: _pm[id] == true,
+          rahmatConnected: _rahmatConnected,
+          canEnable: _onlineAvailable,
+          busy: _busy,
+          onChanged: (v) => _setMethod(id, v),
+          onOpenRahmat: () => setState(() => _openId = 'rahmat'),
+        );
+    }
+  }
+}
+
+// ─── Karta ─────────────────────────────────────────────────────────────
+
+/// Integratsiya kartasi: logo, nom, tavsif, holat va "›".
+class IntegrationTile extends StatelessWidget {
+  const IntegrationTile({
+    super.key,
+    required this.name,
+    required this.description,
+    required this.logo,
+    required this.state,
+    this.onTap,
+  });
+
+  final String name;
+  final String description;
+  final Widget logo;
+  final IntegrationState state;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: OnDexColors.cardBg,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 112),
+          padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: OnDexColors.cardBorder),
+          ),
+          child: Row(
+            children: [
+              Opacity(
+                opacity: state == IntegrationState.soon ? 0.55 : 1,
+                child: logo,
+              ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                  color: OnDexColors.ink)),
+                        ),
+                        const SizedBox(width: 8),
+                        IntegrationStatusChip(state: state),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 13.5,
+                            height: 1.4,
+                            color: OnDexColors.inkDim)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                width: 32,
+                height: 32,
+                decoration: const BoxDecoration(
+                    color: OnDexColors.pageBg, shape: BoxShape.circle),
+                child: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: onTap == null
+                        ? OnDexColors.cardBorder
+                        : OnDexColors.inkDim),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Ulangan" / "Ulanmagan" / "Tez orada".
+class IntegrationStatusChip extends StatelessWidget {
+  const IntegrationStatusChip({super.key, required this.state});
+
+  final IntegrationState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final (String label, Color fg, Color bg, IconData? icon) = switch (state) {
+      IntegrationState.connected => (
+          'Ulangan',
+          OnDexColors.success,
+          OnDexColors.successBg,
+          Icons.check_circle_rounded
+        ),
+      IntegrationState.notConnected => (
+          'Ulanmagan',
+          OnDexColors.inkDim,
+          OnDexColors.pageBg,
+          null
+        ),
+      IntegrationState.soon => (
+          'Tez orada',
+          OnDexColors.amber,
+          OnDexColors.amberBg,
+          Icons.schedule_rounded
+        ),
+    };
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
+      decoration: BoxDecoration(
+          color: bg, borderRadius: BorderRadius.circular(999)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null)
+            Icon(icon, size: 15, color: fg)
+          else
+            Container(
+              width: 8,
+              height: 8,
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              decoration:
+                  BoxDecoration(color: fg, shape: BoxShape.circle),
+            ),
+          const SizedBox(width: 5),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 12.5, fontWeight: FontWeight.w700, color: fg)),
+        ],
+      ),
+    );
+  }
+}
+
+class _IconLogo extends StatelessWidget {
+  const _IconLogo({required this.icon, required this.color, required this.bg});
+
+  final IconData icon;
+  final Color color;
+  final Color bg;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 72,
+        height: 72,
+        decoration:
+            BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
+        child: Icon(icon, size: 34, color: color),
+      );
+}
+
+/// Brend logotipi — haqiqiy rasm (mijoz ilovasidagi fayl).
+class _AssetLogo extends StatelessWidget {
+  const _AssetLogo(this.asset);
+
+  final String asset;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 72,
+        height: 72,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: OnDexColors.cardBorder),
+        ),
+        child: Image.asset(asset, fit: BoxFit.contain),
+      );
+}
+
+/// Xato matni va "Qayta urinish".
+class ErrorText extends StatelessWidget {
+  const ErrorText({super.key, required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 40),
+        child: Column(
+          children: [
+            const Icon(Icons.cloud_off_rounded,
+                size: 40, color: OnDexColors.inkFaint),
+            const SizedBox(height: 10),
+            Text(message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14, color: OnDexColors.ink)),
+            const SizedBox(height: 14),
+            FilledButton(
+                onPressed: onRetry, child: const Text('Qayta urinish')),
+          ],
+        ),
+      );
+}
+
+// ─── Tafsilot ──────────────────────────────────────────────────────────
+
+class _DetailHeader extends StatelessWidget {
+  const _DetailHeader({required this.item});
+
+  final _Integration item;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        item.logo,
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 12,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(item.name,
+                      style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          color: OnDexColors.ink)),
+                  IntegrationStatusChip(state: item.state),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(item.description,
+                  style: const TextStyle(
+                      fontSize: 14, color: OnDexColors.inkDim)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tafsilot kartasi (oq fon, chegara).
+class _Panel extends StatelessWidget {
+  const _Panel({required this.child});
+
+  final Widget child;
+
+  // `Material` (Container rangi EMAS): ichidagi SwitchListTile bosilish
+  // effektini shu yuzaga chizadi — rangli quti uni yashirib qo'yardi.
+  @override
+  Widget build(BuildContext context) => Material(
+        color: OnDexColors.cardBg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: OnDexColors.cardBorder),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
+          child: child,
+        ),
+      );
+}
+
+Widget _infoRow(String k, String v) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 150,
+            child: Text(k,
+                style:
+                    const TextStyle(fontSize: 13, color: OnDexColors.inkDim)),
+          ),
+          Expanded(
+            child: Text(v,
+                style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: OnDexColors.ink)),
+          ),
+        ],
+      ),
+    );
+
+/// Rahmat (Multicard): ulanish ma'lumoti, kalitlar, uzish va onlayn karta.
+///
+/// Rekvizitlar (kassa nomi, hisob raqami) shlyuzdan keladi — bu tashqi
+/// so'rov, shuning uchun faqat tafsilot ochilganda yuklanadi.
+class _RahmatDetail extends StatefulWidget {
+  const _RahmatDetail({
+    required this.settings,
+    required this.busy,
+    required this.onChanged,
+    required this.onCardOnline,
+    this.onOpenFinance,
+  });
+
+  final Map<String, dynamic> settings;
+  final bool busy;
+  final VoidCallback onChanged;
+  final ValueChanged<bool> onCardOnline;
+  final VoidCallback? onOpenFinance;
+
+  @override
+  State<_RahmatDetail> createState() => _RahmatDetailState();
+}
+
+class _RahmatDetailState extends State<_RahmatDetail> {
+  Map<String, dynamic>? _finance;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final j = await api.finance(from: today, to: today);
+      if (mounted) setState(() => _finance = j);
+    } catch (_) {
+      // Shlyuz javob bermasa ham sahifa ishlaydi: sozlamalardagi kassa
+      // raqami ko'rsatiladi, kalitlarni o'zgartirish mumkin.
+      if (mounted) setState(() => _finance = null);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _connect() async {
-    final token = _token.text.trim();
-    if (token.isEmpty) {
-      _snack('Poster tokenini kiriting');
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      final r = await api.posterConnect(token: token, spotId: _spotId);
-      _token.clear();
-      _spots = ((r['spots'] as List?) ?? const [])
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-      _snack('Poster ulandi');
-      await _load();
-    } on ApiException catch (e) {
-      _snack(e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  /// Poster ilovasi orqali ulash: ruxsat sahifasi brauzerda ochiladi, natija
-  /// OnDex sahifasida ko'rinadi; panelga qaytgach "Yangilash" holatni oladi.
-  Future<void> _connectApp() async {
-    setState(() => _busy = true);
-    try {
-      final url = await api.posterOAuthStart();
-      final ok = url.isNotEmpty &&
-          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-      _snack(ok
-          ? 'Brauzerda Poster ochildi - ruxsat bering, so\'ng "Yangilash"ni bosing'
-          : 'Brauzer ochilmadi');
-    } on ApiException catch (e) {
-      _snack(e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  bool get _appAvailable => _status?['app_available'] == true;
-
-  Widget _appButton(String label) => OutlinedButton.icon(
-        onPressed: _busy ? null : _connectApp,
-        icon: const Icon(Icons.bolt_rounded),
-        label: Text(label),
-      );
-
-  Future<void> _sync() async {
-    setState(() => _busy = true);
-    try {
-      final r = await api.posterSync();
-      _snack(
-        'Yangilandi: ${r['created'] ?? 0} ta yangi, '
-        '${r['updated'] ?? 0} ta yangilandi, '
-        '${r['unavailable'] ?? 0} ta mavjud emas qilindi',
-      );
-      await _load();
-    } on ApiException catch (e) {
-      _snack(e.message);
-      await _load();
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _disconnect() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Poster ulanishini uzish'),
-        content: const Text(
-          'Token OnDex\'dan o\'chiriladi. Import qilingan taomlar menyuda qoladi.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Bekor'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Uzish'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    setState(() => _busy = true);
-    try {
-      await api.posterDisconnect();
-      _spots = [];
-      await _load();
-    } on ApiException catch (e) {
-      _snack(e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _setMenuMaster(String master) async {
-    setState(() => _busy = true);
-    try {
-      await api.posterSetMenuMaster(master);
-      _snack(master == 'ondex'
-          ? 'Menyu endi OnDex\'da boshqariladi - taomlar Poster\'ga o\'zi o\'tadi'
-          : 'Menyu endi Poster\'da boshqariladi');
-      await _load();
-    } on ApiException catch (e) {
-      _snack(e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _setStockSync(bool on, {bool techCards = false}) async {
-    setState(() => _busy = true);
-    try {
-      await api.posterSetStockSync(on, techCards: techCards);
-      _snack(on
-          ? 'Omborda tugagan tovarlar endi avtomatik "mavjud emas" bo\'ladi'
-          : 'Ombor qoldig\'i bo\'yicha yashirish o\'chirildi');
-      await _load();
-    } on ApiException catch (e) {
-      _snack(e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _setAcceptIn(String mode) async {
-    setState(() => _busy = true);
-    try {
-      await api.posterSetAcceptIn(mode);
-      _snack(mode == 'ondex'
-          ? 'Endi buyurtmani OnDex panelida qabul qilasiz - Poster\'da chek o\'zi ochiladi'
-          : 'Endi buyurtmani Poster kassasida qabul qilasiz');
-      await _load();
-    } on ApiException catch (e) {
-      _snack(e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _retry(String orderId) async {
-    setState(() => _busy = true);
-    try {
-      await api.posterRetryOrder(orderId);
-      _snack('Qayta yuborish navbatga qo\'yildi');
-      await _load();
-    } on ApiException catch (e) {
-      _snack(e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  void _snack(String m) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  void _changed() {
+    FinancePage.forgetConnection();
+    widget.onChanged();
+    _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        const PageHeader(
-          title: 'Integratsiyalar',
-          subtitle: 'Kassa tizimingizni OnDex bilan ulang',
-        ),
-        const SizedBox(height: 16),
-        if (_loading)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(32),
-              child: CircularProgressIndicator(),
-            ),
-          )
-        else if (_disabled)
-          _info(
-            Icons.lock_clock_rounded,
-            'Kassa integratsiyasi hali siz uchun yoqilmagan. OnDex bilan bog\'laning.',
-          )
-        else if (_error != null)
-          _info(Icons.error_outline_rounded, _error!)
-        else ...[
-          _posterCard(context),
-          if (_status?['connected'] == true &&
-              _status?['orders_enabled'] == true) ...[
-            const SizedBox(height: 16),
-            _ordersCard(Theme.of(context)),
-          ],
-        ],
-      ],
-    );
-  }
+    final s = widget.settings;
+    final f = _finance;
+    final storeId = (s['multicard_store_id'] as String?) ?? '';
+    final appId = (s['multicard_app_id'] as String?) ?? '';
+    final connected = storeId.isNotEmpty;
+    // `available` faqat shlyuz javobidan ma'lum; javob bo'lmasa — bor deb.
+    final available = f == null || f['available'] == true;
+    final own = f == null ? appId.isNotEmpty : f['own_credentials'] == true;
+    String fs(String k) => (f?[k] as String?) ?? '';
+    final pm = (s['payment_methods'] as Map?) ?? const {};
+    final cardOnline = pm['card_online'] == true;
 
-  /// Kassaga yuborilgan buyurtmalar (oxirgi 30 ta).
-  /// Ulanishdagi qabul qilish joyi (server standarti - 'poster').
-  String get _acceptIn {
-    final c = _status?['connection'];
-    final v = c is Map ? c['accept_in'] : null;
-    return v == 'ondex' ? 'ondex' : 'poster';
-  }
-
-  Widget _ordersCard(ThemeData theme) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
+    if (!connected) {
+      return _Panel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Icon(Icons.receipt_long_rounded),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Kassaga yuborilgan buyurtmalar',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Yangilash',
-                  onPressed: _busy ? null : _load,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text('Buyurtmani qayerda qabul qilasiz?',
-                style: theme.textTheme.labelLarge),
-            const SizedBox(height: 8),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(
-                  value: 'ondex',
-                  icon: Icon(Icons.storefront_rounded),
-                  label: Text('OnDex panelida'),
-                ),
-                ButtonSegment(
-                  value: 'poster',
-                  icon: Icon(Icons.point_of_sale_rounded),
-                  label: Text('Poster kassasida'),
-                ),
-              ],
-              selected: {_acceptIn},
-              onSelectionChanged: _busy
-                  ? null
-                  : (s) {
-                      if (s.first != _acceptIn) _setAcceptIn(s.first);
-                    },
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _acceptIn == 'ondex'
-                  ? 'Buyurtmani OnDex panelida qabul qilasiz - shu zahoti Poster\'da tayyor '
-                      '(qabul qilingan) chek ochiladi: taomlar, mijoz, manzil va yetkazish narxi bilan. '
-                      'Rad etilgan buyurtma Poster\'ga tushmaydi; qabul qilingandan keyin bekor '
-                      'bo\'lsa chek Poster\'da o\'chiriladi. Poster\'da "tayyorlanmoqda"/"tayyor" '
-                      'qilsangiz OnDex\'da ham o\'zgaradi.'
-                  : 'Yetkazish va olib ketish buyurtmalari Poster kassasiga darhol tushadi va '
-                      'faqat Poster\'da ishlash kifoya: qabul qilish, "tayyorlanmoqda", "tayyor" va '
-                      'chekni yopish OnDex\'da o\'zi yangilanadi (bir necha soniyada). Poster\'da bekor '
-                      'qilingan yangi buyurtma OnDex\'da rad etiladi. DIQQAT: bu rejimda OnDex '
-                      'panelida qabul qilsangiz, Poster\'dagi buyurtma "yangi" bo\'lib qoladi - '
-                      'Poster API uni qabul qila olmaydi.',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 8),
-            if (_orders.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('Hali buyurtma yuborilmagan'),
+            if (_loading)
+              const LinearProgressIndicator(minHeight: 2)
+            else if (!available)
+              const RahmatWarning(
+                'To\'lov tizimiga ulanish OnDex tomonida hali sozlanmagan. '
+                'Kalitlarni kiritish hozir foyda bermaydi — OnDex bilan '
+                'bog\'laning.',
               )
-            else
-              for (final o in _orders) _orderTile(theme, o),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _orderTile(ThemeData theme, Map<String, dynamic> o) {
-    final state = o['state'] as String? ?? '';
-    final ps = (o['poster_status'] as num?)?.toInt() ?? -1;
-    final stage = (o['poster_stage'] as num?)?.toInt() ?? 0;
-    final check = (o['check_status'] as num?)?.toInt() ?? 0;
-    final warn = (o['warning'] as String?) ?? '';
-    final err = (o['last_error'] as String?) ?? '';
-    final at = DateTime.tryParse(o['created_at'] as String? ?? '')?.toLocal();
-    final (String label, IconData icon, bool bad) = switch (state) {
-      'sent' when ps == 7 || check == 3 || stage == 70 => (
-          'Poster\'da bekor qilindi',
-          Icons.cancel_rounded,
-          true,
-        ),
-      'sent' when stage == 50 => ('Yetkazildi', Icons.task_alt_rounded, false),
-      'sent' when stage == 40 => (
-          'Yo\'lda (kuryer oldi)',
-          Icons.delivery_dining_rounded,
-          false,
-        ),
-      'sent' when check == 2 => (
-          'Chek yopildi (to\'landi)',
-          Icons.paid_rounded,
-          false
-        ),
-      'sent' when stage == 30 => ('Tayyor', Icons.room_service_rounded, false),
-      'sent' when stage == 20 => (
-          'Tayyorlanmoqda',
-          Icons.soup_kitchen_rounded,
-          false,
-        ),
-      'sent' when ps == 1 => (
-          'Kassada qabul qilindi',
-          Icons.check_circle_rounded,
-          false,
-        ),
-      'sent' => ('Kassaga tushdi', Icons.point_of_sale_rounded, false),
-      'sending' => ('Yuborilmoqda…', Icons.schedule_rounded, false),
-      'failed' => (
-          'Yuborilmadi — qayta urinilmoqda',
-          Icons.error_outline_rounded,
-          true,
-        ),
-      'skipped' => ('Yuborilmadi', Icons.block_rounded, true),
-      _ => (state, Icons.help_outline_rounded, false),
-    };
-    final canRetry = state == 'failed' || state == 'skipped';
-    final sub = [
-      if (at != null) _fmt(at),
-      if (err.isNotEmpty) err,
-      if (warn.isNotEmpty) warn,
-    ].join('\n');
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, color: bad ? theme.colorScheme.error : null),
-      title: Text('#${o['order_number'] ?? ''} — $label'),
-      subtitle: sub.isEmpty ? null : Text(sub),
-      isThreeLine: sub.contains('\n'),
-      trailing: canRetry
-          ? TextButton(
-              onPressed: _busy ? null : () => _retry(o['order_id'] as String),
-              child: const Text('Qayta yuborish'),
-            )
-          : null,
-    );
-  }
-
-  Widget _info(IconData icon, String text) => Card(
-        child: ListTile(leading: Icon(icon), title: Text(text)),
-      );
-
-  Widget _posterCard(BuildContext context) {
-    final s = _status ?? const {};
-    final available = s['available'] == true;
-    final connected = s['connected'] == true;
-    final c = Map<String, dynamic>.from((s['connection'] as Map?) ?? const {});
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.point_of_sale_rounded, size: 28),
-                const SizedBox(width: 12),
-                Text('Poster', style: theme.textTheme.titleLarge),
-                const SizedBox(width: 12),
-                Chip(
-                  label: Text(connected ? 'Ulangan' : 'Ulanmagan'),
-                  avatar: Icon(
-                    connected
-                        ? Icons.check_circle
-                        : Icons.radio_button_unchecked,
-                    size: 18,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (!available)
+            else ...[
+              const Text('Ulash uchun nima kerak:',
+                  style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: OnDexColors.ink)),
+              const SizedBox(height: 8),
+              const RahmatStep(
+                  1,
+                  'Multicard (Rahmat) bilan shartnoma tuzing — hisob '
+                  'raqamingiz va tashkilot rekvizitlaringiz bo\'yicha.'),
+              const RahmatStep(
+                  2,
+                  'Ular sizga `application_id`, `secret` va kassa raqamini '
+                  'beradi.'),
+              const RahmatStep(
+                  3,
+                  'Shu uchtasini kiriting. OnDex ularni tekshirib, pul qaysi '
+                  'hisobga tushishini ko\'rsatadi.'),
+              const SizedBox(height: 8),
               const Text(
-                'Kassa integratsiyasi OnDex tomonida hali sozlanmagan — OnDex bilan bog\'laning.',
-              )
-            else if (!connected)
-              _connectForm(theme)
-            else
-              _connectedView(theme, c),
+                'Ulangach Payme, Click, Uzum va onlayn karta to\'lovlarini '
+                'yoqish mumkin bo\'ladi.',
+                style: TextStyle(fontSize: 13, color: OnDexColors.inkDim),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                key: const ValueKey('rahmat-connect'),
+                onPressed: () => showRahmatConnectDialog(context,
+                    appId: '', storeId: '', onSaved: _changed),
+                icon: const Icon(Icons.add_link_rounded, size: 19),
+                label: const Text('Hisobni ulash'),
+              ),
+            ],
           ],
         ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Ulanish',
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: OnDexColors.ink)),
+              const SizedBox(height: 10),
+              if (_loading) const LinearProgressIndicator(minHeight: 2),
+              _infoRow(
+                  'Kassa',
+                  fs('store_title').isEmpty
+                      ? '№$storeId'
+                      : '${fs('store_title')} (№$storeId)'),
+              if (fs('account_masked').isNotEmpty)
+                _infoRow('Hisob raqami', fs('account_masked')),
+              _infoRow(
+                  'Shartnoma',
+                  own
+                      ? 'o\'z shartnomangiz ($appId) — pul to\'g\'ridan-to\'g\'ri '
+                          'sizning hisobingizga tushadi'
+                      : 'OnDex shartnomasi ostida'),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey('rahmat-edit'),
+                    onPressed: () => showRahmatConnectDialog(context,
+                        appId: appId, storeId: storeId, onSaved: _changed),
+                    icon: const Icon(Icons.edit_outlined, size: 17),
+                    label: const Text('Kalitlarni o\'zgartirish'),
+                  ),
+                  if (widget.onOpenFinance != null)
+                    OutlinedButton.icon(
+                      onPressed: widget.onOpenFinance,
+                      icon: const Icon(Icons.account_balance_wallet_outlined,
+                          size: 17),
+                      label: const Text('Tushumlarni ko\'rish'),
+                    ),
+                  if (own)
+                    TextButton.icon(
+                      key: const ValueKey('rahmat-disconnect'),
+                      onPressed: () =>
+                          confirmRahmatDisconnect(context, onDone: _changed),
+                      icon: const Icon(Icons.link_off_rounded, size: 17),
+                      label: const Text('Uzish'),
+                      style: TextButton.styleFrom(
+                          foregroundColor: OnDexColors.danger),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        _Panel(
+          child: SwitchListTile(
+            key: const ValueKey('rahmat-card-online'),
+            contentPadding: EdgeInsets.zero,
+            value: cardOnline,
+            activeTrackColor: OnDexColors.success,
+            onChanged: widget.busy ? null : widget.onCardOnline,
+            title: const Text('Onlayn karta (Uzcard, Humo)',
+                style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: OnDexColors.ink)),
+            subtitle: const Text(
+                'Mijoz buyurtmani karta bilan oldindan to\'laydi. Payme, Click '
+                'va Uzum — alohida kartalarda yoqiladi.',
+                style: TextStyle(fontSize: 12.5, color: OnDexColors.inkDim)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Payme / Click / Uzum: Rahmat to'lov oynasi ichida ishlaydi — yoqish
+/// uchun Rahmat ulangan bo'lishi kerak (server ham rad etadi). O'chirish
+/// har doim mumkin.
+class _PayMethodDetail extends StatelessWidget {
+  const _PayMethodDetail({
+    required this.name,
+    required this.enabled,
+    required this.rahmatConnected,
+    required this.canEnable,
+    required this.busy,
+    required this.onChanged,
+    required this.onOpenRahmat,
+  });
+
+  final String name;
+  final bool enabled;
+  final bool rahmatConnected;
+  final bool canEnable;
+  final bool busy;
+  final ValueChanged<bool> onChanged;
+  final VoidCallback onOpenRahmat;
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = !enabled && !canEnable;
+    return _Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            key: const ValueKey('pay-method-switch'),
+            contentPadding: EdgeInsets.zero,
+            value: enabled,
+            activeTrackColor: OnDexColors.success,
+            onChanged: busy || locked ? null : onChanged,
+            title: Text('$name orqali to\'lovni qabul qilish',
+                style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: OnDexColors.ink)),
+            subtitle: Text(
+                'Yoqilsa mijoz to\'lov oynasida $name\'ni tanlaydi. Pul Rahmat '
+                '(Multicard) orqali restoran hisobiga tushadi.',
+                style: const TextStyle(
+                    fontSize: 12.5, color: OnDexColors.inkDim)),
+          ),
+          if (!rahmatConnected) ...[
+            const SizedBox(height: 10),
+            RahmatWarning(enabled
+                ? 'Rahmat hisobi ulanmagan — $name yoqilgan bo\'lsa ham mijozga '
+                    'ko\'rinmaydi.'
+                : 'Avval Rahmat (Multicard) hisobini ulang — shundan keyin '
+                    '$name yoqiladi.'),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              key: const ValueKey('open-rahmat'),
+              onPressed: onOpenRahmat,
+              icon: const Icon(Icons.account_balance_rounded, size: 18),
+              label: const Text('Rahmat\'ni ulash'),
+            ),
+          ],
+        ],
       ),
     );
-  }
-
-  Widget _connectForm(ThemeData theme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (_appAvailable) ...[
-          const Text(
-            'Tavsiya: OnDex ilovasini Poster\'da o\'rnating - token kerak emas, '
-            'o\'zgarishlar (cheklar, menyu) soniyalarda keladi.',
-          ),
-          const SizedBox(height: 8),
-          _appButton('Poster ilovasi orqali ulash'),
-          const SizedBox(height: 16),
-          const Text('Yoki shaxsiy token bilan:'),
-          const SizedBox(height: 8),
-        ],
-        const Text(
-          'Poster > Access > Integrations bo\'limidagi "Personal integration" tokenini nusxalab qo\'ying.',
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _token,
-          obscureText: true,
-          enableSuggestions: false,
-          autocorrect: false,
-          decoration: const InputDecoration(
-            labelText: 'Poster tokeni',
-            hintText: '123456:abcdef...',
-            border: OutlineInputBorder(),
-          ),
-          onSubmitted: (_) => _busy ? null : _connect(),
-        ),
-        if (_spots.length > 1) ...[const SizedBox(height: 12), _spotPicker()],
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _busy ? null : _connect,
-          icon: const Icon(Icons.link_rounded),
-          label: const Text('Ulash'),
-        ),
-      ],
-    );
-  }
-
-  String _hookAt(Map<String, dynamic> c) {
-    final at = DateTime.tryParse(c['last_webhook_at'] as String? ?? '')?.toLocal();
-    return at == null ? ' - hali voqea kelmagan' : ' - oxirgi voqea ${_fmt(at)}';
-  }
-
-  /// Poster kassa faoliyati (ONDEXECOSY-696): smena, moliya, ta'minot, aksiya.
-  String _activity(Map<String, dynamic> c) {
-    final a = Map<String, dynamic>.from((c['activity'] as Map?) ?? const {});
-    const names = {
-      'shift': 'smena',
-      'finance': 'moliya',
-      'supply': 'ta\'minot',
-      'promotion': 'aksiya',
-      'waste': 'hisobdan chiqarish',
-    };
-    return [
-      for (final e in names.entries)
-        if (DateTime.tryParse(a[e.key] as String? ?? '') case final at?)
-          '${e.value} ${_fmt(at.toLocal())}',
-    ].join(' · ');
-  }
-
-  Widget _spotPicker() => DropdownButtonFormField<String>(
-        initialValue:
-            _spots.any((s) => s['spot_id'] == _spotId) ? _spotId : null,
-        decoration: const InputDecoration(
-          labelText: 'Filial',
-          border: OutlineInputBorder(),
-        ),
-        items: [
-          for (final s in _spots)
-            DropdownMenuItem(
-              value: s['spot_id'] as String,
-              child:
-                  Text((s['spot_name'] as String?) ?? s['spot_id'] as String),
-            ),
-        ],
-        onChanged: (v) => setState(() => _spotId = v ?? ''),
-      );
-
-  Widget _connectedView(ThemeData theme, Map<String, dynamic> c) {
-    final last = Map<String, dynamic>.from(
-      (c['last_sync'] as Map?) ?? const {},
-    );
-    final lastAt =
-        DateTime.tryParse(c['last_sync_at'] as String? ?? '')?.toLocal();
-    final err = (c['last_error'] as String?) ?? '';
-    final every = (_status?['auto_sync_minutes'] as num?)?.toInt() ?? 0;
-    final imgErr = (last['image_errors'] as num?)?.toInt() ?? 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _row('Akkaunt', c['account'] as String? ?? ''),
-        _row(
-          'Filial',
-          (c['spot_name'] as String?)?.isNotEmpty == true
-              ? c['spot_name'] as String
-              : c['spot_id'] as String? ?? '',
-        ),
-        _row('Token', c['token_masked'] as String? ?? ''),
-        _row(
-          'Real vaqt (webhook)',
-          c['app_linked'] == true
-              ? 'yoqilgan${_hookAt(c)}'
-              : 'o\'chiq - o\'zgarishlar har $every daqiqada keladi',
-        ),
-        if (_activity(c).isNotEmpty) _row('Kassa faoliyati', _activity(c)),
-        ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          title: const Text('Poster aksiyalari'),
-          subtitle: const Text(
-            'Faol aksiyalar OnDex buyurtmalariga ham avtomatik qo\'llanadi '
-            '(sovg\'a savatga o\'zi qo\'shiladi). O\'zgartirish - Poster\'da.',
-          ),
-          onExpansionChanged: (open) {
-            if (open && _promos == null) {
-              setState(() => _promos = api.posterPromotions());
-            }
-          },
-          children: [
-            FutureBuilder<List<Map<String, dynamic>>>(
-              future: _promos,
-              builder: (context, snap) {
-                if (snap.connectionState != ConnectionState.done) {
-                  return const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: CircularProgressIndicator(),
-                  );
-                }
-                if (snap.hasError) {
-                  return Text('Yuklanmadi: ${snap.error}');
-                }
-                final list = snap.data ?? const [];
-                if (list.isEmpty) {
-                  return const ListTile(title: Text('Poster\'da aksiya yo\'q'));
-                }
-                return Column(
-                  children: [
-                    for (final p in list)
-                      ListTile(
-                        dense: true,
-                        leading: Icon(
-                          p['active'] == true
-                              ? Icons.local_offer_rounded
-                              : Icons.history_rounded,
-                        ),
-                        title: Text(p['name'] as String? ?? ''),
-                        subtitle: Text([
-                          p['active'] == true ? 'faol' : 'nofaol',
-                          if ((p['date_end'] as String? ?? '').isNotEmpty)
-                            '${p['date_end']} gacha',
-                          if (p['auto_apply'] == true) 'avtomatik',
-                        ].join(' · ')),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ],
-        ),
-        if (c['menu_master'] != 'ondex')
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: c['stock_sync'] == true,
-            onChanged: _busy ? null : _setStockSync,
-            title: const Text('Omborda tugagan tovarni yashirish'),
-            subtitle: const Text(
-              'Poster omborida qoldig\'i 0 bo\'lgan tovarlar (masalan, ichimliklar) '
-              'OnDex\'da "mavjud emas" bo\'ladi, qoldiq kelganda qaytadi. '
-              'Tex.karta taomlariga ta\'sir qilmaydi.',
-            ),
-          ),
-        if (c['menu_master'] != 'ondex' && c['stock_sync'] == true)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: c['stock_tech_cards'] == true,
-            onChanged: _busy ? null : (v) => _setStockSync(true, techCards: v),
-            title: const Text('Ingredienti tugagan taomni ham yashirish'),
-            subtitle: const Text(
-              'Tex.karta tarkibidagi biror ingredient qoldig\'i 0 yoki minus bo\'lsa '
-              'taom OnDex\'da "mavjud emas" bo\'ladi. Faqat Poster\'da ombor '
-              'muntazam to\'ldirilsa yoqing - aks holda ko\'p taom yashirinadi.',
-            ),
-          ),
-        if (_appAvailable && c['app_linked'] != true) ...[
-          const SizedBox(height: 8),
-          _appButton('Real vaqtni yoqish (Poster ilovasi)'),
-          const SizedBox(height: 8),
-        ],
-        _row(
-          'Avtomatik sinxron',
-          every > 0 ? 'yoqilgan — har $every daqiqada' : 'o\'chiq',
-        ),
-        _row(
-          'Oxirgi sinxron',
-          lastAt == null
-              ? 'hali bo\'lmagan'
-              : '${_fmt(lastAt)} — ${last['created'] ?? 0} yangi, '
-                  '${last['updated'] ?? 0} yangilangan, '
-                  '${last['unchanged'] ?? 0} o\'zgarishsiz, '
-                  '${last['unavailable'] ?? 0} mavjud emas'
-                  '${imgErr > 0 ? ', $imgErr ta rasm keyinroq yuklanadi' : ''}',
-        ),
-        if (err.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(
-            'Oxirgi xato: $err',
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
-        ],
-        if (((last['unlinked'] as num?) ?? 0) > 0) ...[
-          const SizedBox(height: 8),
-          Text(
-            'Poster\'da yo\'q ${last['unlinked']} ta taom: '
-            '${((last['unlinked_names'] as List?) ?? const []).join(', ')}'
-            '${((last['unlinked'] as num?) ?? 0) > 20 ? ' va boshqalar' : ''}. '
-            'Ularning buyurtmasi Poster chekiga tushmaydi (faqat izohda yoziladi). '
-            'Yechim: pastda "OnDex\'da" ni tanlang (taomlar Poster\'ga o\'zi qo\'shiladi), '
-            'yoki ularni Poster\'da qo\'shing, ortiqcha nusxasini OnDex\'da o\'chiring.',
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
-        ],
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            FilledButton.icon(
-              onPressed: _busy ? null : _sync,
-              icon: _busy
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.sync_rounded),
-              label: const Text('Hozir yangilash'),
-            ),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _disconnect,
-              icon: const Icon(Icons.link_off_rounded),
-              label: const Text('Uzish'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Text('Menyu qayerda boshqariladi?', style: theme.textTheme.labelLarge),
-        const SizedBox(height: 8),
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(
-              value: 'ondex',
-              icon: Icon(Icons.storefront_rounded),
-              label: Text('OnDex\'da'),
-            ),
-            ButtonSegment(
-              value: 'poster',
-              icon: Icon(Icons.point_of_sale_rounded),
-              label: Text('Poster\'da'),
-            ),
-          ],
-          selected: {_menuMaster(c)},
-          onSelectionChanged: _busy
-              ? null
-              : (s) {
-                  if (s.first != _menuMaster(c)) _setMenuMaster(s.first);
-                },
-        ),
-        const SizedBox(height: 8),
-        if (_menuMaster(c) == 'ondex') ...[
-          if (((last['poster_created'] as num?) ?? 0) > 0 ||
-              ((last['poster_updated'] as num?) ?? 0) > 0 ||
-              ((last['poster_errors'] as num?) ?? 0) > 0)
-            _row(
-              'Poster\'ga',
-              '${last['poster_created'] ?? 0} yaratildi, '
-                  '${last['poster_updated'] ?? 0} yangilandi'
-                  '${((last['poster_errors'] as num?) ?? 0) > 0 ? ', ${last['poster_errors']} ta yozilmadi (keyingi sinxronda qayta)' : ''}',
-            ),
-          if (((last['duplicates'] as num?) ?? 0) > 0)
-            Text(
-              'OnDex menyusida bir xil nomli ${last['duplicates']} ta taom bor - ular Poster\'ga '
-              'yuborilmadi. Ortiqcha nusxani o\'chiring yoki nomini o\'zgartiring.',
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-          Text(
-            'Menyuni OnDex\'da boshqarasiz: yangi taom, narx, nom, turkum va mavjudlik har '
-            '$every daqiqada Poster\'ga o\'zi o\'tadi. Poster\'da qilingan o\'zgarish qaytariladi '
-            '(OnDex qiymati yoziladi). Poster\'da yangi qo\'shilgan taom OnDex\'ga bir marta '
-            'olinadi, keyin uni ham OnDex boshqaradi. Poster\'da hech narsa o\'chirilmaydi - '
-            'faqat yashiriladi. Rasmlar Poster\'ga o\'tmaydi.',
-            style: theme.textTheme.bodySmall,
-          ),
-        ] else
-          Text(
-            'Menyu Poster\'dan avtomatik yangilanib turadi: narx, nom, turkum, rasm va '
-            'ko\'rinish Poster\'dan olinadi. Poster\'da yashirilgan yoki o\'chirilgan taom '
-            'OnDex\'da "mavjud emas" bo\'ladi. OnDex\'da o\'zingiz qo\'ygan rasmlar saqlanadi. '
-            '"Hozir yangilash" — kutmasdan darhol yangilash uchun.',
-            style: theme.textTheme.bodySmall,
-          ),
-      ],
-    );
-  }
-
-  /// Ulanishdagi menyu manbai (server standarti - 'poster').
-  static String _menuMaster(Map<String, dynamic> c) =>
-      c['menu_master'] == 'ondex' ? 'ondex' : 'poster';
-
-  Widget _row(String k, String v) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(width: 140, child: Text(k)),
-            Expanded(
-              child:
-                  Text(v, style: const TextStyle(fontWeight: FontWeight.w600)),
-            ),
-          ],
-        ),
-      );
-
-  static String _fmt(DateTime d) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(d.day)}.${two(d.month)}.${d.year} ${two(d.hour)}:${two(d.minute)}';
   }
 }
