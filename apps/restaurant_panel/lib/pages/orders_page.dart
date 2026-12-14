@@ -508,7 +508,7 @@ DateTime? _statusChangedAt(Map<String, dynamic> order, String status) {
 
 String _itemsSummary(Map<String, dynamic> o) {
   final items = (o['items'] as List?) ?? [];
-  return items.map((i) => '${i['qty']}x ${i['name']}').join(', ');
+  return items.map((i) => '${i['qty']}x ${orderItemTitle(i)}').join(', ');
 }
 
 String _shortOrderNumber(Map<String, dynamic> o) => shortOrderNumber(o);
@@ -1065,7 +1065,7 @@ class _ItemsList extends StatelessWidget {
         for (final raw in items)
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
-            child: Text('${raw['qty']}× ${raw['name']}',
+            child: Text('${raw['qty']}× ${orderItemTitle(raw)}',
                 style: const TextStyle(fontSize: 13, color: OnDexColors.ink)),
           ),
       ],

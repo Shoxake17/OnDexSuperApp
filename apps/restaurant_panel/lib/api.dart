@@ -96,6 +96,27 @@ class RestaurantApi extends ApiClient {
 
   Future<void> posterDisconnect() => send('DELETE', '/v2/kassa/poster/connect');
 
+  /// Poster aksiyalari (faqat ko'rish; Poster kassasida qo'llanadi).
+  Future<List<Map<String, dynamic>>> posterPromotions() async =>
+      (((await send('GET', '/v2/kassa/poster/promotions') as Map)['items']
+                  as List?) ??
+              const [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+
+  /// Poster ombor qoldig'i tugagan tovar OnDex'da avtomatik "mavjud emas".
+  /// [techCards] - tex.karta ingredienti tugasa taom ham (ONDEXECOSY-693).
+  Future<void> posterSetStockSync(bool enabled, {bool techCards = false}) =>
+      send('PUT', '/v2/kassa/poster/stock-sync',
+          {'enabled': enabled, 'tech_cards': enabled && techCards});
+
+  /// OnDex Poster ilovasi (OAuth): brauzerda ochiladigan ruxsat havolasi.
+  /// Egasi Poster'da ruxsat bergach token serverga to'g'ridan-to'g'ri keladi.
+  Future<String> posterOAuthStart() async =>
+      ((await send('POST', '/v2/kassa/poster/oauth/start') as Map)['url']
+              as String?) ??
+          '';
+
   /// Poster menyusini OnDex menyusiga import qiladi.
   Future<Map<String, dynamic>> posterSync() async => Map<String, dynamic>.from(
     await send('POST', '/v2/kassa/poster/sync') as Map,
@@ -106,6 +127,11 @@ class RestaurantApi extends ApiClient {
       Map<String, dynamic>.from(
         await send('GET', '/v2/kassa/poster/orders') as Map,
       );
+
+  /// Menyu qayerda boshqariladi: 'poster' (Poster asosiy) yoki 'ondex'
+  /// (OnDex taomlari Poster'da yaratiladi/yangilanadi, Poster tahriri qaytariladi).
+  Future<void> posterSetMenuMaster(String master) =>
+      send('PUT', '/v2/kassa/poster/menu-master', {'menu_master': master});
 
   /// Buyurtma qayerda qabul qilinadi: 'poster' (kassir Poster'da) yoki
   /// 'ondex' (OnDex panelida qabul qilinganda Poster'da tayyor chek ochiladi).
@@ -391,6 +417,9 @@ class RestaurantApi extends ApiClient {
     String description = '',
     String prepTimeText = '',
     String imageUrl = '',
+    // Qo'shimcha guruhlari (ONDEXECOSY-683). `null` — yuborilmaydi va
+    // server mavjudini saqlaydi (masalan faol/nofaol tugmasi).
+    List<Map<String, dynamic>>? modifiers,
   }) async => Map<String, dynamic>.from(
     await send('POST', '/restaurants/$rid/products', {
       if (id != null) 'id': id,
@@ -405,6 +434,7 @@ class RestaurantApi extends ApiClient {
       'description': description,
       'prep_time_text': prepTimeText,
       'image_url': imageUrl,
+      if (modifiers != null) 'modifiers': modifiers,
     }) as Map,
   );
 

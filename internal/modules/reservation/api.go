@@ -185,6 +185,16 @@ type Notifier interface {
 	Notify(ctx context.Context, e Event)
 }
 
+// Kassa — port: restoran kassasi (Poster) bilan stol bandligi va bron nusxasi
+// (ONDEXECOSY-695). nil — kassa yo'q. Ikkala usul ham xatoni o'zi yutadi:
+// kassa nosozligi bron oqimini to'xtatmaydi.
+type Kassa interface {
+	// BusyTables — [labels] dan [start, end) da kassada band bo'lganlari.
+	BusyTables(ctx context.Context, restaurantID string, labels []string, start, end time.Time) map[string]bool
+	// Booked — bron tasdiqlandi (kassada ham ochiladi).
+	Booked(ctx context.Context, r Reservation)
+}
+
 // Store — saqlash porti. `Insert` va holat o'zgarishi stol band bo'lsa
 // ErrSlotTaken qaytaradi (bazadagi EXCLUDE).
 type Store interface {

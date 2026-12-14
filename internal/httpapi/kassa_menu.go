@@ -16,7 +16,9 @@ import (
 	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/kassa"
 	"chustapp/internal/modules/media/images"
+	"chustapp/internal/modules/merchant/stats"
 	"chustapp/internal/modules/orders"
+	"chustapp/internal/modules/tablebill"
 )
 
 // kassaMenu — kassa modulining Menu porti katalog ustida (kompozitsiya
@@ -38,7 +40,7 @@ func (m kassaMenu) Product(ctx context.Context, restaurantID, productID string) 
 	}
 	p := list[0]
 	return &kassa.CatalogProduct{ID: p.ID, Name: p.Name, Category: p.Category, PriceTiyin: p.PriceTiyin,
-		ImageURL: p.ImageURL, Available: p.Available}, nil
+		ImageURL: p.ImageURL, Available: p.Available, Modifiers: toKassaMods(p.Modifiers)}, nil
 }
 
 func (m kassaMenu) SaveProduct(ctx context.Context, restaurantID string, in kassa.CatalogProduct) (string, error) {
@@ -56,12 +58,32 @@ func (m kassaMenu) SaveProduct(ctx context.Context, restaurantID string, in kass
 		p = &catalog.Product{ID: httpx.NewID(), RestaurantID: restaurantID}
 	}
 	p.Name, p.Category, p.PriceTiyin, p.ImageURL, p.Available = in.Name, in.Category, in.PriceTiyin, in.ImageURL, in.Available
+	if mods, err := catalog.NormalizeModifiers(fromKassaMods(in.Modifiers)); err == nil {
+		p.Modifiers = mods
+	} else {
+		return "", err
+	}
 	if err := m.s.CatalogRepo.SaveProduct(ctx, p); err != nil {
 		return "", err
 	}
 	m.s.dropMenuCache(ctx, restaurantID)
 	m.s.sendPublicRestaurantEvent(restaurantID, map[string]any{"type": "menu_updated"})
 	return p.ID, nil
+}
+
+func (m kassaMenu) List(ctx context.Context, restaurantID string) ([]kassa.CatalogProduct, error) {
+	list, err := m.s.CatalogRepo.ListProducts(ctx, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]kassa.CatalogProduct, 0, len(list))
+	for _, p := range list {
+		if p.RestaurantID == restaurantID {
+			out = append(out, kassa.CatalogProduct{ID: p.ID, Name: p.Name, Category: p.Category, PriceTiyin: p.PriceTiyin,
+				ImageURL: p.ImageURL, Available: p.Available, Modifiers: toKassaMods(p.Modifiers)})
+		}
+	}
+	return out, nil
 }
 
 func (m kassaMenu) FindByName(ctx context.Context, restaurantID, name string) (*kassa.CatalogProduct, error) {
@@ -73,7 +95,7 @@ func (m kassaMenu) FindByName(ctx context.Context, restaurantID, name string) (*
 	for _, p := range list {
 		if p.RestaurantID == restaurantID && strings.ToLower(strings.TrimSpace(p.Name)) == want {
 			return &kassa.CatalogProduct{ID: p.ID, Name: p.Name, Category: p.Category, PriceTiyin: p.PriceTiyin,
-				ImageURL: p.ImageURL, Available: p.Available}, nil
+				ImageURL: p.ImageURL, Available: p.Available, Modifiers: toKassaMods(p.Modifiers)}, nil
 		}
 	}
 	return nil, kassa.ErrNotFound
@@ -97,7 +119,6 @@ func (k kassaOrders) Recent(ctx context.Context, restaurantID string, since time
 	if err != nil {
 		return nil, err
 	}
-	users := map[string][2]string{}
 	var out []kassa.OrderInfo
 	for _, o := range list {
 		if !o.CreatedAt.After(since) { // chegara qat'iy: boshlanish nuqtasidagi buyurtma yuborilmaydi
@@ -108,10 +129,11 @@ func (k kassaOrders) Recent(ctx context.Context, restaurantID string, since time
 			AddressText: o.DeliveryAddress.Text, AddressComment: o.DeliveryAddress.Comment,
 			AddressExtra: addressExtra(o.DeliveryAddress),
 			Lat:          o.DeliveryLat, Lng: o.DeliveryLng,
-			DeliveryFeeTiyin: o.DeliveryFeeTiyin, DiscountTiyin: o.DiscountTiyin, TotalTiyin: o.TotalTiyin,
+			DeliveryFeeTiyin: o.DeliveryFeeTiyin, DiscountTiyin: o.DiscountTiyin, TotalTiyin: o.TotalTiyin, Promotion: o.PromotionName,
 			Prepaid: (o.PaymentMethod == orders.PaymentCard || o.PaymentMethod == orders.PaymentWallet) &&
 				(o.PaymentState == orders.PaymentHeld || o.PaymentState == orders.PaymentPaid),
-			CreatedAt: o.CreatedAt,
+			CreatedAt:  o.CreatedAt,
+			TableLabel: o.TableLabel,
 		}
 		online := o.PaymentMethod == orders.PaymentCard || o.PaymentMethod == orders.PaymentWallet
 		info.AwaitingPayment = online && !info.Prepaid
@@ -123,22 +145,12 @@ func (k kassaOrders) Recent(ctx context.Context, restaurantID string, since time
 			if it.DiscountPriceTiyin > 0 && it.DiscountPriceTiyin < price {
 				price = it.DiscountPriceTiyin
 			}
-			info.Lines = append(info.Lines, kassa.OrderLine{ProductID: it.ProductID, Name: it.Name, Qty: it.Qty, PriceTiyin: price})
+			info.Lines = append(info.Lines, kassa.OrderLine{ProductID: it.ProductID, Name: it.Name, Qty: it.Qty, PriceTiyin: price,
+				Mods: toLineMods(it.Modifiers)})
 		}
-		if o.CustomerID != "" && k.s.UserRepo != nil {
-			u, ok := users[o.CustomerID]
-			if !ok {
-				if usr, err := k.s.UserRepo.GetByID(ctx, o.CustomerID); err == nil && usr != nil {
-					name := strings.TrimSpace(usr.FirstName + " " + usr.LastName)
-					if name == "" {
-						name = usr.Name
-					}
-					u = [2]string{name, usr.Phone}
-				}
-				users[o.CustomerID] = u
-			}
-			info.CustomerName, info.CustomerPhone = u[0], u[1]
-		}
+		// Mijoz ismi/telefoni Poster'ga YUBORILMAYDI (egasi qarori,
+		// ONDEXECOSY-691): shaxsiy ma'lumot OnDex'da qoladi, Poster bonusi
+		// va mijozlar bazasi OnDex mijozlarini olmaydi.
 		out = append(out, info)
 	}
 	return out, nil
@@ -239,6 +251,43 @@ func (k kassaOrders) Advance(ctx context.Context, orderID, to string) error {
 // Reject — Poster'da bekor qilindi: yangi buyurtma restoran nomidan rad
 // etiladi (to'lov servis ichida qaytariladi). Qabul qilinganini OnDex
 // qoidasi restoranga bekor qildirmaydi.
+// kassaPOS — statistika uchun kassa sotuvlari (ONDEXECOSY-680).
+type kassaPOS struct{ svc *kassa.Service }
+
+func (s *Server) posSource() stats.POSSource {
+	if s.KassaSvc == nil {
+		return nil
+	}
+	return kassaPOS{svc: s.KassaSvc}
+}
+
+func (k kassaPOS) POSStats(ctx context.Context, restaurantID string, from, to time.Time) (*stats.POS, error) {
+	p, err := k.svc.POSStatsFor(ctx, restaurantID, from, to)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	out := &stats.POS{Provider: p.Provider, Checks: p.Checks, RevenueTiyin: p.RevenueTiyin, CashTiyin: p.CashTiyin,
+		CardTiyin: p.CardTiyin, OtherTiyin: p.OtherTiyin, Days: make([]stats.POSDay, 0, len(p.Days))}
+	for _, d := range p.Days {
+		out.Days = append(out.Days, stats.POSDay{Date: d.Date, Checks: d.Checks, RevenueTiyin: d.RevenueTiyin})
+	}
+	return out, nil
+}
+
+func (k kassaOrders) DineInPayment(ctx context.Context, orderID string) (kassa.DineInPayment, error) {
+	if k.s.TableBillSvc == nil {
+		return kassa.DineInPayment{}, nil
+	}
+	st, err := k.s.TableBillSvc.SettlementOf(ctx, orderID)
+	if errors.Is(err, tablebill.ErrNotFound) {
+		return kassa.DineInPayment{}, nil // hali hisobga bog'lanmagan
+	}
+	if err != nil {
+		return kassa.DineInPayment{}, err
+	}
+	return kassa.DineInPayment{Paid: st.Paid, CashTiyin: st.CashTiyin, CashlessTiyin: st.CashlessTiyin}, nil
+}
+
 func (k kassaOrders) Reject(ctx context.Context, orderID string) error {
 	if k.s.OrderSvc == nil {
 		return errNoOrders
@@ -344,4 +393,41 @@ func (k kassaImages) Mirror(ctx context.Context, restaurantID, src string) (stri
 	}
 	key := "products/" + httpx.NewID() + ".webp"
 	return images.UploadImmutable(ctx, k.store, key, webp, "image/webp")
+}
+
+// ── Qo'shimchalar: katalog <-> kassa (ONDEXECOSY-683) ──────────────────
+
+func toKassaMods(gs []catalog.ModifierGroup) []kassa.ModGroup {
+	if len(gs) == 0 {
+		return nil
+	}
+	out := make([]kassa.ModGroup, 0, len(gs))
+	for _, g := range gs {
+		kg := kassa.ModGroup{ID: g.ID, Name: g.Name, Min: g.Min, Max: g.Max}
+		for _, o := range g.Options {
+			kg.Options = append(kg.Options, kassa.ModOption{ID: o.ID, Name: o.Name, PriceTiyin: o.PriceTiyin, Available: o.Available})
+		}
+		out = append(out, kg)
+	}
+	return out
+}
+
+func fromKassaMods(gs []kassa.ModGroup) []catalog.ModifierGroup {
+	out := make([]catalog.ModifierGroup, 0, len(gs))
+	for _, g := range gs {
+		cg := catalog.ModifierGroup{ID: g.ID, Name: g.Name, Min: g.Min, Max: g.Max}
+		for _, o := range g.Options {
+			cg.Options = append(cg.Options, catalog.ModifierOption{ID: o.ID, Name: o.Name, PriceTiyin: o.PriceTiyin, Available: o.Available})
+		}
+		out = append(out, cg)
+	}
+	return out
+}
+
+func toLineMods(ms []orders.ItemModifier) []kassa.LineMod {
+	var out []kassa.LineMod
+	for _, m := range ms {
+		out = append(out, kassa.LineMod{OptionID: m.OptionID, Name: m.Name, PriceTiyin: m.PriceTiyin})
+	}
+	return out
 }

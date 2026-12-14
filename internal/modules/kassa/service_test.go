@@ -75,8 +75,13 @@ type fakePoster struct {
 	// hideAccepted — ro'yxat faqat yangi (0) buyurtmalarni qaytaradi.
 	hideAccepted bool
 	// Cheklar: transaction_id -> {status, processing_status}; stages - OnDex yozgan bosqichlar.
-	tx     map[string][2]int
-	stages []string
+	tx      map[string][2]int
+	stages  []string
+	closed  []string         // "tx:naqd:karta" (so'mda)
+	removed []string         // transactions.removeTransaction
+	direct  []map[string]any // POST /api/orders (to'g'ridan-to'g'ri cheklar)
+	// reservations — incomingOrders.createReservation (ONDEXECOSY-695).
+	reservations []map[string]any
 }
 
 // accept — kassir onlayn buyurtmani qabul qildi: chek ochiladi (ochiq, 10).
@@ -117,9 +122,28 @@ func (f *fakePoster) server(t *testing.T) string {
 				{"spot_id": "1", "spot_name": "Markaz"}, {"spot_id": "2", "spot_name": "Chilonzor"}}})
 		case "/menu.getProducts":
 			_ = json.NewEncoder(w).Encode(map[string]any{"response": f.products})
+		case "/incomingOrders.getTablesForReservation":
+			// 11-stol (raqami 4) band, 12 (VIP) bo'sh.
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"freeTables": []map[string]any{
+				{"table_id": "12", "table_num": "5", "spot_id": "1"}}}})
+		case "/incomingOrders.createReservation":
+			var req map[string]any
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil || req["client_id"] == nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			f.reservations = append(f.reservations, req)
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"incoming_order_id": "77", "type": "2"}})
+		case "/clients.getGroups", "/clients.getClients":
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": []any{}})
+		case "/clients.createGroup":
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": 7})
+		case "/clients.createClient":
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": 42})
 		case "/incomingOrders.createIncomingOrder":
 			var req poster.IncomingOrderRequest
-			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil {
+			// Poster: phone yoki client_id majburiy (ONDEXECOSY-691).
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil || (req.ClientID == 0 && req.Phone == "") {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
@@ -162,6 +186,46 @@ func (f *fakePoster) server(t *testing.T) string {
 			}
 			f.stages = append(f.stages, r.PostForm.Get("transaction_id")+":"+r.PostForm.Get("processing_status"))
 			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"error_code": 0}})
+		case "/orders":
+			var req map[string]any
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil {
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": 32, "message": "bad request"})
+				return
+			}
+			id := strconv.Itoa(7000 + len(f.direct))
+			f.direct = append(f.direct, req)
+			if f.tx == nil {
+				f.tx = map[string][2]int{}
+			}
+			f.tx[id] = [2]int{1, 10}
+			n, _ := strconv.Atoi(id)
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"id": n}})
+		case "/spots.getTableHallTables":
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": []map[string]any{
+				{"table_id": "11", "table_num": "4", "table_title": "", "is_deleted": "0"},
+				{"table_id": "12", "table_num": "5", "table_title": "VIP", "is_deleted": "0"}}})
+		case "/transactions.closeTransaction":
+			if r.ParseForm() != nil || r.PostForm.Get("spot_tablet_id") != "3" || r.PostForm.Get("spot_id") != "1" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": 32, "message": "bad close"})
+				return
+			}
+			id := r.PostForm.Get("transaction_id")
+			f.closed = append(f.closed, id+":"+r.PostForm.Get("payed_cash")+":"+r.PostForm.Get("payed_card"))
+			if v, ok := f.tx[id]; ok {
+				f.tx[id] = [2]int{2, v[1]}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"err_code": 0}})
+		case "/transactions.removeTransaction":
+			if r.ParseForm() != nil || r.PostForm.Get("spot_tablet_id") != "3" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": 32, "message": "bad remove"})
+				return
+			}
+			id := r.PostForm.Get("transaction_id")
+			f.removed = append(f.removed, id)
+			if v, ok := f.tx[id]; ok {
+				f.tx[id] = [2]int{3, v[1]}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"err_code": 0}})
 		case "/incomingOrders.getIncomingOrder":
 			for _, io := range f.incoming {
 				if io["incoming_order_id"] == r.URL.Query().Get("incoming_order_id") {
@@ -452,4 +516,16 @@ func TestSyncAllRespectsFlagAndBusiness(t *testing.T) {
 	if n := s.SyncAll(ctx); n != 1 {
 		t.Fatalf("rad etilgan token o'tkazib yuborilishi kerak: %d", n)
 	}
+}
+
+func (m *fakeMenu) List(_ context.Context, restaurantID string) ([]CatalogProduct, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []CatalogProduct
+	for id, p := range m.byID {
+		if m.rest[id] == restaurantID {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }

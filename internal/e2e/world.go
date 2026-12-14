@@ -378,6 +378,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 
 	orderSvc := orders.NewService(w.Orders, alertsSvc.WrapOrders(notifier), httpapi.NewID, promo).WithClock(w.now)
 	orderSvc.WithDelivery(httpapi.NewDeliveryPricer(staffRepo))
+	orderSvc.WithGifts(catalog.NewService(cachedCatalog))
 	orderSvc.WithWallet(walletSvc)
 	orderSvc.WithOutbox(w.Outbox)
 	orderSvc.RegisterOutbox(w.Outbox)
@@ -517,7 +518,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 	// Stol broni (RS-3): xotira ombori, xizmat soati w.now (Advance ishlaydi).
 	tbl, hours, pay, wal, note := api.ReservationDeps()
 	w.Rsv, err = reservation.New(reservation.Deps{Store: reservation.NewMemStore(), Tables: tbl, Hours: hours,
-		Payments: pay, Wallet: wal, Notifier: note, NewID: httpapi.NewID, Now: w.now})
+		Payments: pay, Wallet: wal, Notifier: note, Kassa: api.ReservationKassa(), NewID: httpapi.NewID, Now: w.now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -565,8 +566,11 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 	api.FlagsSvc = flags.New(flags.NewMemStore())
 	lsPhones, lsNotifier := api.ListingsPorts()
 	api.ListingsSvc = listings.New(listings.Deps{Store: listings.NewMemStore(), Phones: lsPhones, Notifier: lsNotifier, NewID: httpapi.NewID, Now: w.now})
-	api.KassaSvc = kassa.New(kassa.Deps{Store: kassa.NewMemStore(), Menu: api.KassaMenu(), Secrets: mfaBox, PosterBaseURL: w.posterURL(t),
-		Images: api.KassaImages(w.posterImageClient()), Now: w.now, Orders: api.KassaOrders(),
+	posterBase := w.posterURL(t)
+	api.KassaSvc = kassa.New(kassa.Deps{Store: kassa.NewMemStore(), Menu: api.KassaMenu(), Secrets: mfaBox, PosterBaseURL: posterBase,
+		App: &kassa.PosterApp{ID: PosterAppID, Secret: PosterAppSecret, RedirectURI: "https://api.e2e/v2/kassa/poster/oauth/callback",
+			AuthBase: posterBase, AuthorizeURL: posterBase + "/auth"},
+		Images: api.KassaImages(w.posterImageClient()), Now: w.now, Orders: api.KassaOrders(), Promotions: promo,
 		OrdersAllowed: func(ctx context.Context, businessID string) bool {
 			return api.FlagsSvc.Enabled(ctx, kassa.OrdersFlagKey, flags.Subject{BusinessID: businessID})
 		}})

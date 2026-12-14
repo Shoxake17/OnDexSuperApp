@@ -36,6 +36,7 @@ export 'src/app_update/app_updater.dart';
 export 'src/maps/map_config.dart';
 // Google Maps JS yuklovchisi — veb'da haqiqiy, qolgan nishonlarda stub.
 export 'src/maps/maps_loader.dart';
+export 'src/order_item.dart';
 export 'src/order_status.dart';
 export 'src/passkey.dart';
 export 'src/passkey_widgets.dart';

@@ -243,6 +243,9 @@ var Registry = []Var{
 	{Name: "OCTO_SHOP_ID", Effect: "karta orqali to'lov O'CHIQ — faqat naqd", DeployRequired: true},
 	{Name: "OCTO_SECRET", Effect: "karta orqali to'lov o'chiq", DeployRequired: true},
 	{Name: "OCTO_SIGNATURE_KEY", Effect: "callback imzosi o'rniga to'lov holati har safar Octo API'dan so'raladi (xavfsiz; API javob bermasa to'lov qo'lda ko'rib chiqishga tushadi)", DeployRequired: true, Default: true},
+	// OnDex Poster ilovasi (ONDEXECOSY-684): ikkalasi bo'lmasa restoran shaxsiy token bilan ulanadi.
+	{Name: "POSTER_APP_ID", Effect: "Poster ilovasi (OAuth + webhook) o'chiq - faqat shaxsiy token va 5 daqiqalik sinxron"},
+	{Name: "POSTER_APP_SECRET", Effect: "Poster ilovasi (OAuth + webhook) o'chiq - webhook qabul qilinmaydi"},
 	{Name: "OCTO_TEST", Effect: "to'lov SINOV rejimida qoladi — haqiqiy pul olinmaydi (bug.md 43-band)", DeployRequired: true},
 	{Name: "OCTO_RETURN_URL", Effect: "to'lovdan keyin mijoz ilovaga qaytmaydi", DeployRequired: true, Alternatives: []string{"PAYMENT_RETURN_URL"}},
 	// FAQAT DEV: production'da bu bayroq YOQILMASLIGI kerak, shuning

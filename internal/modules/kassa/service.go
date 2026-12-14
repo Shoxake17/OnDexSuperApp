@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
+	"chustapp/internal/modules/catalog"
 	"chustapp/internal/modules/kassa/poster"
 )
 
@@ -46,6 +49,11 @@ type Deps struct {
 	// TZ — Poster akkaunti vaqt zonasi (sana filtrlari uchun). nil = UTC+5.
 	TZ  *time.Location
 	Now func() time.Time
+	// App — OnDex'ning Poster ilovasi (OAuth + webhook). nil = o'chiq.
+	App *PosterApp
+	// Promotions — OnDex aksiyalari ombori: Poster aksiyalari shu yerga
+	// sinxronlanadi (ONDEXECOSY-690). nil = aksiyalar ko'chirilmaydi.
+	Promotions catalog.PromotionRepository
 }
 
 // Service — kassa integratsiyasi mantiqi.
@@ -54,13 +62,18 @@ type Service struct {
 	// syncMu — bitta restoranda bir vaqtda faqat bitta import (ikki marta
 	// bosilsa taomlar ikki nusxada yaratilmasin).
 	syncMu sync.Map // restaurantID -> *sync.Mutex
+	// wake — yangi webhook voqeasi keldi (RunWebhooks'ni uyg'otadi).
+	wake chan struct{}
+	// webhookMenu — restaurantID -> webhook sababli oxirgi menyu sinxroni.
+	webhookMenu sync.Map
+	menuPending sync.Map // restoran -> kechiktirilgan menyu sinxroni (webhook)
 }
 
 func New(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Service{d: d}
+	return &Service{d: d, wake: make(chan struct{}, 1)}
 }
 
 // Available — restoran ulana oladimi (shifrlash kaliti sozlanganmi).
@@ -132,6 +145,7 @@ func (s *Service) Connect(ctx context.Context, restaurantID, businessID, token, 
 	c.Account = poster.Account(token)
 	c.TokenEnc = enc
 	c.TokenMasked = mask(token)
+	c.AppLinked = false // shaxsiy token; OAuth bo'lsa OAuthComplete qayta yoqadi
 	c.SpotID, c.SpotName = spot.ID, spot.Name
 	c.LastError = ""
 	c.UpdatedAt = now
@@ -146,7 +160,11 @@ func (s *Service) Disconnect(ctx context.Context, restaurantID string) error {
 	if restaurantID == "" {
 		return ErrInvalid
 	}
-	return s.d.Store.DeleteConnection(ctx, restaurantID, ProviderPoster)
+	if err := s.d.Store.DeleteConnection(ctx, restaurantID, ProviderPoster); err != nil {
+		return err
+	}
+	s.dropPromotions(ctx, restaurantID)
+	return nil
 }
 
 // SyncMenu — Poster menyusini OnDex katalogiga ko'chiradi.
@@ -173,13 +191,31 @@ func (s *Service) SyncMenu(ctx context.Context, restaurantID string) (*SyncResul
 		slog.Error("kassa: tokenni ochib bo'lmadi", "restaurant", restaurantID, "err", err)
 		return nil, ErrUnavailable
 	}
-	products, err := poster.New(s.d.PosterBaseURL, token).Products(ctx)
+	cl := poster.New(s.d.PosterBaseURL, token)
+	products, err := cl.Products(ctx)
 	if err != nil {
 		perr := mapPosterErr(err)
 		s.recordSync(ctx, conn, nil, perr)
 		return nil, perr
 	}
-	res, err := s.apply(ctx, restaurantID, conn.SpotID, products)
+	var res *SyncResult
+	if conn.MenuMaster == MenuMasterOnDex {
+		res, err = s.applyOnDexMaster(ctx, cl, conn, products)
+	} else {
+		var stock map[string]float64
+		if conn.StockSync {
+			// Qoldiq olinmasa menyu baribir yangilanadi (mavjudlik Poster ko'rinishidan).
+			if stock, err = cl.Leftovers(ctx); err != nil {
+				slog.Warn("kassa: Poster ombor qoldig'i olinmadi", "restaurant", restaurantID, "err", err)
+				stock = nil
+			}
+		}
+		res, err = s.apply(ctx, restaurantID, conn.SpotID, products, stock, conn.StockTechCards)
+	}
+	if err == nil {
+		s.markUnlinked(ctx, restaurantID, res)
+		s.syncPromotions(ctx, cl, restaurantID, products)
+	}
 	s.recordSync(ctx, conn, res, err)
 	if err != nil {
 		return nil, err
@@ -204,6 +240,61 @@ func (s *Service) recordSync(ctx context.Context, conn *Connection, res *SyncRes
 
 // ToMenuItem — Poster mahsuloti -> provayderdan mustaqil taom.
 // ok=false: bu filialda narxi yo'q yoki nomi bo'sh (import qilinmaydi).
+// ToMenuItems — Poster mahsuloti -> OnDex taomlari (ONDEXECOSY-681): variantli
+// mahsulot (o'lcham/hajm) har varianti alohida taom bo'ladi - "Nom (Variant)",
+// tashqi ID "mahsulot:variant", o'z narxi bilan. Variantsiz - bitta taom.
+func ToMenuItems(p poster.Product, spotID string) []MenuItem {
+	if len(p.Modifications) == 0 {
+		if it, ok := ToMenuItem(p, spotID); ok {
+			return []MenuItem{it}
+		}
+		return nil
+	}
+	var out []MenuItem
+	for _, m := range p.Modifications {
+		price, visible, ok := m.PriceAt(spotID)
+		mn := strings.TrimSpace(m.Name)
+		if !ok || price < 0 || string(m.ID) == "" || mn == "" {
+			continue
+		}
+		v := p
+		v.Modifications, v.Spots, v.Price = nil, []poster.SpotPrice{{SpotID: poster.FlexString(spotID),
+			Price: poster.FlexString(strconv.FormatInt(price, 10)), Visible: boolFlag(visible)}}, nil
+		v.Name = strings.TrimSpace(p.Name) + " (" + mn + ")"
+		it, ok := ToMenuItem(v, spotID)
+		if !ok {
+			continue
+		}
+		it.ExternalID = string(p.ID) + poster.VariantSep + string(m.ID)
+		it.StockID = "" // variant qoldig'i alohida - umumiy qoldiq qo'llanmaydi
+		it.TechStock = nil
+		out = append(out, it)
+	}
+	return out
+}
+
+// flattenItems — barcha mahsulotlar (variantlar yoyilgan) va o'tkazib
+// yuborilganlar soni.
+func flattenItems(products []poster.Product, spotID string) ([]MenuItem, int) {
+	var out []MenuItem
+	skipped := 0
+	for _, p := range products {
+		items := ToMenuItems(p, spotID)
+		if len(items) == 0 {
+			skipped++
+		}
+		out = append(out, items...)
+	}
+	return out, skipped
+}
+
+func boolFlag(b bool) poster.FlexString {
+	if b {
+		return "1"
+	}
+	return "0"
+}
+
 func ToMenuItem(p poster.Product, spotID string) (MenuItem, bool) {
 	name := strings.TrimSpace(p.Name)
 	price, visible, ok := p.PriceAt(spotID)
@@ -223,11 +314,15 @@ func ToMenuItem(p poster.Product, spotID string) (MenuItem, bool) {
 		Category:   cat,
 		PriceTiyin: price,
 		ImageURL:   p.PhotoURL(),
+		StockID:    p.StockID(),
+		TechStock:  p.TechStockIDs(),
 		Visible:    visible && string(p.Hidden) != "1",
+		Modifiers:  posterModGroups(p.GroupModifications),
 	}, true
 }
 
-func (s *Service) apply(ctx context.Context, restaurantID, spotID string, products []poster.Product) (*SyncResult, error) {
+func (s *Service) apply(ctx context.Context, restaurantID, spotID string, products []poster.Product,
+	stock map[string]float64, techCards bool) (*SyncResult, error) {
 	known, err := s.d.Store.ProductMap(ctx, restaurantID, ProviderPoster)
 	if err != nil {
 		return nil, err
@@ -238,16 +333,17 @@ func (s *Service) apply(ctx context.Context, restaurantID, spotID string, produc
 	}
 	res := &SyncResult{}
 	seen := map[string]bool{}
-	for _, p := range products {
-		it, ok := ToMenuItem(p, spotID)
-		if !ok {
-			res.Skipped++
-			continue
-		}
+	items, skipped := flattenItems(products, spotID)
+	res.Skipped += skipped
+	for _, it := range items {
 		if seen[it.ExternalID] {
 			continue
 		}
 		seen[it.ExternalID] = true
+		if it.Visible && outOfStock(it, stock, techCards) {
+			it.Visible = false // ONDEXECOSY-687/693: omborda tugadi
+			res.OutOfStock++
+		}
 		if err := s.upsert(ctx, restaurantID, it, known, photos[it.ExternalID], res); err != nil {
 			return nil, err
 		}
@@ -258,6 +354,23 @@ func (s *Service) apply(ctx context.Context, restaurantID, spotID string, produc
 	return res, nil
 }
 
+// outOfStock — tovar qoldig'i 0 yoki (techCards yoqilgan bo'lsa) tex.kartaning
+// biror ingredienti 0/minus. Qoldig'i ma'lum bo'lmagan kalit hisobga olinmaydi.
+func outOfStock(it MenuItem, stock map[string]float64, techCards bool) bool {
+	if left, ok := stock[it.StockID]; ok && it.StockID != "" && left <= 0 {
+		return true
+	}
+	if !techCards {
+		return false
+	}
+	for _, k := range it.TechStock {
+		if left, ok := stock[k]; ok && left <= 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // upsert — bitta taom: mavjud bo'lsa yangilanadi, yo'q bo'lsa yaratiladi.
 func (s *Service) upsert(ctx context.Context, restaurantID string, it MenuItem, known map[string]string, old Photo, res *SyncResult) error {
 	if pid, has := known[it.ExternalID]; has {
@@ -266,8 +379,9 @@ func (s *Service) upsert(ctx context.Context, restaurantID string, it MenuItem, 
 		case err == nil:
 			next := *cur
 			next.Name, next.Category, next.PriceTiyin, next.Available = it.Name, it.Category, it.PriceTiyin, it.Visible
+			next.Modifiers = mergePosterMods(cur.Modifiers, it.Modifiers)
 			ph := s.applyPhoto(ctx, restaurantID, it, &next, old, res)
-			if next == *cur {
+			if reflect.DeepEqual(next, *cur) {
 				res.Unchanged++
 				return nil
 			}
@@ -290,7 +404,8 @@ func (s *Service) upsert(ctx context.Context, restaurantID string, it MenuItem, 
 		known[it.ExternalID] = linked
 		return s.upsert(ctx, restaurantID, it, known, old, res)
 	}
-	p := CatalogProduct{Name: it.Name, Category: it.Category, PriceTiyin: it.PriceTiyin, Available: it.Visible}
+	p := CatalogProduct{Name: it.Name, Category: it.Category, PriceTiyin: it.PriceTiyin, Available: it.Visible,
+		Modifiers: mergePosterMods(nil, it.Modifiers)}
 	ph := s.applyPhoto(ctx, restaurantID, it, &p, old, res)
 	pid, err := s.d.Menu.SaveProduct(ctx, restaurantID, p)
 	if err != nil {
@@ -400,6 +515,7 @@ func (s *Service) SyncAll(ctx context.Context) int {
 			slog.Warn("kassa: avtomatik sinxron xato", "restaurant", c.RestaurantID, "err", err)
 		} else {
 			n++
+			s.importPOSLogged(cctx, c.RestaurantID)
 		}
 		cancel()
 	}

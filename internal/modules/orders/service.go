@@ -166,6 +166,7 @@ type Service struct {
 	payments       PaymentGateway        // nil = karta to'lovi ulanmagan
 	wallet         WalletGateway         // nil = OnDex Wallet ulanmagan
 	delivery       DeliveryPricer        // nil = yetkazish haqi hisoblanmaydi
+	gifts          GiftPricer            // nil = aksiya sovg'asi savatga qo'shilmaydi
 
 	// listeners — holat muvaffaqiyatli o'zgargach chaqiriladi (masalan HTTP
 	// qatlamining hosilaviy keshi: restoranning yetkazish vaqti oralig'i).
@@ -381,6 +382,12 @@ type QuoteLine struct {
 	// TotalTiyin — SubtotalTiyin - DiscountTiyin, ya'ni mijoz shu taom
 	// uchun haqiqatda to'laydigan summa.
 	TotalTiyin int64 `json:"total_tiyin"`
+	// Modifiers — tanlangan qo'shimchalar (narxi UnitPriceTiyin ichida).
+	Modifiers []ItemModifier `json:"modifiers,omitempty"`
+	// Name — taom nomi; Gift — aksiya sovg'asi, savatga server qo'shgan
+	// (klient savatida yo'q, alohida qator bo'lib ko'rsatiladi; ONDEXECOSY-690).
+	Name string `json:"name,omitempty"`
+	Gift bool   `json:"gift,omitempty"`
 }
 
 // Quote — priceCart'ning ochiq (public) o'rovi, HTTP handler uchun.
@@ -402,6 +409,8 @@ type QuoteOptions struct {
 
 // QuoteFor — Quote, buyurtma turi bilan (olib ketish chegirmasi ham).
 func (s *Service) QuoteFor(ctx context.Context, restaurantID string, items []Item, customerID string, opt QuoteOptions) (*QuoteResult, error) {
+	asked := len(items)
+	items = s.addGifts(ctx, restaurantID, items)
 	subtotal, discount, applied, lineDiscounts, err := s.priceCart(ctx, restaurantID, items, customerID)
 	if err != nil {
 		return nil, err
@@ -430,6 +439,9 @@ func (s *Service) QuoteFor(ctx context.Context, restaurantID string, items []Ite
 			SubtotalTiyin:  lineSubtotal,
 			DiscountTiyin:  lineDiscounts[i],
 			TotalTiyin:     lineSubtotal - lineDiscounts[i],
+			Modifiers:      it.Modifiers,
+			Name:           it.Name,
+			Gift:           i >= asked,
 		})
 	}
 	for _, ap := range applied.Promotions {
@@ -499,6 +511,7 @@ func (s *Service) CreateExpecting(ctx context.Context, o *Order,
 	o.UpdatedAt = o.CreatedAt
 	o.Version = 1
 
+	o.Items = s.addGifts(ctx, o.RestaurantID, o.Items)
 	subtotal, discount, applied, lineDiscounts, err := s.priceCart(ctx, o.RestaurantID, o.Items, o.CustomerID)
 	if err != nil {
 		return nil, err

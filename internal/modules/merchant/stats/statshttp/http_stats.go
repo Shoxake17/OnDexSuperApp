@@ -26,6 +26,8 @@ type HTTP struct {
 	RestaurantOrderViews func(ctx context.Context, list []*orders.Order) []map[string]any
 	StatsLimiter         *ratelimit.Limiter
 	StatsSource          stats.Source
+	// POSSource — kassa (Poster) sotuvlari; nil - kassa moduli o'chiq.
+	POSSource stats.POSSource
 }
 
 // statsCacheTTL — bir xil so'rov (restoran + davr + o'lcham) shuncha vaqt
@@ -123,6 +125,14 @@ func (h *HTTP) RegisterStatsRoutes(mux *http.ServeMux) {
 			}
 
 			res := stats.Compute(q, rows, first)
+			if h.POSSource != nil {
+				pos, err := h.POSSource.POSStats(ctx, restaurantID, q.From, q.End())
+				if err != nil {
+					httpx.Error(w, http.StatusInternalServerError, err)
+					return
+				}
+				res.POS = pos
+			}
 			h.Cache.SetJSON(r.Context(), key, res, statsCacheTTL)
 			httpx.WriteJSON(w, http.StatusOK, res)
 		}))

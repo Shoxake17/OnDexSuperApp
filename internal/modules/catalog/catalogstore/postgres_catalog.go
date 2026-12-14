@@ -217,15 +217,21 @@ func (r *PgCatalogRepo) DeleteRestaurant(ctx context.Context, id string) error {
 
 const productCols = `id, restaurant_id, name, category, price_tiyin, discount_price_tiyin,
 	wholesale_price_tiyin, stock, weight, weight_unit, description, prep_time_text, image_url,
-	available, model_3d_url, model_3d_status, model_3d_task_id`
+	available, model_3d_url, model_3d_status, model_3d_task_id, modifiers`
 
 func scanProduct(row pgx.Row) (*catalog.Product, error) {
 	var p catalog.Product
+	var mods []byte
 	err := row.Scan(&p.ID, &p.RestaurantID, &p.Name, &p.Category, &p.PriceTiyin, &p.DiscountPriceTiyin,
 		&p.WholesalePriceTiyin, &p.Stock, &p.Weight, &p.WeightUnit, &p.Description, &p.PrepTimeText,
-		&p.ImageURL, &p.Available, &p.Model3DURL, &p.Model3DStatus, &p.Model3DTaskID)
+		&p.ImageURL, &p.Available, &p.Model3DURL, &p.Model3DStatus, &p.Model3DTaskID, &mods)
 	if err != nil {
 		return nil, err
+	}
+	if len(mods) > 2 { // "[]" - qo'shimchasiz
+		if err := json.Unmarshal(mods, &p.Modifiers); err != nil {
+			return nil, err
+		}
 	}
 	return &p, nil
 }
@@ -270,7 +276,7 @@ func (r *PgCatalogRepo) SaveProduct(ctx context.Context, p *catalog.Product) err
 func saveProduct(ctx context.Context, q execer, p *catalog.Product) error {
 	_, err := q.Exec(ctx, `
 		INSERT INTO catalog.products (`+productCols+`, search_name, search_category, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19, now())
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20, now())
 		ON CONFLICT (id) DO UPDATE SET
 			restaurant_id = EXCLUDED.restaurant_id, name = EXCLUDED.name, category = EXCLUDED.category,
 			price_tiyin = EXCLUDED.price_tiyin, discount_price_tiyin = EXCLUDED.discount_price_tiyin,
@@ -279,14 +285,25 @@ func saveProduct(ctx context.Context, q execer, p *catalog.Product) error {
 			description = EXCLUDED.description, prep_time_text = EXCLUDED.prep_time_text,
 			image_url = EXCLUDED.image_url, available = EXCLUDED.available,
 			model_3d_url = EXCLUDED.model_3d_url, model_3d_status = EXCLUDED.model_3d_status,
-			model_3d_task_id = EXCLUDED.model_3d_task_id,
+			model_3d_task_id = EXCLUDED.model_3d_task_id, modifiers = EXCLUDED.modifiers,
 			search_name = EXCLUDED.search_name, search_category = EXCLUDED.search_category,
 			updated_at = now()`,
 		p.ID, p.RestaurantID, p.Name, p.Category, p.PriceTiyin, p.DiscountPriceTiyin,
 		p.WholesalePriceTiyin, p.Stock, p.Weight, p.WeightUnit, p.Description, p.PrepTimeText,
-		p.ImageURL, p.Available, p.Model3DURL, p.Model3DStatus, p.Model3DTaskID,
+		p.ImageURL, p.Available, p.Model3DURL, p.Model3DStatus, p.Model3DTaskID, modifiersJSON(p.Modifiers),
 		catalog.NormalizeForSearch(p.Name), catalog.NormalizeForSearch(p.Category))
 	return err
+}
+
+func modifiersJSON(m []catalog.ModifierGroup) []byte {
+	if len(m) == 0 {
+		return []byte("[]")
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return []byte("[]")
+	}
+	return b
 }
 
 func (r *PgCatalogRepo) DeleteProduct(ctx context.Context, id string) error {

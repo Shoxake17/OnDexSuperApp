@@ -83,6 +83,15 @@ func (p *PGStore) OrderIDs(ctx context.Context, billID string) ([]string, error)
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
+func (p *PGStore) BillOf(ctx context.Context, orderID string) (string, error) {
+	var id string
+	err := p.pool.QueryRow(ctx, `SELECT bill_id FROM tablebill.bill_orders WHERE order_id = $1`, orderID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return id, err
+}
+
 func (p *PGStore) Attached(ctx context.Context, orderIDs []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	if len(orderIDs) == 0 {

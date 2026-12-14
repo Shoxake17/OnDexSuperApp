@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { computeProductDiscount } from "./promotions";
 import type { ActivePromotion, Product } from "./types";
+import { lineKey, lineProduct, toRequestItems } from "./cart-line";
 
 // menu_screen.dart/cart_screen.dart'dagi _loadQuote() bilan bir xil naqsh:
 // login qilingan bo'lsa HAQIQIY server summasi (POST /restaurants/{id}/quote),
@@ -24,12 +25,14 @@ export function useQuote(
   const [quoteLines, setQuoteLines] = useState<Map<string, number>>(
     () => new Map(),
   );
+  // Aksiya sovg'alari (ONDEXECOSY-690): server savatga o'zi qo'shgan qatorlar.
+  const [quoteGifts, setQuoteGifts] = useState<QuoteGift[]>([]);
   const [loading, setLoading] = useState(false);
 
   const subtotalTiyin = useMemo(() => {
     let total = 0;
     for (const [id, qty] of Object.entries(cartItems)) {
-      const p = productsById.get(id);
+      const p = lineProduct(productsById, id);
       if (p) total += p.price_tiyin * qty;
     }
     return total;
@@ -38,7 +41,7 @@ export function useQuote(
   const visualTotalTiyin = useMemo(() => {
     let total = 0;
     for (const [id, qty] of Object.entries(cartItems)) {
-      const p = productsById.get(id);
+      const p = lineProduct(productsById, id);
       if (!p) continue;
       const d = computeProductDiscount(p, promotions, subtotalTiyin);
       total += (d ? d.discountedPriceTiyin : p.price_tiyin) * qty;
@@ -49,12 +52,11 @@ export function useQuote(
   const itemsKey = JSON.stringify(cartItems);
 
   useEffect(() => {
-    const items = Object.entries(cartItems)
-      .filter(([, qty]) => qty > 0)
-      .map(([product_id, qty]) => ({ product_id, qty }));
+    const items = toRequestItems(cartItems);
     if (!restaurantId || items.length === 0) {
       setQuoteTotal(0);
       setQuoteLines(new Map());
+      setQuoteGifts([]);
       setLoading(false);
       return;
     }
@@ -82,19 +84,31 @@ export function useQuote(
         // aks holda savat qatorlari va pastdagi jami turli manbadan
         // kelib qolardi.
         const lines = new Map<string, number>();
+        const gifts: QuoteGift[] = [];
         if (ok && Array.isArray(q?.lines)) {
           for (const l of q.lines) {
+            // Sovg'a savat qatori emas: bir xil taomning qatorini bosib ketmasin.
+            if (l?.gift === true) {
+              gifts.push({ name: String(l.name ?? ""), qty: Number(l.qty ?? 1), totalTiyin: Number(l.total_tiyin ?? 0) });
+              continue;
+            }
             if (typeof l?.product_id === "string" && typeof l?.total_tiyin === "number") {
-              lines.set(l.product_id, l.total_tiyin);
+              // Kalit — savat qatori (qo'shimchalar bilan).
+              const opts: string[] = Array.isArray(l.modifiers)
+                ? l.modifiers.map((m: { option_id?: string }) => m?.option_id ?? "")
+                : [];
+              lines.set(lineKey(l.product_id, opts), l.total_tiyin);
             }
           }
         }
         setQuoteLines(lines);
+        setQuoteGifts(gifts);
       })
       .catch(() => {
         if (!cancelled) {
           setQuoteTotal(null);
           setQuoteLines(new Map());
+          setQuoteGifts([]);
         }
       })
       .finally(() => {
@@ -108,5 +122,8 @@ export function useQuote(
 
   const totalTiyin = quoteTotal ?? visualTotalTiyin;
 
-  return { totalTiyin, subtotalTiyin, loading, quoteTotal, quoteLines };
+  return { totalTiyin, subtotalTiyin, loading, quoteTotal, quoteLines, quoteGifts };
 }
+
+// QuoteGift — aksiya sovg'asi qatori (server `gift: true` belgilagan).
+export type QuoteGift = { name: string; qty: number; totalTiyin: number };

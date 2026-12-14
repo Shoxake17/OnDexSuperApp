@@ -7,6 +7,7 @@ import '../api.dart';
 import '../live.dart';
 import '../theme.dart';
 import '../widgets/page_header.dart';
+import '../widgets/modifiers_editor.dart';
 
 enum _StatusFilter { all, active, inactive }
 
@@ -1530,6 +1531,9 @@ class _ProductFormPageState extends State<_ProductFormPage> {
   double _existingWeight = 0;
   bool _available = true;
 
+  /// Qo'shimcha guruhlari (ONDEXECOSY-683): [{id,name,min,max,options:[{id,name,price_tiyin,available}]}].
+  List<Map<String, dynamic>> _modifiers = [];
+
   late List<String> _categoryOptions;
   String? _selectedCategory;
 
@@ -1581,6 +1585,7 @@ class _ProductFormPageState extends State<_ProductFormPage> {
     _description.text = e?['description'] as String? ?? '';
     _existingImageUrl = e?['image_url'] as String? ?? '';
     _available = e == null ? true : e['available'] == true;
+    _modifiers = copyModifierGroups(e?['modifiers']);
     _pickedBytes = null;
     _pickedName = null;
     _error = null;
@@ -1608,6 +1613,7 @@ class _ProductFormPageState extends State<_ProductFormPage> {
     _wholesalePrice.clear();
     _prepTime.clear();
     _description.clear();
+    _modifiers = [];
     _existingWeight = 0;
     _pickedBytes = null;
     _pickedName = null;
@@ -1682,6 +1688,7 @@ class _ProductFormPageState extends State<_ProductFormPage> {
         prepTimeText: prepTime,
         imageUrl: imageUrl,
         available: _available,
+        modifiers: _modifiers,
       );
       if (!mounted) return;
 
@@ -1922,6 +1929,19 @@ class _ProductFormPageState extends State<_ProductFormPage> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 14),
+                _LabeledField(
+                  label: 'Qo\'shimchalar',
+                  child: ModifiersSummary(
+                    groups: _modifiers,
+                    onEdit: _saving
+                        ? null
+                        : () async {
+                            final next = await showModifiersEditor(context, _modifiers);
+                            if (next != null) setState(() => _modifiers = next);
+                          },
+                  ),
                 ),
               ],
             ),

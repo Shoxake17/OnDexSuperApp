@@ -151,6 +151,8 @@ type Store interface {
 	// Attach — buyurtmalarni hisobga bog'laydi (boshqa hisobdagilari o'tkazib yuboriladi).
 	Attach(ctx context.Context, billID string, orderIDs []string) error
 	OrderIDs(ctx context.Context, billID string) ([]string, error)
+	// BillOf — buyurtma bog'langan hisob ID'si (yo'q -> ErrNotFound).
+	BillOf(ctx context.Context, orderID string) (string, error)
 	// Attached — qaysilari allaqachon biror hisobda.
 	Attached(ctx context.Context, orderIDs []string) (map[string]bool, error)
 	SetDeposit(ctx context.Context, billID, reservationID string, amount int64) error

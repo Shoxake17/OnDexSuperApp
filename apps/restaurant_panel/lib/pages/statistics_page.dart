@@ -316,6 +316,10 @@ class _Stats {
   final int? busyWeekday;
   final double busyWeekdayAvg;
 
+  /// Kassada (Poster'da) to'g'ridan-to'g'ri urilgan cheklar; `null` - kassa
+  /// ulanmagan. OnDex buyurtmalari tushumiga qo'shilmaydi.
+  final _Pos? pos;
+
   const _Stats({
     required this.from,
     required this.to,
@@ -332,6 +336,7 @@ class _Stats {
     required this.busyEndHour,
     required this.busyWeekday,
     required this.busyWeekdayAvg,
+    this.pos,
   });
 
   /// Barcha sotilgan dona (turkumlar butun taomlarni qamraydi, eng
@@ -373,6 +378,7 @@ class _Stats {
       busyEndHour: validHours ? end : null,
       busyWeekday: wd != null && wd >= 1 && wd <= 7 ? wd : null,
       busyWeekdayAvg: _double(weekday['avg_orders']),
+      pos: _Pos.fromJson(j['pos']),
     );
   }
 }
@@ -1463,6 +1469,23 @@ class _RecentOrderRow extends StatelessWidget {
   }
 }
 
+/// Kassa (Poster) sotuvlari.
+class _Pos {
+  final int checks;
+  final int revenueTiyin;
+  final int cashTiyin;
+  final int cardTiyin;
+
+  const _Pos(this.checks, this.revenueTiyin, this.cashTiyin, this.cardTiyin);
+
+  static _Pos? fromJson(Object? v) {
+    if (v is! Map) return null;
+    final m = _map(v);
+    return _Pos(_int(m['checks']), _int(m['revenue_tiyin']), _int(m['cash_tiyin']),
+        _int(m['card_tiyin']));
+  }
+}
+
 class _InsightsStrip extends StatelessWidget {
   final _Stats data;
 
@@ -1522,6 +1545,18 @@ class _InsightsStrip extends StatelessWidget {
                   : Delta(c.avgPrepMinutes!, p.avgPrepMinutes!, higherIsBetter: false),
         ),
       ),
+      if (data.pos != null)
+        _Insight(
+          icon: Icons.point_of_sale_rounded,
+          label: 'Kassa sotuvlari (Poster)',
+          value: '${_compactSom(data.pos!.revenueTiyin / 100)} so\'m',
+          footer: Text(
+              '${data.pos!.checks} ta chek · naqd ${_compactSom(data.pos!.cashTiyin / 100)}'
+              ' · karta ${_compactSom(data.pos!.cardTiyin / 100)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _dim),
+        ),
     ];
 
     return Container(

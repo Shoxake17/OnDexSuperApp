@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, Plus, Trash2, UtensilsCrossed } from "lucide-react";
+import { Gift, Minus, Plus, Trash2, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -17,6 +17,7 @@ import ProductCard from "../restaurants/[id]/product-card";
 import DiscountedTotal from "../discounted-total";
 import MobileSheet from "../mobile-sheet";
 import { AppButton, AppButtonLink, BackButton } from "../ui";
+import { lineProduct, type LineProduct } from "@/lib/cart-line";
 
 // cart_screen.dart bilan parity: savat qatorlari + miqdor, "Menyuni
 // ochish" tugmasi, "Yana nimadir kerakmi?" (to'liq menyu, turkumlarga
@@ -63,13 +64,14 @@ export default function CartPage() {
     subtotalTiyin,
     loading: quoteLoading,
     quoteLines,
+    quoteGifts,
   } = useQuote(restaurantId, cart.items, productsById, promotions);
 
   const cartEntries = useMemo(
     () =>
       Object.entries(cart.items)
         .filter(([, qty]) => qty > 0)
-        .map(([id, qty]) => ({ id, qty, product: productsById.get(id) }))
+        .map(([id, qty]) => ({ id, qty, product: lineProduct(productsById, id) }))
         .filter((e) => e.product) as { id: string; qty: number; product: Product }[],
     [cart.items, productsById],
   );
@@ -173,6 +175,11 @@ export default function CartPage() {
                         {weightUnit}
                       </span>
                     )}
+                    {(product as LineProduct).modifiers_label && (
+                      <span className="block text-xs font-normal text-neutral-500">
+                        {(product as LineProduct).modifiers_label}
+                      </span>
+                    )}
                   </p>
                   {lineTotal < lineSubtotal ? (
                     <div className="mt-1 flex items-baseline gap-1.5">
@@ -205,6 +212,20 @@ export default function CartPage() {
               </div>
             );
           })}
+          {quoteGifts.map((g, i) => (
+            <div key={`gift-${i}`} className="flex items-center gap-3 px-4 py-3">
+              <Gift size={24} className="shrink-0 text-[#E53935]" />
+              <div className="flex-1">
+                <p className="font-semibold">
+                  {g.name} × {g.qty}
+                </p>
+                <p className="text-xs text-neutral-500">Aksiya sovg'asi</p>
+              </div>
+              <p className="font-bold text-[#E53935]">
+                {g.totalTiyin <= 0 ? "Bepul" : formatSum(g.totalTiyin)}
+              </p>
+            </div>
+          ))}
         </div>
 
         <div className="px-4 py-3">

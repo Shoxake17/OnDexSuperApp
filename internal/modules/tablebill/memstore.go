@@ -92,6 +92,15 @@ func (m *MemStore) OrderIDs(_ context.Context, billID string) ([]string, error) 
 	return out, nil
 }
 
+func (m *MemStore) BillOf(_ context.Context, orderID string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if b, ok := m.orders[orderID]; ok {
+		return b, nil
+	}
+	return "", ErrNotFound
+}
+
 func (m *MemStore) Attached(_ context.Context, orderIDs []string) (map[string]bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

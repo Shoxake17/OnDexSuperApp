@@ -252,6 +252,9 @@ type Product struct {
 	PrepTimeText string `json:"prep_time_text"`
 	ImageURL     string `json:"image_url"`
 	Available    bool   `json:"available"`
+	// Modifiers — qo'shimcha guruhlari (ONDEXECOSY-683). So'rovda maydon
+	// umuman bo'lmasa (nil) saqlashda mavjudlari o'zgarmaydi.
+	Modifiers []ModifierGroup `json:"modifiers,omitempty"`
 
 	// ┌─ 3D MODEL (AI orqali rasmdan generatsiya) ────────────────────┐
 	// Model3DURL — R2 dagi tayyor GLB fayl. Mijozga FAQAT shu maydon

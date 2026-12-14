@@ -4,6 +4,7 @@ import {
   Banknote,
   ChevronRight,
   CreditCard,
+  Gift,
   Home,
   MessageSquare,
   Phone,
@@ -21,6 +22,7 @@ import { goBack } from "@/lib/nav";
 import { useTableSession } from "@/lib/table-session";
 import MobileSheet from "../mobile-sheet";
 import { AppButton, BackButton } from "../ui";
+import { toRequestItems } from "@/lib/cart-line";
 
 type AddressDetails = {
   text?: string;
@@ -41,6 +43,8 @@ type Quote = {
   // Chegirmaning AYNAN aksiya bergan qismi — qolgani mahsulotlarning
   // o'z chegirma narxlari (hisob qatori nomi shunga qarab tanlanadi).
   promotion_discount_tiyin?: number;
+  // Aksiya sovg'asi qatorlari (gift: true) - ONDEXECOSY-690.
+  lines?: { name?: string; qty?: number; total_tiyin?: number; gift?: boolean }[];
 };
 
 // image/rasmiy.png + rasmiy1.png namunalariga mos (Yandex Go uslubi):
@@ -107,9 +111,7 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     if (!restaurantId || !cart.hydrated) return;
-    const items = Object.entries(cartItems)
-      .filter(([, qty]) => qty > 0)
-      .map(([product_id, qty]) => ({ product_id, qty }));
+    const items = toRequestItems(cartItems);
     if (items.length === 0) return;
     setLoadingQuote(true);
     fetch(`/api/proxy/restaurants/${restaurantId}/quote`, {
@@ -136,9 +138,7 @@ export default function CheckoutPage() {
       setPlaceError("Avval yetkazib berish manzilini tanlang");
       return;
     }
-    const items = Object.entries(cartItems)
-      .filter(([, qty]) => qty > 0)
-      .map(([product_id, qty]) => ({ product_id, qty }));
+    const items = toRequestItems(cartItems);
     if (!idempotencyKeyRef.current) {
       idempotencyKeyRef.current = newIdempotencyKey();
     }
@@ -452,6 +452,17 @@ export default function CheckoutPage() {
               <span className="text-neutral-500">Savatdagi tovarlar</span>
               <span className="font-semibold">{formatSum(subtotal)}</span>
             </div>
+            {(quote.lines ?? []).filter((l) => l.gift).map((l, i) => (
+              <div key={`gift-${i}`} className="flex justify-between text-sm">
+                <span className="flex items-center gap-1.5">
+                  <Gift size={16} className="text-brand" />
+                  {l.name} × {l.qty ?? 1} (aksiya sovg'asi)
+                </span>
+                <span className="font-semibold text-brand">
+                  {(l.total_tiyin ?? 0) <= 0 ? "Bepul" : formatSum(l.total_tiyin ?? 0)}
+                </span>
+              </div>
+            ))}
             {discount > 0 && (
               <div className="flex justify-between text-green-600 dark:text-green-400">
                 <span>

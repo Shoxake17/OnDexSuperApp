@@ -99,7 +99,7 @@ func NewPgPromotionsRepo(pool *pgxpool.Pool) *PgPromotionsRepo { return &PgPromo
 const promotionCols = `id, restaurant_id, name, description, type, discount_unit, discount_value,
 	min_order_amount_tiyin, max_discount_amount_tiyin, start_at, end_at, indefinite, active,
 	applies_to_products, applies_to_orders, applies_to_categories, target_product_ids,
-	target_categories, min_previous_orders, usage_count, sales_total_tiyin, image_url, created_at`
+	target_categories, min_previous_orders, usage_count, sales_total_tiyin, image_url, created_at, rules`
 
 func scanPromotion(row pgx.Row) (*promotions.Promotion, error) {
 	var p promotions.Promotion
@@ -107,7 +107,7 @@ func scanPromotion(row pgx.Row) (*promotions.Promotion, error) {
 	err := row.Scan(&p.ID, &p.RestaurantID, &p.Name, &p.Description, &typ, &unit, &p.DiscountValue,
 		&p.MinOrderAmountTiyin, &p.MaxDiscountAmountTiyin, &p.StartAt, &p.EndAt, &p.Indefinite, &p.Active,
 		&p.AppliesToProducts, &p.AppliesToOrders, &p.AppliesToCategories, &p.TargetProductIDs,
-		&p.TargetCategories, &p.MinPreviousOrders, &p.UsageCount, &p.SalesTotalTiyin, &p.ImageURL, &p.CreatedAt)
+		&p.TargetCategories, &p.MinPreviousOrders, &p.UsageCount, &p.SalesTotalTiyin, &p.ImageURL, &p.CreatedAt, &p.Rules)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +154,7 @@ func savePromotion(ctx context.Context, q execer, p *promotions.Promotion) error
 	}
 	_, err := q.Exec(ctx, `
 		INSERT INTO catalog.promotions (`+promotionCols+`)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
 		ON CONFLICT (id) DO UPDATE SET
 			restaurant_id = EXCLUDED.restaurant_id, name = EXCLUDED.name, description = EXCLUDED.description,
 			type = EXCLUDED.type, discount_unit = EXCLUDED.discount_unit, discount_value = EXCLUDED.discount_value,
@@ -166,11 +166,11 @@ func savePromotion(ctx context.Context, q execer, p *promotions.Promotion) error
 			target_product_ids = EXCLUDED.target_product_ids, target_categories = EXCLUDED.target_categories,
 			min_previous_orders = EXCLUDED.min_previous_orders, usage_count = EXCLUDED.usage_count,
 			sales_total_tiyin = EXCLUDED.sales_total_tiyin, image_url = EXCLUDED.image_url,
-			created_at = EXCLUDED.created_at`,
+			created_at = EXCLUDED.created_at, rules = EXCLUDED.rules`,
 		p.ID, p.RestaurantID, p.Name, p.Description, string(p.Type), string(p.DiscountUnit), p.DiscountValue,
 		p.MinOrderAmountTiyin, p.MaxDiscountAmountTiyin, p.StartAt, p.EndAt, p.Indefinite, p.Active,
 		p.AppliesToProducts, p.AppliesToOrders, p.AppliesToCategories, nz(p.TargetProductIDs),
-		nz(p.TargetCategories), p.MinPreviousOrders, p.UsageCount, p.SalesTotalTiyin, p.ImageURL, p.CreatedAt)
+		nz(p.TargetCategories), p.MinPreviousOrders, p.UsageCount, p.SalesTotalTiyin, p.ImageURL, p.CreatedAt, p.Rules)
 	return err
 }
 

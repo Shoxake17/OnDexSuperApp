@@ -11,6 +11,7 @@ import '../widgets/order_blocks.dart';
 import '../widgets/page_sheet.dart';
 import '../widgets/agent_overlay.dart' show AgentCheckoutAnchor;
 import '../widgets/product_grid.dart';
+import '../widgets/quote_gift_row.dart';
 import '../widgets/sheet_page.dart';
 import 'catalog_screen.dart' show kBrand;
 import 'checkout_screen.dart';
@@ -238,7 +239,7 @@ class _CartScreenState extends State<CartScreen> {
           // ── Savatdagi taomlar ────────────────────────────────────
           for (final e in _cart.items.entries)
             _CartRow(
-              product: _byId[e.key],
+              product: _byId[CartStore.productIdOf(e.key)],
               productId: e.key,
               qty: e.value,
               restaurantId: rid,
@@ -246,6 +247,7 @@ class _CartScreenState extends State<CartScreen> {
               serverLineTotalTiyin: _quote.lineTotals[e.key],
               cartSubtotalTiyin: _rawSubtotal,
             ),
+          for (final g in _quote.gifts) QuoteGiftRow(gift: g),
 
           // ── Menyuga qaytish ──────────────────────────────────────
           Padding(
@@ -303,6 +305,8 @@ class _CartScreenState extends State<CartScreen> {
     final order = <String>[];
     final byCategory = <String, List<Map<String, dynamic>>>{};
     for (final p in _menu) {
+      // Qo'shimchali taom bu yerdan qo'shilmaydi — variant tanlovi menyuda.
+      if (hasModifiers(p)) continue;
       final c = categoryOf(p);
       if (!byCategory.containsKey(c)) {
         byCategory[c] = [];
@@ -428,7 +432,9 @@ class _CartRow extends StatelessWidget {
     // ko'rsatiladi — qator YO'QOLMAYDI, aks holda mijoz savatidan
     // taom o'chib ketgandek tuyulardi.
     final name = (p?['name'] as String?) ?? 'Yuklanmoqda…';
-    final price = (p?['price_tiyin'] as num?)?.toInt() ?? 0;
+    final mods = CartStore.modifiersOf(productId);
+    final add = modifiersPriceTiyin(p, mods);
+    final price = ((p?['price_tiyin'] as num?)?.toInt() ?? 0) + add;
     final image = (p?['image_url'] as String?) ?? '';
     final weight = (p?['weight'] as num?)?.toDouble() ?? 0;
     final unit = formatWeightUnit((p?['weight_unit'] as String?) ?? '');
@@ -446,15 +452,19 @@ class _CartRow extends StatelessWidget {
         : computeProductDiscount(p, promotions,
             cartSubtotalTiyin: cartSubtotalTiyin);
     final lineTotal = serverLineTotalTiyin ??
-        (estimate != null ? estimate.discountedPriceTiyin * qty : lineSubtotal);
+        (estimate != null
+            ? (estimate.discountedPriceTiyin + add) * qty
+            : lineSubtotal);
+    final weightText = weight > 0
+        ? '${weight % 1 == 0 ? weight.toInt() : weight.toStringAsFixed(1)} $unit'
+            .trimRight()
+        : '';
+    final modText = modifiersLabel(p, mods);
 
     return CartLineTile(
       name: name,
-      weightLabel:
-          weight > 0
-              ? '${weight % 1 == 0 ? weight.toInt() : weight.toStringAsFixed(1)} $unit'
-                  .trimRight()
-              : '',
+      // Qo'shimchalar og'irlik qatorida ko'rsatiladi ("Pishloqli, Tuxum").
+      weightLabel: [weightText, modText].where((s) => s.isNotEmpty).join(' · '),
       imageUrl: image,
       qty: qty,
       lineTotalTiyin: lineTotal,

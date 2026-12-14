@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, CreditCard, MapPin, UtensilsCrossed, X } from "lucide-react";
+import { Banknote, CreditCard, Gift, MapPin, UtensilsCrossed, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useCart } from "@/lib/cart-context";
@@ -12,6 +12,8 @@ import { computeProductDiscount, rawSubtotal } from "@/lib/promotions";
 import { useTableSession } from "@/lib/table-session";
 import type { ActivePromotion, Product } from "@/lib/types";
 import DesktopAddressDialog from "./desktop-address-dialog";
+import { toRequestItems } from "@/lib/cart-line";
+import { lineProduct, type LineProduct } from "@/lib/cart-line";
 
 // Buyurtmani rasmiylashtirish — KOMPYUTER uchun modal oyna.
 //
@@ -49,6 +51,8 @@ type Quote = {
   total_tiyin: number;
   promotion_name?: string;
   promotion_discount_tiyin?: number;
+  // Aksiya sovg'asi qatorlari (gift: true) - ONDEXECOSY-690.
+  lines?: { name?: string; qty?: number; total_tiyin?: number; gift?: boolean }[];
 };
 
 export default function DesktopCheckoutDialog({
@@ -122,9 +126,7 @@ export default function DesktopCheckoutDialog({
   }, [table]);
 
   useEffect(() => {
-    const list = Object.entries(items)
-      .filter(([, qty]) => qty > 0)
-      .map(([product_id, qty]) => ({ product_id, qty }));
+    const list = toRequestItems(items);
     if (list.length === 0) return;
     setLoadingQuote(true);
     fetch(`/api/proxy/restaurants/${restaurantId}/quote`, {
@@ -144,8 +146,8 @@ export default function DesktopCheckoutDialog({
 
   const lines = Object.entries(items)
     .filter(([, qty]) => qty > 0)
-    .map(([id, qty]) => ({ id, qty, product: menu.find((p) => p.id === id) }))
-    .filter((l): l is { id: string; qty: number; product: Product } =>
+    .map(([id, qty]) => ({ id, qty, product: lineProduct(new Map(menu.map((p) => [p.id, p])), id) }))
+    .filter((l): l is { id: string; qty: number; product: LineProduct } =>
       Boolean(l.product),
     );
 
@@ -157,9 +159,7 @@ export default function DesktopCheckoutDialog({
 
   async function placeOrder() {
     if (!canPlace) return;
-    const list = Object.entries(items)
-      .filter(([, qty]) => qty > 0)
-      .map(([product_id, qty]) => ({ product_id, qty }));
+    const list = toRequestItems(items);
     if (!idempotencyKeyRef.current) {
       idempotencyKeyRef.current = newIdempotencyKey();
     }
@@ -330,6 +330,11 @@ export default function DesktopCheckoutDialog({
                       </div>
                       <p className="min-w-0 flex-1 truncate text-[14px]">
                         {product.name}
+                        {(product as LineProduct).modifiers_label && (
+                          <span className="block truncate text-[12px] text-white/45">
+                            {(product as LineProduct).modifiers_label}
+                          </span>
+                        )}
                       </p>
                       <p className="shrink-0 text-[13px] text-white/45">×{qty}</p>
                       <p className="w-[92px] shrink-0 text-right text-[14px] font-semibold">
@@ -338,6 +343,23 @@ export default function DesktopCheckoutDialog({
                     </div>
                   );
                 })}
+                {(quote?.lines ?? [])
+                  .filter((l) => l.gift)
+                  .map((l, i) => (
+                    <div key={`gift-${i}`} className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/5 text-brand">
+                        <Gift size={18} />
+                      </div>
+                      <p className="min-w-0 flex-1 truncate text-[14px]">
+                        {l.name}
+                        <span className="block text-[12px] text-white/45">Aksiya sovg&apos;asi</span>
+                      </p>
+                      <p className="shrink-0 text-[13px] text-white/45">×{l.qty ?? 1}</p>
+                      <p className="w-[92px] shrink-0 text-right text-[14px] font-semibold text-brand">
+                        {(l.total_tiyin ?? 0) <= 0 ? "Bepul" : formatSum(l.total_tiyin ?? 0)}
+                      </p>
+                    </div>
+                  ))}
               </div>
             </section>
 

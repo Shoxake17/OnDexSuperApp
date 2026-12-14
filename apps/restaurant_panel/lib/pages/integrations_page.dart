@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../widgets/page_header.dart';
@@ -26,6 +27,7 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
   bool _disabled = false; // flag o'chiq (404)
   final _token = TextEditingController();
   String _spotId = '';
+  Future<List<Map<String, dynamic>>>? _promos;
 
   @override
   void initState() {
@@ -94,6 +96,32 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     }
   }
 
+  /// Poster ilovasi orqali ulash: ruxsat sahifasi brauzerda ochiladi, natija
+  /// OnDex sahifasida ko'rinadi; panelga qaytgach "Yangilash" holatni oladi.
+  Future<void> _connectApp() async {
+    setState(() => _busy = true);
+    try {
+      final url = await api.posterOAuthStart();
+      final ok = url.isNotEmpty &&
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      _snack(ok
+          ? 'Brauzerda Poster ochildi - ruxsat bering, so\'ng "Yangilash"ni bosing'
+          : 'Brauzer ochilmadi');
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  bool get _appAvailable => _status?['app_available'] == true;
+
+  Widget _appButton(String label) => OutlinedButton.icon(
+        onPressed: _busy ? null : _connectApp,
+        icon: const Icon(Icons.bolt_rounded),
+        label: Text(label),
+      );
+
   Future<void> _sync() async {
     setState(() => _busy = true);
     try {
@@ -137,6 +165,36 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     try {
       await api.posterDisconnect();
       _spots = [];
+      await _load();
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _setMenuMaster(String master) async {
+    setState(() => _busy = true);
+    try {
+      await api.posterSetMenuMaster(master);
+      _snack(master == 'ondex'
+          ? 'Menyu endi OnDex\'da boshqariladi - taomlar Poster\'ga o\'zi o\'tadi'
+          : 'Menyu endi Poster\'da boshqariladi');
+      await _load();
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _setStockSync(bool on, {bool techCards = false}) async {
+    setState(() => _busy = true);
+    try {
+      await api.posterSetStockSync(on, techCards: techCards);
+      _snack(on
+          ? 'Omborda tugagan tovarlar endi avtomatik "mavjud emas" bo\'ladi'
+          : 'Ombor qoldig\'i bo\'yicha yashirish o\'chirildi');
       await _load();
     } on ApiException catch (e) {
       _snack(e.message);
@@ -419,6 +477,17 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (_appAvailable) ...[
+          const Text(
+            'Tavsiya: OnDex ilovasini Poster\'da o\'rnating - token kerak emas, '
+            'o\'zgarishlar (cheklar, menyu) soniyalarda keladi.',
+          ),
+          const SizedBox(height: 8),
+          _appButton('Poster ilovasi orqali ulash'),
+          const SizedBox(height: 16),
+          const Text('Yoki shaxsiy token bilan:'),
+          const SizedBox(height: 8),
+        ],
         const Text(
           'Poster > Access > Integrations bo\'limidagi "Personal integration" tokenini nusxalab qo\'ying.',
         ),
@@ -444,6 +513,28 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
         ),
       ],
     );
+  }
+
+  String _hookAt(Map<String, dynamic> c) {
+    final at = DateTime.tryParse(c['last_webhook_at'] as String? ?? '')?.toLocal();
+    return at == null ? ' - hali voqea kelmagan' : ' - oxirgi voqea ${_fmt(at)}';
+  }
+
+  /// Poster kassa faoliyati (ONDEXECOSY-696): smena, moliya, ta'minot, aksiya.
+  String _activity(Map<String, dynamic> c) {
+    final a = Map<String, dynamic>.from((c['activity'] as Map?) ?? const {});
+    const names = {
+      'shift': 'smena',
+      'finance': 'moliya',
+      'supply': 'ta\'minot',
+      'promotion': 'aksiya',
+      'waste': 'hisobdan chiqarish',
+    };
+    return [
+      for (final e in names.entries)
+        if (DateTime.tryParse(a[e.key] as String? ?? '') case final at?)
+          '${e.value} ${_fmt(at.toLocal())}',
+    ].join(' · ');
   }
 
   Widget _spotPicker() => DropdownButtonFormField<String>(
@@ -485,6 +576,95 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
         ),
         _row('Token', c['token_masked'] as String? ?? ''),
         _row(
+          'Real vaqt (webhook)',
+          c['app_linked'] == true
+              ? 'yoqilgan${_hookAt(c)}'
+              : 'o\'chiq - o\'zgarishlar har $every daqiqada keladi',
+        ),
+        if (_activity(c).isNotEmpty) _row('Kassa faoliyati', _activity(c)),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('Poster aksiyalari'),
+          subtitle: const Text(
+            'Faol aksiyalar OnDex buyurtmalariga ham avtomatik qo\'llanadi '
+            '(sovg\'a savatga o\'zi qo\'shiladi). O\'zgartirish - Poster\'da.',
+          ),
+          onExpansionChanged: (open) {
+            if (open && _promos == null) {
+              setState(() => _promos = api.posterPromotions());
+            }
+          },
+          children: [
+            FutureBuilder<List<Map<String, dynamic>>>(
+              future: _promos,
+              builder: (context, snap) {
+                if (snap.connectionState != ConnectionState.done) {
+                  return const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: CircularProgressIndicator(),
+                  );
+                }
+                if (snap.hasError) {
+                  return Text('Yuklanmadi: ${snap.error}');
+                }
+                final list = snap.data ?? const [];
+                if (list.isEmpty) {
+                  return const ListTile(title: Text('Poster\'da aksiya yo\'q'));
+                }
+                return Column(
+                  children: [
+                    for (final p in list)
+                      ListTile(
+                        dense: true,
+                        leading: Icon(
+                          p['active'] == true
+                              ? Icons.local_offer_rounded
+                              : Icons.history_rounded,
+                        ),
+                        title: Text(p['name'] as String? ?? ''),
+                        subtitle: Text([
+                          p['active'] == true ? 'faol' : 'nofaol',
+                          if ((p['date_end'] as String? ?? '').isNotEmpty)
+                            '${p['date_end']} gacha',
+                          if (p['auto_apply'] == true) 'avtomatik',
+                        ].join(' · ')),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+        if (c['menu_master'] != 'ondex')
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: c['stock_sync'] == true,
+            onChanged: _busy ? null : _setStockSync,
+            title: const Text('Omborda tugagan tovarni yashirish'),
+            subtitle: const Text(
+              'Poster omborida qoldig\'i 0 bo\'lgan tovarlar (masalan, ichimliklar) '
+              'OnDex\'da "mavjud emas" bo\'ladi, qoldiq kelganda qaytadi. '
+              'Tex.karta taomlariga ta\'sir qilmaydi.',
+            ),
+          ),
+        if (c['menu_master'] != 'ondex' && c['stock_sync'] == true)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: c['stock_tech_cards'] == true,
+            onChanged: _busy ? null : (v) => _setStockSync(true, techCards: v),
+            title: const Text('Ingredienti tugagan taomni ham yashirish'),
+            subtitle: const Text(
+              'Tex.karta tarkibidagi biror ingredient qoldig\'i 0 yoki minus bo\'lsa '
+              'taom OnDex\'da "mavjud emas" bo\'ladi. Faqat Poster\'da ombor '
+              'muntazam to\'ldirilsa yoqing - aks holda ko\'p taom yashirinadi.',
+            ),
+          ),
+        if (_appAvailable && c['app_linked'] != true) ...[
+          const SizedBox(height: 8),
+          _appButton('Real vaqtni yoqish (Poster ilovasi)'),
+          const SizedBox(height: 8),
+        ],
+        _row(
           'Avtomatik sinxron',
           every > 0 ? 'yoqilgan — har $every daqiqada' : 'o\'chiq',
         ),
@@ -502,6 +682,18 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
           const SizedBox(height: 8),
           Text(
             'Oxirgi xato: $err',
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+        ],
+        if (((last['unlinked'] as num?) ?? 0) > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Poster\'da yo\'q ${last['unlinked']} ta taom: '
+            '${((last['unlinked_names'] as List?) ?? const []).join(', ')}'
+            '${((last['unlinked'] as num?) ?? 0) > 20 ? ' va boshqalar' : ''}. '
+            'Ularning buyurtmasi Poster chekiga tushmaydi (faqat izohda yoziladi). '
+            'Yechim: pastda "OnDex\'da" ni tanlang (taomlar Poster\'ga o\'zi qo\'shiladi), '
+            'yoki ularni Poster\'da qo\'shing, ortiqcha nusxasini OnDex\'da o\'chiring.',
             style: TextStyle(color: theme.colorScheme.error),
           ),
         ],
@@ -528,17 +720,69 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        Text(
-          'Menyu Poster\'dan avtomatik yangilanib turadi: narx, nom, turkum, rasm va '
-          'ko\'rinish Poster\'dan olinadi. Poster\'da yashirilgan yoki o\'chirilgan taom '
-          'OnDex\'da "mavjud emas" bo\'ladi. OnDex\'da o\'zingiz qo\'ygan rasmlar saqlanadi. '
-          '"Hozir yangilash" — kutmasdan darhol yangilash uchun.',
-          style: theme.textTheme.bodySmall,
+        const SizedBox(height: 16),
+        Text('Menyu qayerda boshqariladi?', style: theme.textTheme.labelLarge),
+        const SizedBox(height: 8),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(
+              value: 'ondex',
+              icon: Icon(Icons.storefront_rounded),
+              label: Text('OnDex\'da'),
+            ),
+            ButtonSegment(
+              value: 'poster',
+              icon: Icon(Icons.point_of_sale_rounded),
+              label: Text('Poster\'da'),
+            ),
+          ],
+          selected: {_menuMaster(c)},
+          onSelectionChanged: _busy
+              ? null
+              : (s) {
+                  if (s.first != _menuMaster(c)) _setMenuMaster(s.first);
+                },
         ),
+        const SizedBox(height: 8),
+        if (_menuMaster(c) == 'ondex') ...[
+          if (((last['poster_created'] as num?) ?? 0) > 0 ||
+              ((last['poster_updated'] as num?) ?? 0) > 0 ||
+              ((last['poster_errors'] as num?) ?? 0) > 0)
+            _row(
+              'Poster\'ga',
+              '${last['poster_created'] ?? 0} yaratildi, '
+                  '${last['poster_updated'] ?? 0} yangilandi'
+                  '${((last['poster_errors'] as num?) ?? 0) > 0 ? ', ${last['poster_errors']} ta yozilmadi (keyingi sinxronda qayta)' : ''}',
+            ),
+          if (((last['duplicates'] as num?) ?? 0) > 0)
+            Text(
+              'OnDex menyusida bir xil nomli ${last['duplicates']} ta taom bor - ular Poster\'ga '
+              'yuborilmadi. Ortiqcha nusxani o\'chiring yoki nomini o\'zgartiring.',
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          Text(
+            'Menyuni OnDex\'da boshqarasiz: yangi taom, narx, nom, turkum va mavjudlik har '
+            '$every daqiqada Poster\'ga o\'zi o\'tadi. Poster\'da qilingan o\'zgarish qaytariladi '
+            '(OnDex qiymati yoziladi). Poster\'da yangi qo\'shilgan taom OnDex\'ga bir marta '
+            'olinadi, keyin uni ham OnDex boshqaradi. Poster\'da hech narsa o\'chirilmaydi - '
+            'faqat yashiriladi. Rasmlar Poster\'ga o\'tmaydi.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ] else
+          Text(
+            'Menyu Poster\'dan avtomatik yangilanib turadi: narx, nom, turkum, rasm va '
+            'ko\'rinish Poster\'dan olinadi. Poster\'da yashirilgan yoki o\'chirilgan taom '
+            'OnDex\'da "mavjud emas" bo\'ladi. OnDex\'da o\'zingiz qo\'ygan rasmlar saqlanadi. '
+            '"Hozir yangilash" — kutmasdan darhol yangilash uchun.',
+            style: theme.textTheme.bodySmall,
+          ),
       ],
     );
   }
+
+  /// Ulanishdagi menyu manbai (server standarti - 'poster').
+  static String _menuMaster(Map<String, dynamic> c) =>
+      c['menu_master'] == 'ondex' ? 'ondex' : 'poster';
 
   Widget _row(String k, String v) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),

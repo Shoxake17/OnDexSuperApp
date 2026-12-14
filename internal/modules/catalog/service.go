@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"chustapp/internal/modules/orders"
@@ -14,6 +16,8 @@ import (
 type ItemRequest struct {
 	ProductID string `json:"product_id"`
 	Qty       int    `json:"qty"`
+	// Modifiers — tanlangan qo'shimcha variantlari ID'lari (ONDEXECOSY-683).
+	Modifiers []string `json:"modifiers,omitempty"`
 }
 
 type Service struct {
@@ -104,12 +108,20 @@ func (s *Service) PriceOrder(ctx context.Context, reqs []ItemRequest) (restauran
 		if p.DiscountPriceTiyin > 0 && p.DiscountPriceTiyin < p.PriceTiyin {
 			discountPrice = p.DiscountPriceTiyin
 		}
+		add, mods, err := p.ResolveModifiers(r.Modifiers)
+		if err != nil {
+			return "", nil, err
+		}
+		if discountPrice > 0 {
+			discountPrice += add
+		}
 		items = append(items, orders.Item{
 			ProductID:          p.ID,
 			Name:               p.Name,
 			Qty:                r.Qty,
-			PriceTiyin:         p.PriceTiyin,
+			PriceTiyin:         p.PriceTiyin + add,
 			DiscountPriceTiyin: discountPrice,
+			Modifiers:          mods,
 			ImageURL:           p.ImageURL,
 			Category:           p.Category,
 			// 3D model — AR ko'rinishi uchun (buyurtma vaqtidagi
@@ -129,4 +141,47 @@ func (s *Service) PriceOrder(ctx context.Context, reqs []ItemRequest) (restauran
 		return "", nil, err
 	}
 	return restaurantID, items, nil
+}
+
+// maxCategoryGiftTries — turkum sovg'asida sinab ko'riladigan taomlar soni
+// (mavjud emas / majburiy qo'shimchali taomlar o'tkazib yuboriladi).
+const maxCategoryGiftTries = 10
+
+// CategoryGiftItem — turkum sovg'asi (ONDEXECOSY-694): turkumdagi eng arzon
+// taom (Poster ham kassada odatda eng arzonini sovg'a qiladi). Narxlab
+// bo'lmaganlari (mavjud emas, majburiy qo'shimcha) o'tkazib yuboriladi.
+func (s *Service) CategoryGiftItem(ctx context.Context, restaurantID, category string, qty int) (orders.Item, error) {
+	all, err := s.repo.ListProducts(ctx, restaurantID)
+	if err != nil {
+		return orders.Item{}, err
+	}
+	var cands []*Product
+	for _, p := range all {
+		if p != nil && p.PriceTiyin > 0 && strings.EqualFold(strings.TrimSpace(p.Category), strings.TrimSpace(category)) {
+			cands = append(cands, p)
+		}
+	}
+	sort.SliceStable(cands, func(i, j int) bool { return cands[i].PriceTiyin < cands[j].PriceTiyin })
+	for i, p := range cands {
+		if i >= maxCategoryGiftTries {
+			break
+		}
+		if it, err := s.GiftItem(ctx, restaurantID, p.ID, qty); err == nil {
+			return it, nil
+		}
+	}
+	return orders.Item{}, ErrNotFound
+}
+
+// GiftItem — aksiya sovg'asi taomi (orders.GiftPricer, ONDEXECOSY-690):
+// PriceOrder bilan bir xil qoidalar (mavjud, shu restoranniki, ochiq).
+func (s *Service) GiftItem(ctx context.Context, restaurantID, productID string, qty int) (orders.Item, error) {
+	rid, items, err := s.PriceOrder(ctx, []ItemRequest{{ProductID: productID, Qty: qty}})
+	if err != nil {
+		return orders.Item{}, err
+	}
+	if rid != restaurantID || len(items) != 1 {
+		return orders.Item{}, ErrMixedRestaurants
+	}
+	return items[0], nil
 }

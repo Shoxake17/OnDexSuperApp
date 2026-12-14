@@ -59,11 +59,51 @@ type Connection struct {
 	// OrdersFrom — buyurtmalarni Poster'ga yuborish shu vaqtdan boshlangan
 	// (flag yoqilgan birinchi aylanish). Undan oldingi buyurtmalar yuborilmaydi.
 	OrdersFrom time.Time `json:"-"`
+	// MenuMaster — menyu qayerda boshqariladi: MenuMasterPoster (standart)
+	// yoki MenuMasterOnDex. Faqat SetMenuMaster bilan o'zgaradi.
+	MenuMaster string `json:"menu_master"`
+	// StockSync (ONDEXECOSY-687) — tovar ombor qoldig'i tugasa taom OnDex'da
+	// "mavjud emas". Faqat SetStockSync bilan o'zgaradi; standart o'chiq.
+	StockSync bool `json:"stock_sync"`
+	// StockTechCards (ONDEXECOSY-693) — tex.karta ingredienti tugasa taom ham
+	// "mavjud emas". Faqat StockSync bilan birga; standart o'chiq (inventarizatsiya
+	// yuritilmasa ingredient qoldig'i minusga ketadi va butun menyu yashirinadi).
+	StockTechCards bool `json:"stock_tech_cards"`
 	// AcceptIn — buyurtma qayerda qabul qilinadi: AcceptInPoster (standart)
 	// yoki AcceptInOnDex. Faqat SetAcceptIn bilan o'zgaradi (qayta ulash
 	// tanlovni o'chirmaydi).
 	AcceptIn string `json:"accept_in"`
+	// AppLinked — ulanish OnDex Poster ilovasi orqali (OAuth): webhook'lar
+	// keladi, o'zgarishlar darhol. false - shaxsiy token, faqat davriy.
+	AppLinked bool `json:"app_linked"`
+	// AccountLogin — Poster akkaunt logini (OAuth'da keladi). Sir emas.
+	AccountLogin string `json:"account_login,omitempty"`
+	// LastWebhookAt — oxirgi webhook voqeasi ishlangan vaqt.
+	LastWebhookAt time.Time `json:"last_webhook_at,omitzero"`
+	// Activity — Poster'dagi kassa faoliyati (ONDEXECOSY-696): tur -> oxirgi
+	// webhook vaqti. Turlar: ActShift, ActFinance, ActSupply, ActPromotion.
+	Activity map[string]time.Time `json:"activity,omitempty"`
 }
+
+// Kassa faoliyati turlari (panelda ko'rinadi).
+const (
+	ActShift     = "shift"     // cash_shift_transaction - kassa smenasi amallari
+	ActFinance   = "finance"   // book_transaction - moliyaviy tranzaksiyalar
+	ActSupply    = "supply"    // supply - ta'minot (omborga kirim)
+	ActPromotion = "promotion" // promotion - aksiya o'zgardi
+	ActWaste     = "waste"     // waste - hisobdan chiqarish (ombordan)
+)
+
+// Menyu manbai (ONDEXECOSY-675).
+const (
+	// MenuMasterPoster — Poster asosiy: menyu Poster'dan OnDex'ga ko'chadi
+	// (nom, narx, kategoriya, mavjudlik, rasm).
+	MenuMasterPoster = "poster"
+	// MenuMasterOnDex — OnDex asosiy: OnDex taomlari Poster'da yaratiladi va
+	// yangilanadi; Poster'dagi tahrir qaytariladi. Poster'da yangi qo'shilgan
+	// taom OnDex'ga BIR MARTA import qilinadi, keyin uni ham OnDex boshqaradi.
+	MenuMasterOnDex = "ondex"
+)
 
 // Buyurtma qabul qilinadigan joy (ONDEXECOSY-673).
 const (
@@ -84,6 +124,20 @@ type SyncResult struct {
 	Skipped     int `json:"skipped"`
 	// ImageErrors — rasmi ko'chirilmagan taomlar (keyingi sinxronda qayta urinadi).
 	ImageErrors int `json:"image_errors,omitempty"`
+	// OutOfStock — omborda tugagani uchun "mavjud emas" qilingan tovarlar (ONDEXECOSY-687).
+	OutOfStock int `json:"out_of_stock,omitempty"`
+	// OnDex asosiy rejimi: Poster'da yaratilgan / yangilangan taomlar va
+	// yozib bo'lmaganlari (sababi LastError emas - log va keyingi aylanish).
+	PosterCreated int `json:"poster_created,omitempty"`
+	PosterUpdated int `json:"poster_updated,omitempty"`
+	PosterErrors  int `json:"poster_errors,omitempty"`
+	// Duplicates — OnDex'da bir xil nomli ikkinchi taom (Poster'ga yuborilmaydi).
+	Duplicates int `json:"duplicates,omitempty"`
+	// Unlinked — OnDex'da sotuvda turgan, lekin Poster'ga bog'lanmagan taomlar
+	// (ONDEXECOSY-682): ularning buyurtmasi Poster chekiga tushmaydi.
+	// UnlinkedNames - ko'pi bilan 20 ta nom.
+	Unlinked      int      `json:"unlinked,omitempty"`
+	UnlinkedNames []string `json:"unlinked_names,omitempty"`
 }
 
 // MenuItem — kassadan kelgan bitta taom (provayderdan mustaqil).
@@ -94,7 +148,32 @@ type MenuItem struct {
 	PriceTiyin int64
 	ImageURL   string
 	Visible    bool
+	// StockID — tovarning Poster ombor kaliti (tex.kartada bo'sh).
+	StockID string
+	// TechStock — tex.karta ingredientlarining ombor kalitlari (ONDEXECOSY-693).
+	TechStock []string
+	// Modifiers — Poster qo'shimchalari guruhlari (ID "pg-"/"pm-" bilan).
+	Modifiers []ModGroup
 }
+
+// ModGroup/ModOption — taom qo'shimchalari (katalog modelining kassa nusxasi).
+type ModGroup struct {
+	ID, Name string
+	Min, Max int
+	Options  []ModOption
+}
+
+type ModOption struct {
+	ID, Name   string
+	PriceTiyin int64
+	Available  bool
+}
+
+// Poster qo'shimchalari ID prefikslari.
+const (
+	PosterModGroupPrefix  = "pg-"
+	PosterModOptionPrefix = "pm-"
+)
 
 // CatalogProduct — katalogdagi taomning integratsiyaga kerakli qismi.
 type CatalogProduct struct {
@@ -104,6 +183,7 @@ type CatalogProduct struct {
 	PriceTiyin int64
 	ImageURL   string
 	Available  bool
+	Modifiers  []ModGroup
 }
 
 // Menu — katalog porti. Kompozitsiya ildizi (httpapi) catalog.Repository
@@ -113,6 +193,8 @@ type Menu interface {
 	Product(ctx context.Context, restaurantID, productID string) (*CatalogProduct, error)
 	// SaveProduct — yangi (ID bo'sh) yoki mavjud taomni saqlaydi, ID qaytaradi.
 	SaveProduct(ctx context.Context, restaurantID string, p CatalogProduct) (string, error)
+	// List — restoranning barcha taomlari (OnDex asosiy rejimi uchun).
+	List(ctx context.Context, restaurantID string) ([]CatalogProduct, error)
 	// FindByName — restoranning shu nomli taomi (katta-kichik harf va chetdagi
 	// bo'shliqlar farqsiz). Yo'q bo'lsa ErrNotFound. Birinchi importda
 	// mavjud taomni dublikat qilmasdan bog'lash uchun.
@@ -154,6 +236,16 @@ type Store interface {
 	Connections(ctx context.Context, provider string) ([]Connection, error)
 	// SetAcceptIn — buyurtma qabul qilinadigan joy (ulanish yo'q bo'lsa ErrNotFound).
 	SetAcceptIn(ctx context.Context, restaurantID, provider, acceptIn string) error
+	// SavePOSSales — kassa sotuvlarini yozadi (takror - yangilanadi).
+	SavePOSSales(ctx context.Context, sales []POSSale) error
+	// POSSales — restoranning [from, to) da yopilgan kassa sotuvlari.
+	POSSales(ctx context.Context, restaurantID, provider string, from, to time.Time) ([]POSSale, error)
+	// LatestPOSSale — oxirgi import qilingan sotuv vaqti (yo'q - nol vaqt).
+	LatestPOSSale(ctx context.Context, restaurantID, provider string) (time.Time, error)
+	// SetMenuMaster — menyu manbai (ulanish yo'q bo'lsa ErrNotFound).
+	SetMenuMaster(ctx context.Context, restaurantID, provider, menuMaster string) error
+	// SetStockSync — ombor qoldig'i bo'yicha mavjudlik (ulanish yo'q bo'lsa ErrNotFound).
+	SetStockSync(ctx context.Context, restaurantID, provider string, on, techCards bool) error
 
 	// ClaimOrderPush — yangi yuborish yozuvini qo'shadi; allaqachon bo'lsa
 	// false (ikki aylanish bitta buyurtmani ikki marta yubormasin).
@@ -165,6 +257,17 @@ type Store interface {
 	// OpenOrderPushes — yuborilgan, lekin Poster'da hali yakunlanmagan
 	// (yangi/noma'lum holatdagi) buyurtmalar, since dan keyin yaratilgan.
 	OpenOrderPushes(ctx context.Context, restaurantID, provider string, since time.Time) ([]OrderPush, error)
+
+	// SaveWebhookEvent — voqeani navbatga yozadi; takror bo'lsa false.
+	SaveWebhookEvent(ctx context.Context, ev WebhookEvent) (bool, error)
+	// PendingWebhookEvents — hali ishlanmagan voqealar (eskisi birinchi).
+	PendingWebhookEvents(ctx context.Context, limit int) ([]WebhookEvent, error)
+	MarkWebhookEvents(ctx context.Context, ids []int64, at time.Time) error
+	// PruneWebhookEvents — before dan oldin ishlangan voqealarni o'chiradi.
+	PruneWebhookEvents(ctx context.Context, before time.Time) error
+	// TouchWebhook — ulanishning oxirgi webhook vaqti va (ONDEXECOSY-696)
+	// [kinds] faoliyat turlarining oxirgi vaqti.
+	TouchWebhook(ctx context.Context, restaurantID, provider string, at time.Time, kinds []string) error
 }
 
 var (
@@ -180,3 +283,17 @@ var (
 	// ErrSpot — tanlangan filial Poster akkauntida yo'q.
 	ErrSpot = errors.New("bu filial Poster akkauntida topilmadi")
 )
+
+// POSSale (ONDEXECOSY-680) — kassada (Poster'da) to'g'ridan-to'g'ri urilgan
+// va yopilgan chek. OnDex buyurtmasidan ochilgan cheklar kirmaydi (ular
+// OnDex statistikasida bor - ikki marta sanalmasin).
+type POSSale struct {
+	RestaurantID  string
+	Provider      string
+	TransactionID string
+	ClosedAt      time.Time
+	ServiceMode   int
+	CashTiyin     int64
+	CardTiyin     int64
+	OtherTiyin    int64
+}

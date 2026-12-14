@@ -102,6 +102,19 @@ type OrderPush struct {
 	PushedStage int `json:"-"`
 	// Done — kuzatuv tugadi (buyurtma yakunlandi yoki bekor bo'ldi).
 	Done bool `json:"done"`
+	// Prepaid/TotalTiyin — yuborilgan paytdagi to'lov turi va OnDex jami
+	// (chek yetkazilgach shu bilan yopiladi; 0 - eski yozuv, yopilmaydi).
+	Prepaid    bool  `json:"prepaid"`
+	TotalTiyin int64 `json:"total_tiyin"`
+	// DineIn — stol buyurtmasi: chek stol hisobi to'langanda yopiladi.
+	DineIn bool `json:"dine_in"`
+}
+
+// DineInPayment — stol hisobining to'lov holati (Orders.DineInPayment).
+type DineInPayment struct {
+	Paid          bool
+	CashTiyin     int64
+	CashlessTiyin int64
 }
 
 // OrderLine — buyurtma qatori.
@@ -109,7 +122,8 @@ type OrderLine struct {
 	ProductID  string
 	Name       string
 	Qty        int
-	PriceTiyin int64 // bir dona, chegirma bilan (mijoz to'lagan narx)
+	PriceTiyin int64 // bir dona, chegirma bilan (mijoz to'lagan narx), qo'shimchalar ichida
+	Mods       []LineMod
 }
 
 // OrderInfo — Poster'ga yuborish uchun kerakli buyurtma ma'lumoti.
@@ -118,8 +132,6 @@ type OrderInfo struct {
 	Number           string
 	Status           string // OnDex holati: created, accepted, ...
 	Type             string // delivery, pickup, dine_in
-	CustomerName     string
-	CustomerPhone    string
 	AddressText      string
 	AddressExtra     string // podyezd, qavat, kvartira, domofon
 	AddressComment   string
@@ -127,8 +139,12 @@ type OrderInfo struct {
 	Lines            []OrderLine
 	DeliveryFeeTiyin int64
 	DiscountTiyin    int64
-	TotalTiyin       int64
-	Prepaid          bool // karta/hamyon bilan to'langan (yoki ushlab turilgan)
+	// Promotion — eng ko'p hissa qo'shgan aksiya nomi (chek izohida, ONDEXECOSY-690).
+	Promotion  string
+	TotalTiyin int64
+	Prepaid    bool // karta/hamyon bilan to'langan (yoki ushlab turilgan)
+	// TableLabel — stol buyurtmasida stol nomi ("5", "VIP-2").
+	TableLabel string
 	// AwaitingPayment — onlayn to'lov hali o'tmagan: yuborilmaydi (to'langach yuboriladi).
 	AwaitingPayment bool
 	CreatedAt       time.Time
@@ -148,6 +164,9 @@ type Orders interface {
 	// Reject — buyurtma hali "created" bo'lsa rad etadi (to'lov qaytariladi);
 	// aks holda ErrNotAllowed.
 	Reject(ctx context.Context, orderID string) error
+	// DineInPayment — stol buyurtmasi hisobining to'lov holati (hisobga
+	// hali bog'lanmagan bo'lsa Paid=false, xato emas).
+	DineInPayment(ctx context.Context, orderID string) (DineInPayment, error)
 }
 
 // ErrNotAllowed — OnDex qoidasi bu o'tishga ruxsat bermaydi.
@@ -258,7 +277,19 @@ func (s *Service) SyncOrders(ctx context.Context, restaurantID string) error {
 }
 
 func pushable(o *OrderInfo, acceptIn string) bool {
-	if o.Type != "delivery" && o.Type != "pickup" || o.AwaitingPayment {
+	if o.AwaitingPayment {
+		return false
+	}
+	if o.Type == "dine_in" {
+		// ONDEXECOSY-679: stol buyurtmasi qabul qilingach (ofitsiant/restoran)
+		// Poster'da stol cheki bo'ladi - qabul OnDex'da bo'lgani uchun har doim.
+		switch o.Status {
+		case "accepted", "preparing", "ready", "served":
+			return true
+		}
+		return false
+	}
+	if o.Type != "delivery" && o.Type != "pickup" {
 		return false
 	}
 	if acceptIn == AcceptInOnDex {
@@ -317,7 +348,7 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 			}
 		}
 		// Oldingi urinish javobsiz qolgan bo'lishi mumkin: avval Poster'da qidiramiz.
-		if conn.AcceptIn == AcceptInOnDex {
+		if conn.AcceptIn == AcceptInOnDex || o.Type == "dine_in" {
 			if tx := s.findCheck(ctx, cl, o); tx != "" {
 				p.State, p.PosterStatus, p.LastError = PushSent, poster.IncomingAccepted, ""
 				p.TransactionID, p.CheckStatus, p.PosterStage = tx, poster.CheckOpen, poster.StageOpen
@@ -336,18 +367,27 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 	}
 
 	var prods []poster.IncomingProduct
-	var unmapped []string
+	var unmapped, extras []string
 	for _, l := range o.Lines {
 		ext := rev[l.ProductID]
 		if ext == "" || l.Qty <= 0 {
 			unmapped = append(unmapped, fmt.Sprintf("%s x%d", l.Name, l.Qty))
 			continue
 		}
-		prods = append(prods, poster.IncomingProduct{ProductID: ext, Count: l.Qty, Price: l.PriceTiyin})
+		pp, other := posterLine(ext, l)
+		prods = append(prods, pp)
+		if len(other) > 0 {
+			extras = append(extras, fmt.Sprintf("%s: %s", l.Name, strings.Join(other, ", ")))
+		}
 	}
+	prods = SpreadDiscount(prods, orderDiscount(o))
+	p.Prepaid, p.TotalTiyin, p.DineIn = o.Prepaid, o.TotalTiyin, o.Type == "dine_in"
 	note := ""
 	if len(unmapped) > 0 {
 		note = "Poster menyusida yo'q: " + strings.Join(unmapped, ", ")
+	}
+	if len(extras) > 0 {
+		note = appendNote(note, "Qo'shimchalar: "+strings.Join(extras, "; "))
 	}
 	p.Warning = note
 	if len(prods) == 0 {
@@ -356,36 +396,8 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 		return
 	}
 
-	var (
-		externalID, tx string
-		status         int
-	)
-	if conn.AcceptIn == AcceptInOnDex {
-		courier := ""
-		if o.Type == "delivery" {
-			courier = s.posterCourier(ctx, cl, conn)
-			if courier == "" {
-				note = appendNote(note, "Poster'da kuryer xodimi yo'q - \"yo'lda\"/\"yetkazildi\" chekka yozilmaydi")
-				p.Warning = note
-			}
-		}
-		req := BuildOrder(o, conn.SpotID, courier, prods)
-		if note != "" {
-			req.Comment = appendNote(req.Comment, note)
-		}
-		tx, err = cl.CreateOrder(ctx, req)
-		status = poster.IncomingAccepted
-	} else {
-		req := BuildIncoming(o, conn.SpotID)
-		req.Products = prods
-		if note != "" {
-			req.Comment = appendNote(req.Comment, note)
-		}
-		var res *poster.IncomingOrder
-		if res, err = cl.CreateIncomingOrder(ctx, req); err == nil {
-			externalID, status = res.OrderID(), res.StatusCode()
-		}
-	}
+	var direct = conn.AcceptIn == AcceptInOnDex || p.DineIn
+	externalID, tx, status, err := s.sendOrder(ctx, cl, conn, o, p, prods, note, direct)
 	p.UpdatedAt = s.d.Now()
 	if err != nil {
 		perr := mapPosterErr(err)
@@ -403,6 +415,55 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 	p.Attempts++
 	s.savePush(ctx, p)
 	slog.Info("kassa: buyurtma Poster'ga yuborildi", "order", o.ID, "poster_order", p.ExternalID, "check", p.TransactionID)
+}
+
+// sendOrder — buyurtmani Poster'ga yozadi: to'g'ridan-to'g'ri chek (OnDex'da
+// qabul / stol buyurtmasi) yoki onlayn buyurtma (Poster'da qabul).
+func (s *Service) sendOrder(ctx context.Context, cl *poster.Client, conn *Connection, o *OrderInfo, p *OrderPush,
+	prods []poster.IncomingProduct, note string, direct bool) (externalID, tx string, status int, err error) {
+	if !direct {
+		req := BuildIncoming(o, conn.SpotID)
+		// Poster telefon yoki client_id talab qiladi; telefon yuborilmaydi
+		// (ONDEXECOSY-691) - umumiy "OnDex" mijozi.
+		cid, err := s.onDexClientID(ctx, cl, conn)
+		if err != nil {
+			return "", "", 0, err
+		}
+		req.ClientID, _ = strconv.Atoi(cid)
+		req.Products = prods
+		if note != "" {
+			req.Comment = appendNote(req.Comment, note)
+		}
+		res, err := cl.CreateIncomingOrder(ctx, req)
+		if err != nil {
+			if strings.Contains(strings.ToLower(err.Error()), "client") {
+				forgetOnDexClient(conn) // mijoz o'chirilgan bo'lishi mumkin
+			}
+			return "", "", 0, err
+		}
+		return res.OrderID(), "", res.StatusCode(), nil
+	}
+	courier := ""
+	if o.Type == "delivery" {
+		if courier = s.posterCourier(ctx, cl, conn); courier == "" {
+			note = appendNote(note, "Poster'da kuryer xodimi yo'q - \"yo'lda\"/\"yetkazildi\" chekka yozilmaydi")
+			p.Warning = note
+		}
+	}
+	req := BuildOrder(o, conn.SpotID, courier, prods)
+	if p.DineIn && o.TableLabel != "" {
+		if id, terr := cl.TableFor(ctx, conn.SpotID, o.TableLabel); terr == nil && id > 0 {
+			req.TableID = id
+		} else {
+			note = appendNote(note, "Poster'da \""+o.TableLabel+"\" stoli topilmadi - chek stolsiz")
+			p.Warning = note
+		}
+	}
+	if note != "" {
+		req.Comment = appendNote(req.Comment, note)
+	}
+	tx, err = cl.CreateOrder(ctx, req)
+	return "", tx, poster.IncomingAccepted, err
 }
 
 // couriers — restoran -> Poster kuryer xodim ID'si (faqat topilgani keshlanadi:
@@ -524,9 +585,7 @@ func (s *Service) tz() *time.Location {
 // mahsulot xaritasi bilan pushOrder'da qo'shiladi).
 func BuildIncoming(o *OrderInfo, spotID string) poster.IncomingOrderRequest {
 	req := poster.IncomingOrderRequest{
-		SpotID:    spotID,
-		Phone:     NormalizePhone(o.CustomerPhone),
-		FirstName: truncateRunes(strings.TrimSpace(o.CustomerName), 60),
+		SpotID: spotID, // mijoz ismi/telefoni yuborilmaydi (ONDEXECOSY-691)
 	}
 	comment := orderMarker + o.Number
 	switch o.Type {
@@ -548,8 +607,8 @@ func BuildIncoming(o *OrderInfo, spotID string) poster.IncomingOrderRequest {
 	} else {
 		comment = appendNote(comment, "Naqd to'lov")
 	}
-	if o.DiscountTiyin > 0 {
-		comment = appendNote(comment, fmt.Sprintf("OnDex chegirmasi: %d so'm", o.DiscountTiyin/100))
+	if d := orderDiscount(o); d > 0 {
+		comment = appendNote(comment, discountNote(o, d))
 	}
 	req.Comment = comment
 	return req
@@ -559,12 +618,16 @@ func BuildIncoming(o *OrderInfo, spotID string) poster.IncomingOrderRequest {
 // /api/orders). Pul SO'MDA: tiyin / 100.
 func BuildOrder(o *OrderInfo, spotID, courierID string, prods []poster.IncomingProduct) poster.OrderRequest {
 	req := poster.OrderRequest{SpotID: spotID, AutoAccept: true}
-	cl := &poster.OrderClient{
-		FirstName: truncateRunes(strings.TrimSpace(o.CustomerName), 60),
-		Phone:     NormalizePhone(o.CustomerPhone),
-	}
+	// Mijoz ismi/telefoni YUBORILMAYDI (egasi qarori, ONDEXECOSY-691) -
+	// faqat yetkazish manzili (kuryer uchun).
+	cl := &poster.OrderClient{}
 	comment := orderMarker + o.Number + " | OnDex'da qabul qilingan"
 	switch o.Type {
+	case "dine_in":
+		req.ServiceMode = poster.ServiceDineIn
+		if o.TableLabel != "" {
+			comment = appendNote(comment, "Stol "+o.TableLabel)
+		}
 	case "delivery":
 		req.ServiceMode = poster.ServiceDelivery
 		req.Delivery = &poster.OrderDelivery{DeliveryPrice: float64(o.DeliveryFeeTiyin) / 100}
@@ -580,11 +643,15 @@ func BuildOrder(o *OrderInfo, spotID, courierID string, prods []poster.IncomingP
 	default:
 		req.ServiceMode = poster.ServiceTakeaway
 	}
-	if cl.Phone != "" {
+	if cl.Address != nil {
 		req.Client = cl
 	}
 	for _, p := range prods {
-		req.Products = append(req.Products, poster.OrderProduct{ID: p.ProductID, Count: p.Count, Price: float64(p.Price) / 100})
+		op := poster.OrderProduct{ID: p.ProductID, ModificatorID: p.ModificatorID, Count: p.Count, Price: float64(p.Price) / 100}
+		for _, id := range p.DishMods {
+			op.Modification = append(op.Modification, poster.OrderMod{ID: id, Count: 1})
+		}
+		req.Products = append(req.Products, op)
 	}
 	// To'lov chekka yozilmaydi (Poster to'lovli chekni yopib qo'yishi mumkin -
 	// keyin bosqich yozilmaydi); kassir izohdan ko'radi.
@@ -593,11 +660,20 @@ func BuildOrder(o *OrderInfo, spotID, courierID string, prods []poster.IncomingP
 	} else {
 		comment = appendNote(comment, "Naqd to'lov")
 	}
-	if o.DiscountTiyin > 0 {
-		comment = appendNote(comment, fmt.Sprintf("OnDex chegirmasi: %d so'm", o.DiscountTiyin/100))
+	if d := orderDiscount(o); d > 0 {
+		comment = appendNote(comment, discountNote(o, d))
 	}
 	req.Comment = comment
 	return req
+}
+
+// discountNote — chegirma izohi; aksiya bo'lsa nomi bilan (kassir Poster'da ko'radi).
+func discountNote(o *OrderInfo, d int64) string {
+	note := fmt.Sprintf("OnDex chegirmasi %d so'm narxlarga taqsimlangan", d/100)
+	if name := strings.TrimSpace(o.Promotion); name != "" {
+		note = "Aksiya: " + truncateRunes(name, 80) + " - " + note
+	}
+	return note
 }
 
 func appendNote(a, b string) string {
@@ -633,4 +709,68 @@ func truncateRunes(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
+}
+
+// orderDiscount — qatorlar narxiga kirmagan buyurtma chegirmasi (aksiya,
+// promokod, olib ketish chegirmasi): qatorlar + yetkazish - jami.
+func orderDiscount(o *OrderInfo) int64 {
+	var lines int64
+	for _, l := range o.Lines {
+		lines += l.PriceTiyin * int64(l.Qty)
+	}
+	if d := lines + o.DeliveryFeeTiyin - o.TotalTiyin; d > 0 {
+		return d
+	}
+	return 0
+}
+
+// SpreadDiscount (ONDEXECOSY-678) — buyurtma chegirmasini Poster chek
+// qatorlariga ulush bo'yicha taqsimlaydi: chek summasi OnDex'da mijoz
+// to'lagan summaga TIYINIGACHA teng bo'ladi. Bo'linmay qolgan qoldiq uchun
+// qator ikkiga ajratiladi (n-r dona narx, r dona narx+1). Chegirma qatorlardan
+// katta yoki bir dona narxi 0 ga tushsa - o'zgartirilmaydi (izohda qoladi).
+func SpreadDiscount(prods []poster.IncomingProduct, discount int64) []poster.IncomingProduct {
+	var sum int64
+	for _, p := range prods {
+		sum += p.Price * int64(p.Count)
+	}
+	if discount <= 0 || sum <= 0 || discount >= sum {
+		return prods
+	}
+	totals := make([]int64, len(prods))
+	left := discount
+	for i, p := range prods {
+		line := p.Price * int64(p.Count)
+		cut := discount * line / sum
+		totals[i], left = line-cut, left-cut
+	}
+	for i := range totals { // butun bo'linmagan qoldiq (< qatorlar soni)
+		if left == 0 {
+			break
+		}
+		take := min(left, totals[i])
+		totals[i], left = totals[i]-take, left-take
+	}
+	out := make([]poster.IncomingProduct, 0, len(prods)+1)
+	for i, p := range prods {
+		n := int64(p.Count)
+		unit, rem := totals[i]/n, totals[i]%n
+		if unit <= 0 {
+			return prods
+		}
+		line := func(count int, price int64) poster.IncomingProduct {
+			q := p
+			q.Count, q.Price = count, price
+			return q
+		}
+		if rem == 0 {
+			out = append(out, line(p.Count, unit))
+			continue
+		}
+		if n-rem > 0 {
+			out = append(out, line(int(n-rem), unit))
+		}
+		out = append(out, line(int(rem), unit+1))
+	}
+	return out
 }

@@ -136,29 +136,60 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
 
   /// Tanlovning CHEGIRMASIZ summasi — aksiyaning "minimal buyurtma
   /// summasi" shartini tekshirish uchun (`computeProductDiscount`).
+  /// `_qty` kaliti — savat qatori (`cartLineKey`): qo'shimchali taom
+  /// turli tanlovlar bilan alohida qatorlar (ONDEXECOSY-683).
+  Map<String, Map<String, dynamic>> get _byId =>
+      {for (final p in _menu) (p['id'] as String? ?? ''): p};
+
+  int _qtyOfProduct(String id) => _qty.entries
+      .where((e) => lineProductId(e.key) == id)
+      .fold(0, (s, e) => s + e.value);
+
   int get _rawSubtotal {
+    final byId = _byId;
     var sum = 0;
-    for (final p in _menu) {
-      sum += ((p['price_tiyin'] as num?)?.toInt() ?? 0) * (_qty[p['id']] ?? 0);
-    }
+    _qty.forEach((key, q) {
+      final p = byId[lineProductId(key)];
+      sum += (((p?['price_tiyin'] as num?)?.toInt() ?? 0) +
+              modifiersPriceTiyin(p, lineModifiers(key))) *
+          q;
+    });
     return sum;
   }
 
   /// Taxminiy jami. Yakuniy summani SERVER hisoblaydi — tugmada "≈".
   int get _estimate {
     final subtotal = _rawSubtotal;
+    final byId = _byId;
     var total = 0;
-    for (final p in _menu) {
-      final q = _qty[p['id']] ?? 0;
-      if (q == 0) continue;
+    _qty.forEach((key, q) {
+      final p = byId[lineProductId(key)];
+      if (p == null || q == 0) return;
       final d = computeProductDiscount(p, _promos, cartSubtotalTiyin: subtotal);
-      total += (d?.discountedPriceTiyin ?? (p['price_tiyin'] as num?)?.toInt() ?? 0) * q;
-    }
+      total += ((d?.discountedPriceTiyin ?? (p['price_tiyin'] as num?)?.toInt() ?? 0) +
+              modifiersPriceTiyin(p, lineModifiers(key))) *
+          q;
+    });
     return total;
   }
 
-  void _change(Map<String, dynamic> p, int delta) {
+  /// Qo'shimchali taom: "+" tanlov oynasini ochadi, "−" oxirgi qatorni
+  /// kamaytiradi.
+  Future<void> _changeProduct(Map<String, dynamic> p, int delta) async {
     final id = (p['id'] as String?) ?? '';
+    if (!hasModifiers(p) || id.isEmpty) return _change(p, delta);
+    if (delta < 0) {
+      final lines = _qty.keys.where((k) => lineProductId(k) == id).toList();
+      if (lines.isNotEmpty) _change(p, -1, key: lines.last);
+      return;
+    }
+    final mods = await showModifierPicker(context, p);
+    if (mods == null || !mounted) return;
+    _change(p, 1, key: cartLineKey(id, mods));
+  }
+
+  void _change(Map<String, dynamic> p, int delta, {String? key}) {
+    final id = key ?? (p['id'] as String?) ?? '';
     if (id.isEmpty || p['available'] == false || _sending) return;
     var next = (_qty[id] ?? 0) + delta;
     if (next < 0) next = 0;
@@ -514,7 +545,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
     String keyPrefix = '',
   }) {
     final id = (p['id'] as String?) ?? '';
-    final qty = _qty[id] ?? 0;
+    final qty = _qtyOfProduct(id);
     final discount = computeProductDiscount(p, _promos, cartSubtotalTiyin: subtotal);
     return ProductCard(
       key: ValueKey('$keyPrefix$id'),
@@ -522,8 +553,8 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
       qty: qty,
       discount: discount,
       promoted: index.covers(p, discount),
-      onAdd: qty < _maxQty && !_sending ? () => _change(p, 1) : null,
-      onRemove: _sending ? null : () => _change(p, -1),
+      onAdd: qty < _maxQty && !_sending ? () => _changeProduct(p, 1) : null,
+      onRemove: _sending ? null : () => _changeProduct(p, -1),
     );
   }
 

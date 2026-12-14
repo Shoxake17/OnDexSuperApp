@@ -1,6 +1,8 @@
 package reservation
 
 import (
+	"chustapp/internal/kit/safego"
+
 	"context"
 	"errors"
 	"fmt"
@@ -23,8 +25,10 @@ type Deps struct {
 	Payments Payments
 	Wallet   Wallet
 	Notifier Notifier
-	NewID    func() string
-	Now      func() time.Time
+	// Kassa — ixtiyoriy (ONDEXECOSY-695).
+	Kassa Kassa
+	NewID func() string
+	Now   func() time.Time
 }
 
 // Service — bron oqimi.
@@ -279,6 +283,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 	if err != nil {
 		return nil, err
 	}
+	tables = s.withoutKassaBusy(ctx, in.RestaurantID, tables, start, end)
 	now := s.now()
 	r := &Reservation{
 		ID: s.d.NewID(), RestaurantID: in.RestaurantID, CustomerID: in.CustomerID,
@@ -312,6 +317,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 	switch {
 	case r.DepositTiyin == 0:
 		s.notify(ctx, "reservation_new", r)
+		s.booked(ctx, r)
 		return &CreateResult{Reservation: r}, nil
 	case r.DepositMethod == MethodWallet:
 		if s.d.Wallet == nil {
@@ -342,6 +348,38 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 }
 
 func walletRef(id string) string { return "rsv:" + id }
+
+// withoutKassaBusy — kassada (Poster) shu vaqtga band stollar chiqariladi.
+func (s *Service) withoutKassaBusy(ctx context.Context, restaurantID string, tables []Table, start, end time.Time) []Table {
+	if s.d.Kassa == nil || len(tables) == 0 {
+		return tables
+	}
+	labels := make([]string, len(tables))
+	for i, t := range tables {
+		labels[i] = t.Label
+	}
+	busy := s.d.Kassa.BusyTables(ctx, restaurantID, labels, start, end)
+	if len(busy) == 0 {
+		return tables
+	}
+	out := tables[:0:0]
+	for _, t := range tables {
+		if !busy[t.Label] {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// booked — tasdiqlangan bron kassaga fonda yuboriladi (javobni kutmaydi).
+func (s *Service) booked(ctx context.Context, r *Reservation) {
+	if s.d.Kassa == nil || r == nil {
+		return
+	}
+	cp := *r
+	bg := context.WithoutCancel(ctx)
+	safego.Go("reservation.kassa", func() { s.d.Kassa.Booked(bg, cp) })
+}
 
 // prepareDeposit — zaklad bo'yicha boshlang'ich holat.
 func (s *Service) prepareDeposit(r *Reservation, m Method, now time.Time) {
@@ -399,6 +437,7 @@ func (s *Service) confirmPaid(ctx context.Context, r *Reservation) error {
 		return err
 	}
 	s.notify(ctx, "reservation_new", r)
+	s.booked(ctx, r)
 	return nil
 }
 

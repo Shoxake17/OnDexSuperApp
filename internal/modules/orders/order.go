@@ -89,6 +89,10 @@ type Item struct {
 	// "suratga olinadi" (snapshot): taom keyinchalik o'chirilsa/rasmi
 	// almashtirilsa ham, eski buyurtma tarixida asl rasm saqlanib qoladi.
 	ImageURL string `json:"image_url,omitempty"`
+	// Modifiers — tanlangan qo'shimchalar surati (ONDEXECOSY-683). Narxlari
+	// PriceTiyin (va DiscountPriceTiyin) ICHIDA - bu faqat ko'rsatish va
+	// kassaga uzatish uchun.
+	Modifiers []ItemModifier `json:"modifiers,omitempty"`
 	// Category — buyurtma vaqtidagi mahsulot turkumi, aksiyalarni
 	// (promotions.TargetCategories) qo'llash uchun kerak. Boshqa
 	// maydonlar kabi suratga olinadi (snapshot).
@@ -440,4 +444,13 @@ func (o *Order) AwaitingPayment() bool {
 // └────────────────────────────────────────────────────────────────────┘
 func (o *Order) NeedsDispatchRecovery() bool {
 	return o.AwaitsCourier() && o.DispatchState != DispatchNotFound
+}
+
+// ItemModifier — buyurtma qatoridagi tanlangan qo'shimcha.
+type ItemModifier struct {
+	GroupID    string `json:"group_id"`
+	OptionID   string `json:"option_id"`
+	Group      string `json:"group"`
+	Name       string `json:"name"`
+	PriceTiyin int64  `json:"price_tiyin"`
 }

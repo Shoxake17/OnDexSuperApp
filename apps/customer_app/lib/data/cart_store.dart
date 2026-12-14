@@ -3,6 +3,9 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:ondex_menu/ondex_menu.dart'
+    show cartLineKey, lineProductId, lineModifiers, lineRequestItems;
+
 import '../api.dart';
 
 /// Savat — butun ilova uchun BITTA.
@@ -61,11 +64,40 @@ class CartStore extends ChangeNotifier {
   }
 
   /// O'zgarmas nusxa — tashqaridan tahrirlab bo'lmaydi.
+  ///
+  /// Kalit — SAVAT QATORI: qo'shimchasiz taomda mahsulot ID'si, qo'shimcha
+  /// tanlangan taomda `ID#variant1,variant2` (ONDEXECOSY-683): bir taom
+  /// turli qo'shimchalar bilan alohida qatorlar bo'ladi.
   Map<String, int> get items => Map.unmodifiable(_items);
 
   bool get isEmpty => _items.isEmpty;
 
-  int qtyOf(String productId) => _items[productId] ?? 0;
+  /// Savat qatori kaliti (variantlar tartiblanadi — bir xil tanlov =
+  /// bitta qator). Qoida umumiy paketda (`ondex_menu`).
+  static String lineKey(String productId, Iterable<String> modifiers) =>
+      cartLineKey(productId, modifiers);
+
+  /// Qator kalitidan mahsulot ID'si.
+  static String productIdOf(String key) => lineProductId(key);
+
+  /// Qator kalitidan tanlangan variantlar.
+  static List<String> modifiersOf(String key) => lineModifiers(key);
+
+  /// Taomning savatdagi JAMI soni (barcha qatorlari) — menyu kartochkasi
+  /// uchun. Aniq qator kaliti berilsa — o'sha qator soni.
+  int qtyOf(String productIdOrKey) {
+    if (lineModifiers(productIdOrKey).isNotEmpty) {
+      return _items[productIdOrKey] ?? 0;
+    }
+    var n = 0;
+    _items.forEach((k, v) {
+      if (productIdOf(k) == productIdOrKey) n += v;
+    });
+    return n;
+  }
+
+  /// Serverga yuboriladigan buyurtma qatorlari.
+  List<Map<String, dynamic>> requestItems() => lineRequestItems(_items);
 
   /// Savatdagi jami dona soni (pastki panelda ko'rsatiladi).
   int get totalQty => _items.values.fold(0, (a, b) => a + b);
@@ -111,6 +143,7 @@ class CartStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// `productId` — qator kaliti (qo'shimchasiz taomda mahsulot ID'si).
   void increment({
     required String restaurantId,
     required String productId,
@@ -119,16 +152,43 @@ class CartStore extends ChangeNotifier {
       setQty(
         restaurantId: restaurantId,
         productId: productId,
-        qty: qtyOf(productId) + 1,
+        qty: (_items[productId] ?? 0) + 1,
         restaurantName: restaurantName,
       );
 
-  void decrement({required String restaurantId, required String productId}) =>
-      setQty(
-        restaurantId: restaurantId,
-        productId: productId,
-        qty: qtyOf(productId) - 1,
-      );
+  /// Aniq qator bo'lmasa (menyu kartochkasidagi "−" qo'shimchali taomda)
+  /// shu taomning OXIRGI qo'shilgan qatori kamayadi.
+  void decrement({required String restaurantId, required String productId}) {
+    var key = productId;
+    if (!_items.containsKey(key)) {
+      final lines = _items.keys.where((k) => productIdOf(k) == productId);
+      if (lines.isEmpty) return;
+      key = lines.last;
+    }
+    setQty(
+      restaurantId: restaurantId,
+      productId: key,
+      qty: (_items[key] ?? 0) - 1,
+    );
+  }
+
+  /// Qo'shimchalar bilan qo'shish — shu tanlovli qatorga `qty` qo'shiladi.
+  void addLine({
+    required String restaurantId,
+    required String productId,
+    required List<String> modifiers,
+    required int qty,
+    String? restaurantName,
+  }) {
+    final key = lineKey(productId, modifiers);
+    final have = _restaurantId == restaurantId ? (_items[key] ?? 0) : 0;
+    setQty(
+      restaurantId: restaurantId,
+      productId: key,
+      qty: have + qty,
+      restaurantName: restaurantName,
+    );
+  }
 
   /// Stol QR kodi skanerlangandan keyin.
   ///

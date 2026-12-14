@@ -101,7 +101,7 @@ func (h *HTTP) RegisterPromotionRoutes(mux *http.ServeMux) {
 		}
 		now := time.Now()
 		for _, other := range existing {
-			if other.ID == incoming.ID || !other.Active {
+			if other.ID == incoming.ID || !other.Active || other.FromKassa() {
 				continue
 			}
 			if other.ComputeStatus(now) != promotions.StatusActive {
@@ -389,6 +389,10 @@ func (h *HTTP) RegisterPromotionRoutes(mux *http.ServeMux) {
 					httpx.Error(w, http.StatusForbidden, errors.New("bu aksiya sizning restoraningizga tegishli emas"))
 					return
 				}
+				if existing.FromKassa() {
+					httpx.Error(w, http.StatusConflict, errPromoFromKassa)
+					return
+				}
 				p.CreatedAt = existing.CreatedAt
 				// Haqiqiy qo'llanilish statistikasi (Mongo ReplaceOne butun
 				// hujjatni almashtiradi) tahrirlashda TASODIFAN 0'ga
@@ -434,6 +438,10 @@ func (h *HTTP) RegisterPromotionRoutes(mux *http.ServeMux) {
 				httpx.Error(w, http.StatusForbidden, errors.New("bu aksiya sizning restoraningizga tegishli emas"))
 				return
 			}
+			if existing.FromKassa() {
+				httpx.Error(w, http.StatusConflict, errPromoFromKassa)
+				return
+			}
 			if err := h.PromotionsRepo.Delete(r.Context(), promoID); err != nil {
 				httpx.Error(w, http.StatusInternalServerError, err)
 				return
@@ -446,6 +454,9 @@ func (h *HTTP) RegisterPromotionRoutes(mux *http.ServeMux) {
 
 	// POST /auth/request-code  {"phone":"+998901234567"}
 }
+
+// errPromoFromKassa — Poster'dan sinxronlangan aksiya faqat Poster'da o'zgartiriladi.
+var errPromoFromKassa = errors.New("bu aksiya Poster kassasidan olingan - uni Poster'da o'zgartiring")
 
 // savePromotionResponse — POST /restaurants/{id}/promotions javobi:
 // saqlangan aksiyaning o'zi (Promotion o'zining json teglari bilan tekis

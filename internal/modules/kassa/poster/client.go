@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -207,6 +208,27 @@ type Spot struct {
 	Name string `json:"spot_name"`
 }
 
+// Promotion — clients.getPromotions elementi (faqat ko'rsatish uchun).
+type Promotion struct {
+	ID        flexString `json:"promotion_id"`
+	Name      string     `json:"name"`
+	DateStart string     `json:"date_start"`
+	DateEnd   string     `json:"date_end"`
+	AutoApply flexString `json:"auto_apply"`
+	// Params — shartlar va natija (promo.go: ParseParams). Xom: bitta buzuq
+	// aksiya butun ro'yxatni (panel ko'rinishini) yiqitmasin.
+	Params json.RawMessage `json:"params"`
+}
+
+// Promotions — clients.getPromotions.
+func (c *Client) Promotions(ctx context.Context) ([]Promotion, error) {
+	var out []Promotion
+	if err := c.get(ctx, "clients.getPromotions", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // Spots — access.getSpots. Tokenni tekshirish uchun ham ishlatiladi.
 func (c *Client) Spots(ctx context.Context) ([]Spot, error) {
 	var out []Spot
@@ -218,6 +240,9 @@ func (c *Client) Spots(ctx context.Context) ([]Spot, error) {
 
 // flexString — Poster raqamlarni ba'zan "123", ba'zan 123 qilib beradi.
 type flexString string
+
+// FlexString — tashqaridan (kassa paketi) yasash uchun.
+type FlexString = flexString
 
 func (f *flexString) UnmarshalJSON(b []byte) error {
 	s := strings.TrimSpace(string(b))
@@ -246,16 +271,170 @@ type SpotPrice struct {
 
 // Product — menu.getProducts elementi (bizga kerakli maydonlar).
 type Product struct {
-	ID           flexString  `json:"product_id"`
-	Name         string      `json:"product_name"`
-	CategoryName string      `json:"category_name"`
-	Photo        string      `json:"photo"`
-	PhotoOrigin  string      `json:"photo_origin"`
-	Hidden       flexString  `json:"hidden"`
-	Type         flexString  `json:"type"`
+	ID           flexString `json:"product_id"`
+	Name         string     `json:"product_name"`
+	CategoryName string     `json:"category_name"`
+	CategoryID   flexString `json:"menu_category_id"`
+	Photo        string     `json:"photo"`
+	PhotoOrigin  string     `json:"photo_origin"`
+	Hidden       flexString `json:"hidden"`
+	Type         flexString `json:"type"`
+	// IngredientID — tovar (type 3) ombordagi ID'si (qoldiq shu bo'yicha).
+	IngredientID flexString  `json:"ingredient_id"`
 	Spots        []SpotPrice `json:"spots"`
 	// Price — ba'zi mahsulotlarda filial -> narx xaritasi ham keladi.
 	Price map[string]flexString `json:"price"`
+	// Workshop — stansiya (sex) ID'si; tahrirda saqlanadi (kafe akkauntida majburiy).
+	Workshop flexString `json:"workshop"`
+	// Modifications — mahsulot variantlari (o'lcham/hajm): har birining o'z
+	// narxi bor; buyurtmada modificatorId bilan yuboriladi.
+	Modifications []Modification `json:"modifications"`
+	// GroupModifications — taom qo'shimchalari guruhlari (ONDEXECOSY-683).
+	GroupModifications []DishModGroup `json:"group_modifications"`
+	// Ingredients — tex.karta tarkibi (ONDEXECOSY-693).
+	Ingredients TechIngredients `json:"ingredients"`
+}
+
+// DishModGroup — taom qo'shimchalari guruhi.
+type DishModGroup struct {
+	ID            flexString `json:"dish_modification_group_id"`
+	Name          string     `json:"name"`
+	NumMin        flexString `json:"num_min"`
+	NumMax        flexString `json:"num_max"`
+	Deleted       flexString `json:"is_deleted"`
+	Modifications []DishMod  `json:"modifications"`
+}
+
+// DishMod — qo'shimcha; narx HISOB VALYUTASIDA (hujjat: "price":99.99).
+type DishMod struct {
+	ID    flexString `json:"dish_modification_id"`
+	Name  string     `json:"name"`
+	Price flexString `json:"price"`
+}
+
+// PriceTiyin — qo'shimcha narxi tiyinda.
+func (d DishMod) PriceTiyin() int64 {
+	f, err := strconv.ParseFloat(string(d.Price), 64)
+	if err != nil || f < 0 {
+		return 0
+	}
+	return int64(math.Round(f * 100))
+}
+
+// Min/Max — tanlov chegarasi (raqam emas - 0).
+func (g DishModGroup) Min() int { return atoi(g.NumMin) }
+func (g DishModGroup) Max() int { return atoi(g.NumMax) }
+
+// Modification — mahsulot varianti (menu.getProducts "modifications").
+type Modification struct {
+	ID    flexString  `json:"modificator_id"`
+	Name  string      `json:"modificator_name"`
+	Spots []SpotPrice `json:"spots"`
+}
+
+// PriceAt — variantning filialdagi narxi (tiyin) va ko'rinishi.
+func (m Modification) PriceAt(spotID string) (int64, bool, bool) {
+	return Product{Spots: m.Spots}.PriceAt(spotID)
+}
+
+// VariantSep — variantli tashqi ID ajratuvchisi: "mahsulot:variant".
+const VariantSep = ":"
+
+// SplitExternal — "6:147" -> ("6", 147); variantsiz "6" -> ("6", 0).
+func SplitExternal(ext string) (string, int) {
+	base, mod, ok := strings.Cut(ext, VariantSep)
+	if !ok {
+		return ext, 0
+	}
+	n, err := strconv.Atoi(mod)
+	if err != nil || n <= 0 {
+		return base, 0
+	}
+	return base, n
+}
+
+// TechIngredient — tex.karta tarkibidagi element (menu.getProducts "ingredients").
+type TechIngredient struct {
+	IngredientID flexString `json:"ingredient_id"`
+	// Type — 1 ingredient, 2 yarim tayyor mahsulot (polufabrikat).
+	Type flexString `json:"structure_type"`
+}
+
+// TechIngredients — massiv bo'lmasa (null, {} va h.k.) bo'sh: bitta g'alati
+// tex.karta butun menyu importini yiqitmasin.
+type TechIngredients []TechIngredient
+
+func (t *TechIngredients) UnmarshalJSON(b []byte) error {
+	var v []TechIngredient
+	b = bytes.TrimSpace(b)
+	if len(b) == 0 || b[0] != '[' || json.Unmarshal(b, &v) != nil {
+		v = nil
+	}
+	*t = v
+	return nil
+}
+
+// Ombor qoldig'i turlari (storage.getStorageLeftovers "ingredients_type").
+const (
+	StockIngredient = "1"
+	StockProduct    = "2"
+)
+
+// StockKey — qoldiq xaritasi kaliti: "tur:id" (ingredient va tovar ID'lari
+// to'qnashsa ham adashmaslik uchun).
+func StockKey(kind, id string) string { return kind + ":" + id }
+
+func validID(id string) bool { return id != "" && id != "0" }
+
+// StockID — tovar (type 3) bo'lsa ombor kaliti, aks holda "".
+func (p Product) StockID() string {
+	id := strings.TrimSpace(string(p.IngredientID))
+	if string(p.Type) != "3" || !validID(id) {
+		return ""
+	}
+	return StockKey(StockProduct, id)
+}
+
+// TechStockIDs — tex.karta (type 2) ingredientlarining ombor kalitlari
+// (ONDEXECOSY-693). Polufabrikat o'tkazib yuboriladi: uning qoldig'i
+// ishlab chiqarilgandagina yuritiladi va odatda bo'sh.
+func (p Product) TechStockIDs() []string {
+	if string(p.Type) != "2" {
+		return nil
+	}
+	var out []string
+	for _, in := range p.Ingredients {
+		id := strings.TrimSpace(string(in.IngredientID))
+		if string(in.Type) == "1" && validID(id) {
+			out = append(out, StockKey(StockIngredient, id))
+		}
+	}
+	return out
+}
+
+// Leftovers — storage.getStorageLeftovers (hamma turlar, nol qoldiqlar
+// bilan): StockKey -> barcha omborlardagi jami qoldiq. Hujjat: type=1 -
+// ingredient, 2 - tovar; filtr qo'yilmaydi, tur javobdagi ingredients_type'dan.
+func (c *Client) Leftovers(ctx context.Context) (map[string]float64, error) {
+	var rows []struct {
+		IngredientID flexString `json:"ingredient_id"`
+		Left         flexString `json:"ingredient_left"`
+		Kind         flexString `json:"ingredients_type"`
+	}
+	q := url.Values{"zero_leftovers": {"true"}}
+	if err := c.get(ctx, "storage.getStorageLeftovers", q, &rows); err != nil {
+		return nil, err
+	}
+	out := make(map[string]float64, len(rows))
+	for _, r := range rows {
+		v, err := strconv.ParseFloat(strings.TrimSpace(string(r.Left)), 64)
+		kind := strings.TrimSpace(string(r.Kind))
+		if err != nil || !validID(string(r.IngredientID)) || (kind != StockIngredient && kind != StockProduct) {
+			continue
+		}
+		out[StockKey(kind, string(r.IngredientID))] = v
+	}
+	return out, nil
 }
 
 // Products — menu.getProducts (taomlar va mahsulotlar).
@@ -327,7 +506,13 @@ const (
 // IncomingProduct — buyurtma qatori.
 type IncomingProduct struct {
 	ProductID string `json:"product_id"`
-	Count     int    `json:"count"`
+	// ModificatorID — mahsulot varianti (0 - variantsiz).
+	ModificatorID int `json:"modificator_id,omitempty"`
+	Count         int `json:"count"`
+	// Modification — taom qo'shimchalari, hujjatdagidek JSON matn:
+	// [{"m":142,"a":1}] (MarshalModification). DishMods - shu ro'yxat.
+	Modification string `json:"modification,omitempty"`
+	DishMods     []int  `json:"-"`
 	// Price — tiyinda. Berilsa Poster narxi o'rniga shu olinadi (mijoz
 	// OnDex'da qancha to'lagan bo'lsa kassada ham shu).
 	Price int64 `json:"price,omitempty"`
@@ -352,6 +537,7 @@ type Payment struct {
 // IncomingOrderRequest — incomingOrders.createIncomingOrder tanasi.
 type IncomingOrderRequest struct {
 	SpotID        string            `json:"spot_id"`
+	ClientID      int               `json:"client_id,omitempty"` // umumiy "OnDex" mijozi (clients.go)
 	Phone         string            `json:"phone,omitempty"`
 	FirstName     string            `json:"first_name,omitempty"`
 	ClientAddress *ClientAddress    `json:"client_address,omitempty"`
@@ -446,6 +632,52 @@ type Transaction struct {
 	Status           flexString `json:"status"`
 	ProcessingStatus flexString `json:"processing_status"`
 	Comment          string     `json:"transaction_comment"`
+	// Sum — chek summasi TIYINDA ("cents", dash.getTransaction hujjati).
+	Sum flexString `json:"sum"`
+}
+
+// SumTiyin — chek summasi tiyinda (0 - noma'lum).
+func (t Transaction) SumTiyin() int64 {
+	n, err := strconv.ParseInt(string(t.Sum), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// CloseRequest — transactions.closeTransaction. Summalar TIYINDA beriladi;
+// Poster'ga hisob valyutasida (so'm, 2 xona) yuboriladi - hujjat misolida
+// payed_cash 1000 va acquirer amount 1660.11.
+type CloseRequest struct {
+	SpotID, TabletID, TransactionID string
+	CashTiyin, CardTiyin            int64
+}
+
+func somString(tiyin int64) string {
+	return strconv.FormatInt(tiyin/100, 10) + "." + fmt.Sprintf("%02d", tiyin%100)
+}
+
+// CloseTransaction — chekni to'lov bilan yopadi.
+func (c *Client) CloseTransaction(ctx context.Context, r CloseRequest) error {
+	if r.TransactionID == "" || r.CashTiyin < 0 || r.CardTiyin < 0 {
+		return errors.New("poster: closeTransaction so'rovi noto'g'ri")
+	}
+	form := url.Values{}
+	form.Set("spot_id", r.SpotID)
+	form.Set("spot_tablet_id", r.TabletID)
+	form.Set("transaction_id", r.TransactionID)
+	form.Set("payed_cash", somString(r.CashTiyin))
+	form.Set("payed_card", somString(r.CardTiyin))
+	var out struct {
+		ErrCode json.Number `json:"err_code"`
+	}
+	if err := c.postForm(ctx, "transactions.closeTransaction", form, &out); err != nil {
+		return err
+	}
+	if code := out.ErrCode.String(); code != "" && code != "0" {
+		return &APIError{Method: "transactions.closeTransaction", Message: "err_code " + code}
+	}
+	return nil
 }
 
 func atoi(f flexString) int {
@@ -567,9 +799,35 @@ func (c *Client) SetDeliveryStage(ctx context.Context, spotID, tabletID, transac
 
 // OrderProduct — chek qatori.
 type OrderProduct struct {
-	ID    string  `json:"id"`
-	Count int     `json:"count"`
-	Price float64 `json:"price,omitempty"` // so'm
+	ID            string  `json:"id"`
+	ModificatorID int     `json:"modificatorId,omitempty"`
+	Count         int     `json:"count"`
+	Price         float64 `json:"price,omitempty"` // so'm
+	// Modification — taom qo'shimchalari (createOrder: [{id, count}]).
+	Modification []OrderMod `json:"modification,omitempty"`
+}
+
+// OrderMod — chekdagi taom qo'shimchasi.
+type OrderMod struct {
+	ID    int `json:"id"`
+	Count int `json:"count"`
+}
+
+// MarshalModification — onlayn buyurtma uchun qo'shimchalar matni.
+func MarshalModification(ids []int) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	type ma struct {
+		M int `json:"m"`
+		A int `json:"a"`
+	}
+	list := make([]ma, 0, len(ids))
+	for _, id := range ids {
+		list = append(list, ma{M: id, A: 1})
+	}
+	b, _ := json.Marshal(list)
+	return string(b)
 }
 
 // OrderAddress — yetkazish manzili.
@@ -606,6 +864,35 @@ type OrderRequest struct {
 	Comment     string         `json:"comment,omitempty"`
 	Products    []OrderProduct `json:"products"`
 	Delivery    *OrderDelivery `json:"delivery,omitempty"`
+	// TableID — zaldagi stol (serviceMode 1); 0 - stolsiz.
+	TableID int `json:"tableId,omitempty"`
+}
+
+// Table — zal stoli (spots.getTableHallTables).
+type Table struct {
+	ID      flexString `json:"table_id"`
+	Num     flexString `json:"table_num"`
+	Title   string     `json:"table_title"`
+	Deleted flexString `json:"is_deleted"`
+}
+
+// TableFor — filialda raqami yoki nomi label ga teng stol ID'si (0 - yo'q).
+func (c *Client) TableFor(ctx context.Context, spotID, label string) (int, error) {
+	q := url.Values{}
+	q.Set("spot_id", spotID)
+	q.Set("without_deleted", "1")
+	var out []Table
+	if err := c.get(ctx, "spots.getTableHallTables", q, &out); err != nil {
+		return 0, err
+	}
+	// OnDex stol nomi "Zal · 4" ko'rinishida bo'lishi mumkin (TableMatches).
+	for _, t := range out {
+		if string(t.Deleted) != "1" && TableMatches(t, label) {
+			id, _ := strconv.Atoi(string(t.ID))
+			return id, nil
+		}
+	}
+	return 0, nil
 }
 
 // CreateOrder — Poster'da chek yaratadi, chek ID'sini qaytaradi.
@@ -651,4 +938,179 @@ func (c *Client) RemoveTransaction(ctx context.Context, tabletID, transactionID 
 		return &APIError{Method: "transactions.removeTransaction", Message: "err_code " + string(out.ErrCode)}
 	}
 	return nil
+}
+
+// ── Menyuni yozish (OnDex asosiy rejimi, ONDEXECOSY-675) ───────────────
+// Hujjat: dev.joinposter.com/docs/v3/web/menu/{createProduct,updateProduct,
+// getCategories,createCategory,getWorkshops} (2026-12-14 da o'qilgan).
+// Narx - kichik birlikda (tiyin), getProducts bilan bir xil.
+
+// Category — menyu kategoriyasi.
+type Category struct {
+	ID   flexString `json:"category_id"`
+	Name string     `json:"category_name"`
+}
+
+// Categories — menu.getCategories.
+func (c *Client) Categories(ctx context.Context) ([]Category, error) {
+	var out []Category
+	if err := c.get(ctx, "menu.getCategories", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// CreateCategory — menu.createCategory, yangi kategoriya ID'si.
+func (c *Client) CreateCategory(ctx context.Context, name string) (string, error) {
+	form := url.Values{}
+	form.Set("category_name", name)
+	var out flexString
+	if err := c.postForm(ctx, "menu.createCategory", form, &out); err != nil {
+		return "", err
+	}
+	if out == "" || out == "0" {
+		return "", fmt.Errorf("%w: menu.createCategory: ID yo'q", ErrUpstream)
+	}
+	return string(out), nil
+}
+
+// Workshop — stansiya (sex).
+type Workshop struct {
+	ID      flexString `json:"workshop_id"`
+	Deleted flexString `json:"delete"`
+}
+
+// FirstWorkshop — o'chirilmagan birinchi stansiya ("" - yo'q).
+func (c *Client) FirstWorkshop(ctx context.Context) (string, error) {
+	var out []Workshop
+	if err := c.get(ctx, "menu.getWorkshops", nil, &out); err != nil {
+		return "", err
+	}
+	for _, w := range out {
+		if string(w.Deleted) != "1" && w.ID != "" {
+			return string(w.ID), nil
+		}
+	}
+	return "", nil
+}
+
+// ProductWrite — menu.createProduct / menu.updateProduct maydonlari.
+// Narx va ko'rinish HAR filial uchun alohida (different_spots_prices=1):
+// boshqa filiallarning qiymati chaqiruvchi tomonidan saqlab beriladi.
+type ProductWrite struct {
+	ID         string // bo'sh = yaratish
+	Name       string
+	CategoryID string
+	Workshop   string
+	Price      map[string]int64 // filial -> tiyin
+	Visible    map[string]bool  // filial -> kassada ko'rinadimi
+}
+
+func (w ProductWrite) form() url.Values {
+	f := url.Values{}
+	if w.ID != "" {
+		f.Set("id", w.ID)
+	}
+	f.Set("product_name", w.Name)
+	f.Set("menu_category_id", w.CategoryID)
+	if w.Workshop != "" {
+		f.Set("workshop", w.Workshop)
+	}
+	f.Set("weight_flag", "0")
+	f.Set("modifications", "0")
+	f.Set("different_spots_prices", "1")
+	for spot, price := range w.Price {
+		f.Set("price["+spot+"]", strconv.FormatInt(price, 10))
+		v := "0"
+		if w.Visible[spot] {
+			v = "1"
+		}
+		f.Set("visible["+spot+"]", v)
+	}
+	return f
+}
+
+// CreateProduct — menu.createProduct, yangi mahsulot ID'si.
+func (c *Client) CreateProduct(ctx context.Context, w ProductWrite) (string, error) {
+	var out flexString
+	if err := c.postForm(ctx, "menu.createProduct", w.form(), &out); err != nil {
+		return "", err
+	}
+	if out == "" || out == "0" {
+		return "", fmt.Errorf("%w: menu.createProduct: ID yo'q", ErrUpstream)
+	}
+	return string(out), nil
+}
+
+// UpdateProduct — menu.updateProduct.
+func (c *Client) UpdateProduct(ctx context.Context, w ProductWrite) error {
+	if w.ID == "" {
+		return errors.New("poster: updateProduct uchun ID shart")
+	}
+	return c.postForm(ctx, "menu.updateProduct", w.form(), nil)
+}
+
+// SpotState — mahsulotning hamma filiallardagi narx/ko'rinishi (tahrirda
+// boshqa filiallar o'zgarmasin).
+func (p Product) SpotState() (map[string]int64, map[string]bool) {
+	price, vis := map[string]int64{}, map[string]bool{}
+	for _, s := range p.Spots {
+		n, err := strconv.ParseInt(string(s.Price), 10, 64)
+		if err != nil {
+			continue
+		}
+		price[string(s.SpotID)], vis[string(s.SpotID)] = n, string(s.Visible) != "0"
+	}
+	return price, vis
+}
+
+// ClosedTx — yopilgan chek (dash.getTransactions status=2). Pul TIYINDA.
+type ClosedTx struct {
+	ID          flexString `json:"transaction_id"`
+	SpotID      flexString `json:"spot_id"`
+	DateClose   flexString `json:"date_close"`
+	ServiceMode flexString `json:"service_mode"`
+	PayedCash   flexString `json:"payed_cash"`
+	PayedCard   flexString `json:"payed_card"`
+	PayedThird  flexString `json:"payed_third_party"`
+	PayedBonus  flexString `json:"payed_bonus"`
+	Comment     string     `json:"transaction_comment"`
+}
+
+func i64(f flexString) int64 {
+	n, err := strconv.ParseInt(string(f), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// Closed — yopilish vaqti (unix soniya yoki millisoniya; 0 - nol vaqt).
+func (t ClosedTx) Closed() time.Time {
+	n := i64(t.DateClose)
+	switch {
+	case n <= 0:
+		return time.Time{}
+	case n > 1e12:
+		return time.UnixMilli(n).UTC()
+	}
+	return time.Unix(n, 0).UTC()
+}
+
+// Money — naqd, karta va boshqa (bonus, uchinchi tomon) to'lovlar, tiyinda.
+func (t ClosedTx) Money() (cash, card, other int64) {
+	return i64(t.PayedCash), i64(t.PayedCard), i64(t.PayedThird) + i64(t.PayedBonus)
+}
+
+// ClosedTransactions — [from, to] kunlaridagi yopilgan cheklar.
+func (c *Client) ClosedTransactions(ctx context.Context, from, to time.Time) ([]ClosedTx, error) {
+	q := url.Values{}
+	q.Set("dateFrom", from.Format("20060102"))
+	q.Set("dateTo", to.Format("20060102"))
+	q.Set("status", "2")
+	var out []ClosedTx
+	if err := c.get(ctx, "dash.getTransactions", q, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

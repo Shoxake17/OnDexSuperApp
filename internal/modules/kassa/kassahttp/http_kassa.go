@@ -22,6 +22,8 @@ type HTTP struct {
 	Auth  identity.AuthFunc
 	Flags *flags.Service
 	Svc   *kassa.Service
+	// PublicURL — API'ning tashqi manzili (PUBLIC_API_URL): OAuth havolasi uchun.
+	PublicURL string
 }
 
 // StatusResponse — GET /v2/kassa/poster.
@@ -35,6 +37,8 @@ type StatusResponse struct {
 	AutoSyncMinutes int `json:"auto_sync_minutes"`
 	// OrdersEnabled — OnDex buyurtmalari Poster kassasiga yuboriladimi.
 	OrdersEnabled bool `json:"orders_enabled"`
+	// AppAvailable — "Poster ilovasi orqali ulash" (OAuth + webhook) bormi.
+	AppAvailable bool `json:"app_available"`
 }
 
 // OrdersResponse — GET /v2/kassa/poster/orders.
@@ -57,6 +61,7 @@ type ConnectResponse struct {
 //
 // Affitsiant va admin ATAYLAB yo'q: kassa tokeni - restoran egasining siri.
 func (h *HTTP) Register(mux *http.ServeMux) {
+	h.registerApp(mux)
 	mux.HandleFunc("GET /v2/kassa/poster", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
 		rid, biz, ok := h.gate(w, r)
 		if !ok {
@@ -68,7 +73,8 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, StatusResponse{Available: h.Svc.Available(), Connected: c != nil, Connection: c,
-			AutoSyncMinutes: int(kassa.AutoSyncInterval / time.Minute), OrdersEnabled: h.Svc.OrdersEnabled(r.Context(), biz)})
+			AutoSyncMinutes: int(kassa.AutoSyncInterval / time.Minute), OrdersEnabled: h.Svc.OrdersEnabled(r.Context(), biz),
+			AppAvailable: h.Svc.AppConfigured()})
 	}))
 
 	mux.HandleFunc("POST /v2/kassa/poster/connect", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
@@ -122,6 +128,74 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, res)
+	}))
+
+	// ONDEXECOSY-675: menyu qayerda boshqariladi ("poster" / "ondex").
+	mux.HandleFunc("PUT /v2/kassa/poster/menu-master", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, _, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		var in struct {
+			MenuMaster string `json:"menu_master"`
+		}
+		dec := json.NewDecoder(io.LimitReader(r.Body, 1<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil {
+			httpx.Error(w, http.StatusBadRequest, errors.New("so'rov tanasi noto'g'ri"))
+			return
+		}
+		err := h.Svc.SetMenuMaster(r.Context(), rid, in.MenuMaster)
+		switch {
+		case errors.Is(err, kassa.ErrInvalid):
+			httpx.Error(w, http.StatusBadRequest, errors.New(`menu_master faqat "poster" yoki "ondex"`))
+		case err != nil:
+			writeErr(w, err)
+		default:
+			slog.Warn("kassa: menyu manbai o'zgardi", "restaurant", rid, "menu_master", in.MenuMaster,
+				"by", identity.ClaimsFrom(r).Subject)
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+
+	// ONDEXECOSY-688: Poster aksiyalari (faqat o'qish - panelda ko'rsatiladi).
+	mux.HandleFunc("GET /v2/kassa/poster/promotions", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, _, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		list, err := h.Svc.Promotions(r.Context(), rid)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": list})
+	}))
+
+	// ONDEXECOSY-687: tovar ombor qoldig'i tugasa taom "mavjud emas".
+	mux.HandleFunc("PUT /v2/kassa/poster/stock-sync", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, _, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		var in struct {
+			Enabled *bool `json:"enabled"`
+			// TechCards — tex.karta ingredientlari ham (ONDEXECOSY-693), ixtiyoriy.
+			TechCards bool `json:"tech_cards"`
+		}
+		dec := json.NewDecoder(io.LimitReader(r.Body, 1<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil || in.Enabled == nil {
+			httpx.Error(w, http.StatusBadRequest, errors.New(`{"enabled": true|false} kerak`))
+			return
+		}
+		if err := h.Svc.SetStockSync(r.Context(), rid, *in.Enabled, in.TechCards); err != nil {
+			writeErr(w, err)
+			return
+		}
+		slog.Warn("kassa: ombor qoldig'i bo'yicha mavjudlik", "restaurant", rid, "enabled", *in.Enabled, "tech_cards", in.TechCards,
+			"by", identity.ClaimsFrom(r).Subject)
+		w.WriteHeader(http.StatusNoContent)
 	}))
 
 	// ONDEXECOSY-673: buyurtma qayerda qabul qilinadi ("poster" / "ondex").

@@ -2,6 +2,7 @@ package kassa
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ type fakeOrders struct {
 	list     []OrderInfo
 	accepted []string
 	status   map[string]string // o'zgargan holatlar (yo'q bo'lsa OrderInfo.Status)
+	dinePay  map[string]DineInPayment
 }
 
 func (f *fakeOrders) cur(id string) string {
@@ -61,6 +63,12 @@ func (f *fakeOrders) Reject(_ context.Context, id string) error {
 	}
 	f.set(id, "rejected")
 	return nil
+}
+
+func (f *fakeOrders) DineInPayment(_ context.Context, id string) (DineInPayment, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.dinePay[id], nil
 }
 
 // SetStatus — kuryer/OnDex tomonidagi o'zgarish (sinov uchun).
@@ -138,7 +146,7 @@ func (e *orderEnv) productID(t *testing.T) string {
 func (e *orderEnv) addOrder(t *testing.T, num string, mut func(*OrderInfo)) OrderInfo {
 	t.Helper()
 	o := OrderInfo{ID: "o-" + num, Number: num, Status: "created", Type: "delivery",
-		CustomerName: "Ali", CustomerPhone: "90 123 45 67", AddressText: "Chust, Navoiy 5",
+		AddressText:      "Chust, Navoiy 5",
 		Lines:            []OrderLine{{ProductID: e.productID(t), Name: "HotDog Mini", Qty: 2, PriceTiyin: 1800000}},
 		DeliveryFeeTiyin: 1000000, TotalTiyin: 4600000, CreatedAt: e.now}
 	if mut != nil {
@@ -166,7 +174,7 @@ func TestOrderPushedOnceWithMappedProducts(t *testing.T) {
 	}
 	req := e.fp.created[0]
 	if req.SpotID != "1" || req.ServiceMode != poster.ServiceDelivery || req.DeliveryPrice != 1000000 ||
-		req.Phone != "+998901234567" || req.Payment != nil {
+		req.Phone != "" || req.FirstName != "" || req.Payment != nil { // ONDEXECOSY-691: shaxsiy ma'lumot yo'q
 		t.Fatalf("so'rov: %+v", req)
 	}
 	if len(req.Products) != 1 || req.Products[0].ProductID != "6" || req.Products[0].Count != 2 || req.Products[0].Price != 1800000 {
@@ -327,8 +335,12 @@ func TestFullFlowPosterAndOnDexInSync(t *testing.T) {
 		t.Fatalf("Poster'ga yozilgan bosqichlar: %v", e.fp.stages)
 	}
 	p, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-10")
-	if !p.Done || p.PushedStage != 50 || p.PosterStage != 30 {
+	if !p.Done || p.PushedStage != 50 || p.CheckStatus != poster.CheckClosed || p.PosterStage != poster.StageClosed {
 		t.Fatalf("holat: %+v", p)
+	}
+	// ONDEXECOSY-677: naqd buyurtma - chek OnDex jami bilan naqd yopiladi.
+	if want := fmt.Sprintf("%s:%d.00:0.00", tx, p.TotalTiyin/100); strings.Join(e.fp.closed, ",") != want {
+		t.Fatalf("yopilish: %v, kutilgan %s", e.fp.closed, want)
 	}
 }
 
@@ -352,16 +364,34 @@ func TestCheckClosedMeansReadyAndRemovedWarns(t *testing.T) {
 	}
 }
 
-// OnDex'da rad etilgan (Poster'da hali yangi) - kuzatuv tugaydi, ogohlantirish.
-func TestRejectedInOnDexStopsWatching(t *testing.T) {
+// ONDEXECOSY-685: OnDex'da rad etilgan (Poster'da hali yangi). Poster API
+// onlayn buyurtmani bekor qila olmaydi - ogohlantirish (bir marta) va kuzatuv
+// DAVOM etadi: kassir keyin qabul qilsa ochilgan chek o'chiriladi, bekor
+// qilsa kuzatuv tugaydi.
+func TestRejectedInOnDexKeepsWatchingUntilPoster(t *testing.T) {
 	e := newOrderEnv(t, true)
 	e.addOrder(t, "13", nil)
+	e.addOrder(t, "14", nil)
 	e.tick(5 * time.Second)
 	e.orders.SetStatus("o-13", "rejected")
+	e.orders.SetStatus("o-14", "rejected")
+	e.tick(5 * time.Second)
 	e.tick(5 * time.Second)
 	p, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-13")
-	if !p.Done || !strings.Contains(p.Warning, "qo'lda bekor") {
-		t.Fatalf("holat: %+v", p)
+	if p.Done || strings.Count(p.Warning, "qo'lda bekor") != 1 {
+		t.Fatalf("Poster javobigacha kuzatiladi, ogohlantirish bir marta: %+v", p)
+	}
+	tx := e.fp.accept(0) // kassir baribir qabul qildi - chek ochildi
+	e.fp.mu.Lock()
+	e.fp.incoming[1]["status"] = 7 // ikkinchisini bekor qildi
+	e.fp.mu.Unlock()
+	e.tick(5 * time.Second)
+	p, _ = e.st.GetOrderPush(context.Background(), ProviderPoster, "o-13")
+	if !p.Done || strings.Join(e.fp.removed, ",") != tx || p.CheckStatus != poster.CheckRemoved {
+		t.Fatalf("OnDex'da rad etilgan buyurtma cheki o'chirilishi kerak: %+v, o'chirilgan: %v", p, e.fp.removed)
+	}
+	if p2, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-14"); !p2.Done {
+		t.Fatalf("Poster'da bekor qilingach kuzatuv tugashi kerak: %+v", p2)
 	}
 }
 func TestHasMarkerExact(t *testing.T) {
@@ -466,5 +496,39 @@ func TestDeliveredReadsCheckBeforePush(t *testing.T) {
 	p, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-30")
 	if len(e.fp.stages) != 0 || !p.Done || p.CheckStatus != 2 || p.Warning != "" {
 		t.Fatalf("yopiq chekka yozildi yoki kuzatuv tugamadi: %+v %v", p, e.fp.stages)
+	}
+}
+
+// ONDEXECOSY-679: stol buyurtmasi - stol cheki (serviceMode 1, Poster stoli
+// nomi bo'yicha); berilgach ham hisob to'lanmaguncha ochiq; to'langach naqd/
+// naqdsiz ulush bo'yicha yopiladi.
+func TestDineInCheckClosedWhenBillPaid(t *testing.T) {
+	e := newOrderEnv(t, true)
+	e.addOrder(t, "21", func(o *OrderInfo) {
+		o.Type, o.Status, o.TableLabel, o.DeliveryFeeTiyin, o.TotalTiyin = "dine_in", "accepted", "vip", 0, 3600000
+		o.AddressText = ""
+	})
+	e.tick(5 * time.Second)
+	if len(e.fp.direct) != 1 {
+		t.Fatalf("stol buyurtmasi chek bo'lishi kerak: %d", len(e.fp.direct))
+	}
+	req := e.fp.direct[0]
+	if req["serviceMode"] != float64(1) || req["tableId"] != float64(12) || req["autoAccept"] != true {
+		t.Fatalf("stol cheki so'rovi: %+v", req)
+	}
+	e.orders.SetStatus("o-21", "served")
+	e.tick(5 * time.Second)
+	p, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-21")
+	if p.Done || p.CheckStatus != poster.CheckOpen || len(e.fp.closed) != 0 {
+		t.Fatalf("hisob to'lanmaguncha chek ochiq qolishi kerak: %+v %v", p, e.fp.closed)
+	}
+	e.orders.mu.Lock()
+	e.orders.dinePay = map[string]DineInPayment{"o-21": {Paid: true, CashTiyin: 1000000, CashlessTiyin: 3000000}}
+	e.orders.mu.Unlock()
+	e.tick(5 * time.Second)
+	p, _ = e.st.GetOrderPush(context.Background(), ProviderPoster, "o-21")
+	// 36 000 so'm: naqd 1/4 = 9 000, qolgani karta.
+	if !p.Done || p.CheckStatus != poster.CheckClosed || strings.Join(e.fp.closed, ",") != "7000:9000.00:27000.00" {
+		t.Fatalf("stol cheki ulush bo'yicha yopilishi kerak: %+v %v", p, e.fp.closed)
 	}
 }

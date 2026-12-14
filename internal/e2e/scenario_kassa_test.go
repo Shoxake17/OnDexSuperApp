@@ -2,11 +2,14 @@ package e2e
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"chustapp/internal/modules/kassa"
+	"chustapp/internal/modules/merchant/stats"
 )
 
 // kassa (ONDEXECOSY-232): Poster integratsiyasi.
@@ -117,6 +120,14 @@ func TestModuleKassa(t *testing.T) {
 		t.Fatalf("narx o'zgarishi va yo'qolgan taom: %+v", sr)
 	}
 
+	kassaPOSSales(t, w)
+	kassaDineIn(t, w, base, byName["Kapuchino"]["id"].(string))
+	kassaMenuMaster(t, w, base)
+	kassaPosterApp(t, w, base)
+	kassaStock(t, w, base)
+	kassaPromotionsAndStructure(t, w, base)
+	kassaPromoApply(t, w, base)
+
 	w.Do(t, w.Owner, "DELETE", base+"/connect", nil).Expect(t, 204)
 	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 409)
 	w.Do(t, w.Owner, "GET", base, nil).Expect(t, 200).JSON(t, &st)
@@ -164,6 +175,23 @@ func kassaOrders(t *testing.T, w *World, base, productID string) {
 	in := w.Poster.IncomingOrders()
 	if len(in) != 1 {
 		t.Fatalf("bitta buyurtma bir marta tushishi kerak: %d", len(in))
+	}
+	// ONDEXECOSY-691: mijoz ismi/telefoni Poster'ga yuborilmaydi.
+	for _, k := range []string{"phone", "first_name", "last_name", "email"} {
+		if v, ok := in[0][k]; ok {
+			t.Fatalf("Poster'ga mijoz ma'lumoti ketdi: %s=%v", k, v)
+		}
+	}
+	// Poster phone yoki client_id talab qiladi: umumiy "OnDex mijozi"
+	// telefonsiz yaratiladi va 0% li guruhga tushadi.
+	if fmt.Sprint(in[0]["client_id"]) != "77" {
+		t.Fatalf("umumiy OnDex mijozi client_id kutilgan: %v", in[0]["client_id"])
+	}
+	if cls := w.Poster.Clients; len(cls) != 1 || cls[0]["phone"] != "" {
+		t.Fatalf("bitta telefonsiz umumiy mijoz bo'lishi kerak: %v", cls)
+	}
+	if gs := w.Poster.ClientGroups; len(gs) != 1 || gs[0]["loyalty_type"] != "2" {
+		t.Fatalf("0%% li chegirma guruhi kutilgan: %v", gs)
 	}
 	prods, _ := in[0]["products"].([]any)
 	if in[0]["spot_id"] != "1" || len(prods) != 1 {
@@ -277,6 +305,9 @@ func kassaAcceptInOnDex(t *testing.T, w *World, base, productID string) {
 		t.Fatalf("qabul qilingach bitta chek ochilishi kerak: chek %d, onlayn +%d", len(checks), len(w.Poster.IncomingOrders())-incoming)
 	}
 	ch := checks[0]
+	if cl, ok := ch["client"].(map[string]any); ok && (cl["phone"] != nil || cl["firstName"] != nil) {
+		t.Fatalf("chekka mijoz ma'lumoti ketdi: %v", cl)
+	}
 	prods, _ := ch["products"].([]any)
 	if ch["spotId"] != "1" || ch["autoAccept"] != true || len(prods) != 1 {
 		t.Fatalf("chek so'rovi: %+v", ch)
@@ -318,5 +349,223 @@ func kassaAcceptInOnDex(t *testing.T, w *World, base, productID string) {
 	if c := w.Poster.CreatedChecks()[0]; c["check_status"] != 3 {
 		t.Fatalf("OnDex'da bekor bo'lgan buyurtma cheki o'chirilishi kerak: %+v", c)
 	}
+
+	// ONDEXECOSY-677: yetkazilgan naqd buyurtma - chek 40 -> 50 -> naqd bilan yopiladi.
+	courier, _ := addCourier(t, w, "+998901110677", "")
+	w.ShiftOn(t, courier)
+	w.Advance(time.Second)
+	dl := w.PlaceOrder(t, w.Customer, Cart(productID, 2), "cash", "e2e-kassa-ondex-close")
+	dlID, _ := dl["id"].(string)
+	w.Accept(t, dlID)
+	svc.SyncOrdersAll(ctx)
+	w.AcceptOffer(t, courier, dlID)
+	w.Deliver(t, courier, dlID)
+	for range 4 {
+		svc.SyncOrdersAll(ctx)
+	}
+	cks := w.Poster.CreatedChecks()
+	dc := cks[len(cks)-1]
+	total := int64(dl["total_tiyin"].(float64))
+	if dc["pushed_stage"] != 50 || dc["check_status"] != 2 {
+		t.Fatalf("yetkazilgan buyurtma cheki 50 va yopilgan bo'lishi kerak: %+v", dc)
+	}
+	if want := fmt.Sprintf("%d.%02d", total/100, total%100); dc["payed_cash"] != want || dc["payed_card"] != "0.00" {
+		t.Fatalf("chek naqd %s bilan yopilishi kerak: naqd %v, karta %v", want, dc["payed_cash"], dc["payed_card"])
+	}
+	if got := checkSumTiyin(dc); got != total {
+		t.Fatalf("Poster chek summasi %d, OnDex jami %d", got, total)
+	}
+	w.Do(t, w.Owner, "GET", base+"/orders", nil).Expect(t, 200).JSON(t, &ol)
+	for _, it := range ol.Items {
+		if it.OrderID == dlID && (!it.Done || it.CheckStatus != 2 || it.Warning != "") {
+			t.Fatalf("panelda yopilgan chek: %+v", it)
+		}
+	}
 	w.Do(t, w.Owner, "PUT", base+"/accept-in", map[string]any{"accept_in": "poster"}).Expect(t, 204)
+}
+
+// kassaMenuMaster (ONDEXECOSY-675): "menyu OnDex'da boshqariladi".
+//   - noto'g'ri qiymat 400, ulanmagan 409, mijoz 403, A 204 va holatda ko'rinadi;
+//   - OnDex'dagi mavjud, Poster'da yo'q taomlar Poster'da yaratiladi (narx,
+//     kategoriya, stansiya); qayta sinxron - takror yaratmaydi;
+//   - Poster'da narx o'zgartirilsa OnDex narxi qaytarib yoziladi, OnDex o'zgarmaydi;
+//   - Poster'da yangi qo'shilgan taom OnDex'ga bir marta import qilinadi,
+//     keyingi Poster tahriri OnDex'ga o'tmaydi;
+//   - "poster" ga qaytarilsa avvalgidek Poster asosiy.
+func kassaMenuMaster(t *testing.T, w *World, base string) {
+	t.Helper()
+	// ONDEXECOSY-682: Poster asosiy rejimida Poster'da yo'q OnDex taomlari sanaladi.
+	var pre kassa.SyncResult
+	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &pre)
+	if pre.Unlinked == 0 || len(pre.UnlinkedNames) == 0 {
+		t.Fatalf("bog'lanmagan OnDex taomlari ko'rsatilishi kerak: %+v", pre)
+	}
+	w.Do(t, w.Owner, "PUT", base+"/menu-master", map[string]any{"menu_master": "kassa"}).Expect(t, 400)
+	w.Do(t, w.OwnerB, "PUT", base+"/menu-master", map[string]any{"menu_master": "ondex"}).Expect(t, 409)
+	w.Do(t, w.Customer, "PUT", base+"/menu-master", map[string]any{"menu_master": "ondex"}).Expect(t, 403)
+	w.Do(t, w.Owner, "PUT", base+"/menu-master", map[string]any{"menu_master": "ondex"}).Expect(t, 204)
+	var st struct {
+		Connection *kassa.Connection `json:"connection"`
+	}
+	w.Do(t, w.Owner, "GET", base, nil).Expect(t, 200).JSON(t, &st)
+	if st.Connection == nil || st.Connection.MenuMaster != kassa.MenuMasterOnDex {
+		t.Fatalf("menu_master holatda: %+v", st.Connection)
+	}
+
+	menu := func() map[string]map[string]any {
+		var list []map[string]any
+		w.Do(t, w.Owner, "GET", "/restaurants/"+RestA+"/products", nil).Expect(t, 200).JSON(t, &list)
+		out := map[string]map[string]any{}
+		for _, p := range list {
+			out[p["name"].(string)] = p
+		}
+		return out
+	}
+	before := menu()
+	var sr kassa.SyncResult
+	sr = kassa.SyncResult{} // omitempty maydonlar eski qiymatda qolmasin
+	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
+	if sr.PosterCreated == 0 || sr.PosterErrors != 0 || sr.Unlinked != 0 {
+		t.Fatalf("OnDex taomlari Poster'da yaratilishi kerak (bog'lanmagani qolmasin): %+v", sr)
+	}
+	// Har mavjud OnDex taomi Poster'da shu narx bilan bor.
+	for name, p := range before {
+		if p["available"] != true {
+			continue
+		}
+		pp := w.Poster.ProductByName(name)
+		if pp == nil {
+			t.Fatalf("%q Poster'da yaratilmadi", name)
+		}
+		spots, _ := pp["spots"].([]map[string]any)
+		if len(spots) != 1 || spots[0]["price"] != json.Number(itoa(int64(p["price_tiyin"].(float64)))) || spots[0]["visible"] != "1" {
+			t.Fatalf("%q Poster narxi/ko'rinishi: %+v, OnDex %v", name, spots, p["price_tiyin"])
+		}
+		// Stansiya faqat OnDex yaratgan/yozgan taomda (Poster'niki o'zgarmagan bo'lsa tegilmaydi).
+		if pp["category_name"] != p["category"] || (pp["workshop"] != nil && pp["workshop"] != "1") {
+			t.Fatalf("%q kategoriya/stansiya: %+v", name, pp)
+		}
+	}
+	sr = kassa.SyncResult{} // omitempty maydonlar eski qiymatda qolmasin
+	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
+	if sr.PosterCreated != 0 || sr.PosterUpdated != 0 || sr.PosterErrors != 0 {
+		t.Fatalf("qayta sinxron hech narsa yozmasligi kerak: %+v %v", sr, w.Poster.Writes)
+	}
+
+	// Poster'da narx o'zgartirildi - OnDex narxi qaytariladi.
+	w.Poster.SetPrice("Kapuchino", 9900000)
+	sr = kassa.SyncResult{} // omitempty maydonlar eski qiymatda qolmasin
+	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
+	if sr.PosterUpdated != 1 {
+		t.Fatalf("Poster tahriri qaytarilishi kerak: %+v", sr)
+	}
+	if got := menu()["Kapuchino"]["price_tiyin"]; got != before["Kapuchino"]["price_tiyin"] {
+		t.Fatalf("OnDex narxi Poster'dan o'zgarmasligi kerak: %v", got)
+	}
+	spots, _ := w.Poster.ProductByName("Kapuchino")["spots"].([]map[string]any)
+	if spots[0]["price"] != json.Number(itoa(int64(before["Kapuchino"]["price_tiyin"].(float64)))) {
+		t.Fatalf("Poster narxi OnDex'ga qaytmadi: %+v", spots)
+	}
+
+	// Poster'da yangi taom - OnDex'ga bir marta import.
+	w.Poster.AddProduct(PosterProduct("150", "Lag'mon", "Taomlar", 3000000, true))
+	sr = kassa.SyncResult{} // omitempty maydonlar eski qiymatda qolmasin
+	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
+	if sr.Created != 1 {
+		t.Fatalf("Poster'dagi yangi taom import qilinishi kerak: %+v", sr)
+	}
+	if p := menu()["Lag'mon"]; p == nil || p["price_tiyin"].(float64) != 3000000 {
+		t.Fatalf("import: %+v", p)
+	}
+	w.Poster.SetPrice("Lag'mon", 3500000)
+	sr = kassa.SyncResult{} // omitempty maydonlar eski qiymatda qolmasin
+	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
+	if p := menu()["Lag'mon"]; p["price_tiyin"].(float64) != 3000000 || sr.PosterUpdated != 1 {
+		t.Fatalf("import qilingan taomni ham OnDex boshqaradi: %+v %+v", p, sr)
+	}
+
+	w.Do(t, w.Owner, "PUT", base+"/menu-master", map[string]any{"menu_master": "poster"}).Expect(t, 204)
+}
+
+// kassaDineIn (ONDEXECOSY-679): QR stol buyurtmasi qabul qilingach Poster'da
+// shu raqamli stolga chek (serviceMode 1) ochiladi; berilgach ham stol
+// hisobi to'lanmaguncha ochiq; ofitsiant naqd yopgach chek naqd yopiladi.
+func kassaDineIn(t *testing.T, w *World, base, productID string) {
+	t.Helper()
+	ctx := context.Background()
+	svc := w.api.KassaSvc
+	tb := w.Do(t, w.Owner, "POST", "/restaurants/"+RestA+"/tables",
+		map[string]any{"label": "4", "zone": "Zal", "kind": "table", "capacity": 4}).Expect(t, 201).Map(t)
+	token, _ := tb["qr_token"].(string)
+	before := len(w.Poster.CreatedChecks())
+	w.Advance(time.Second)
+	o := w.Do(t, w.Customer, "POST", "/orders", map[string]any{
+		"items": []map[string]any{{"product_id": productID, "qty": 2}}, "table_token": token,
+		"party_size": 2, "payment_method": "cash", "idempotency_key": "e2e-kassa-dinein",
+	}).Expect(t, 201).Map(t)
+	oid, _ := o["id"].(string)
+	svc.SyncOrdersAll(ctx)
+	if c := len(w.Poster.CreatedChecks()); c != before {
+		t.Fatalf("qabul qilinmagan stol buyurtmasi chek bo'lmasligi kerak: %d", c-before)
+	}
+	w.Accept(t, oid)
+	svc.SyncOrdersAll(ctx)
+	cks := w.Poster.CreatedChecks()
+	if len(cks) != before+1 {
+		t.Fatalf("stol buyurtmasi chek bo'lishi kerak: %d", len(cks)-before)
+	}
+	ch := cks[len(cks)-1]
+	if ch["serviceMode"] != float64(1) || ch["tableId"] != float64(31) || ch["delivery"] != nil {
+		t.Fatalf("stol cheki: %+v", ch)
+	}
+	for _, to := range []string{"preparing", "ready", "served"} {
+		w.Transition(t, w.Owner, oid, to)
+	}
+	svc.SyncOrdersAll(ctx)
+	if c := w.Poster.CreatedChecks()[len(cks)-1]; c["check_status"] != 1 {
+		t.Fatalf("hisob to'lanmaguncha stol cheki ochiq qolishi kerak: %+v", c)
+	}
+	v := w.Do(t, w.Customer, "GET", "/tables/bill?token="+token, nil).Expect(t, 200).Map(t)
+	billID := v["bill"].(map[string]any)["id"].(string)
+	w.Do(t, w.Owner, "POST", "/bills/"+billID+"/close", map[string]any{"method": "cash"}).Expect(t, 200)
+	svc.SyncOrdersAll(ctx)
+	c := w.Poster.CreatedChecks()[len(cks)-1]
+	sum := checkSumTiyin(c)
+	if want := fmt.Sprintf("%d.%02d", sum/100, sum%100); c["check_status"] != 2 || c["payed_cash"] != want || c["payed_card"] != "0.00" {
+		t.Fatalf("stol cheki naqd %s bilan yopilishi kerak: %+v", want, c)
+	}
+	if total := int64(o["total_tiyin"].(float64)); sum != total {
+		t.Fatalf("stol cheki summasi %d, OnDex %d", sum, total)
+	}
+}
+
+// kassaPOSSales (ONDEXECOSY-680): kassada urilgan yopiq cheklar restoran
+// statistikasida "pos" bo'limida; OnDex buyurtmasidan ochilgan chek va
+// boshqa filial cheki kirmaydi; takror import ikki marta sanamaydi; OnDex
+// buyurtmalari ko'rsatkichlariga qo'shilmaydi.
+func kassaPOSSales(t *testing.T, w *World) {
+	t.Helper()
+	ctx := context.Background()
+	now := w.now()
+	w.Poster.AddPOSCheck("501", "1", now.Add(-time.Hour), 5000000, 0, "")
+	w.Poster.AddPOSCheck("502", "1", now.Add(-30*time.Minute), 0, 3250000, "stol 3")
+	w.Poster.AddPOSCheck("503", "1", now.Add(-20*time.Minute), 1000000, 0, "OnDex #1 | OnDex'da qabul qilingan")
+	w.Poster.AddPOSCheck("504", "2", now.Add(-10*time.Minute), 7000000, 0, "")
+	for range 2 {
+		if _, err := w.api.KassaSvc.ImportPOS(ctx, RestA); err != nil {
+			t.Fatalf("kassa sotuvlari: %v", err)
+		}
+	}
+	day := now.In(stats.Location).Format("2006-01-02")
+	var res stats.Result
+	w.Do(t, w.Owner, "GET", "/restaurants/"+RestA+"/stats?from="+day+"&to="+day, nil).Expect(t, 200).JSON(t, &res)
+	if res.POS == nil || res.POS.Checks != 2 || res.POS.RevenueTiyin != 8250000 || res.POS.CashTiyin != 5000000 ||
+		res.POS.CardTiyin != 3250000 || len(res.POS.Days) != 1 || res.POS.Days[0].Date != day {
+		t.Fatalf("statistikada kassa sotuvlari: %+v", res.POS)
+	}
+	var b stats.Result
+	w.Do(t, w.OwnerB, "GET", "/restaurants/"+RestB+"/stats?from="+day+"&to="+day, nil).Expect(t, 200).JSON(t, &b)
+	if b.POS != nil && b.POS.Checks != 0 {
+		t.Fatalf("B restoraniga A ning kassa sotuvlari tushmasligi kerak: %+v", b.POS)
+	}
 }
