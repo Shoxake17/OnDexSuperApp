@@ -423,12 +423,22 @@ func (s *Service) sendOrder(ctx context.Context, cl *poster.Client, conn *Connec
 	prods []poster.IncomingProduct, note string, direct bool) (externalID, tx string, status int, err error) {
 	if !direct {
 		req := BuildIncoming(o, conn.SpotID)
+		// Poster telefon yoki client_id talab qiladi; telefon yuborilmaydi
+		// (ONDEXECOSY-691) - umumiy "OnDex" mijozi.
+		cid, err := s.onDexClientID(ctx, cl, conn)
+		if err != nil {
+			return "", "", 0, err
+		}
+		req.ClientID, _ = strconv.Atoi(cid)
 		req.Products = prods
 		if note != "" {
 			req.Comment = appendNote(req.Comment, note)
 		}
 		res, err := cl.CreateIncomingOrder(ctx, req)
 		if err != nil {
+			if strings.Contains(strings.ToLower(err.Error()), "client") {
+				forgetOnDexClient(conn) // mijoz o'chirilgan bo'lishi mumkin
+			}
 			return "", "", 0, err
 		}
 		return res.OrderID(), "", res.StatusCode(), nil

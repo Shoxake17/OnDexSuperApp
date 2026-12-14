@@ -39,6 +39,9 @@ type FakePoster struct {
 	POSChecks []map[string]any
 	// Categories — menyu kategoriyalari (ID = indeks + 1).
 	Categories []string
+	// ClientGroups / Clients — umumiy "OnDex" mijozi uchun (ONDEXECOSY-691).
+	ClientGroups []map[string]any
+	Clients      []map[string]any
 	// Promos — clients.getPromotions javobiga qo'shimcha (params bilan, ONDEXECOSY-690).
 	Promos []map[string]any
 	// Writes — menyuga yozuvlar ("menu.createProduct Nom").
@@ -204,7 +207,7 @@ func (w *World) posterURL(t *testing.T) string {
 			_ = json.NewEncoder(rw).Encode(map[string]any{"response": f.Products})
 		case "incomingOrders.createIncomingOrder":
 			var req map[string]any
-			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil || req["spot_id"] == nil {
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil || !validIncoming(req) {
 				_ = json.NewEncoder(rw).Encode(map[string]any{"error": 32, "message": "bad request"})
 				return
 			}
@@ -252,13 +255,42 @@ func (w *World) posterURL(t *testing.T) string {
 			}
 			_ = json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"error_code": 0}})
 		default:
-			if !f.serveChecks(rw, r, method) && !f.serveMenu(rw, r, method) && !f.serveStorage(rw, r, method) {
+			if !f.serveChecks(rw, r, method) && !f.serveMenu(rw, r, method) && !f.serveStorage(rw, r, method) &&
+				!f.serveClients(rw, r, method) {
 				rw.WriteHeader(http.StatusNotFound)
 			}
 		}
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+// validIncoming — spot_id, hamda phone yoki client_id majburiy (Poster hujjati, ONDEXECOSY-691).
+func validIncoming(req map[string]any) bool {
+	return req["spot_id"] != nil && (req["client_id"] != nil || req["phone"] != nil)
+}
+
+// serveClients — umumiy "OnDex" mijozi uchun guruh/mijoz (ONDEXECOSY-691). Qulf ostida.
+func (f *FakePoster) serveClients(rw http.ResponseWriter, r *http.Request, method string) bool {
+	switch method {
+	case "clients.getGroups":
+		_ = json.NewEncoder(rw).Encode(map[string]any{"response": f.ClientGroups})
+	case "clients.createGroup":
+		_ = r.ParseForm()
+		f.ClientGroups = append(f.ClientGroups, map[string]any{"client_groups_id": "9",
+			"client_groups_name": r.PostForm.Get("client_groups_name"), "loyalty_type": r.PostForm.Get("loyalty_type"), "delete": "0"})
+		_ = json.NewEncoder(rw).Encode(map[string]any{"response": 9})
+	case "clients.getClients":
+		_ = json.NewEncoder(rw).Encode(map[string]any{"response": f.Clients})
+	case "clients.createClient":
+		_ = r.ParseForm()
+		f.Clients = append(f.Clients, map[string]any{"client_id": "77", "phone": r.PostForm.Get("phone"),
+			"client_groups_id": r.PostForm.Get("client_groups_id_client"), "delete": "0"})
+		_ = json.NewEncoder(rw).Encode(map[string]any{"response": 77})
+	default:
+		return false
+	}
+	return true
 }
 
 // serveChecks — to'g'ridan-to'g'ri cheklar (OnDex panelida qabul qilish rejimi). Qulf ostida.

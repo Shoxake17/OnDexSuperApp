@@ -177,10 +177,21 @@ func kassaOrders(t *testing.T, w *World, base, productID string) {
 		t.Fatalf("bitta buyurtma bir marta tushishi kerak: %d", len(in))
 	}
 	// ONDEXECOSY-691: mijoz ismi/telefoni Poster'ga yuborilmaydi.
-	for _, k := range []string{"phone", "first_name", "last_name", "email", "client_id"} {
+	for _, k := range []string{"phone", "first_name", "last_name", "email"} {
 		if v, ok := in[0][k]; ok {
 			t.Fatalf("Poster'ga mijoz ma'lumoti ketdi: %s=%v", k, v)
 		}
+	}
+	// Poster phone yoki client_id talab qiladi: umumiy "OnDex mijozi"
+	// telefonsiz yaratiladi va 0% li guruhga tushadi.
+	if fmt.Sprint(in[0]["client_id"]) != "77" {
+		t.Fatalf("umumiy OnDex mijozi client_id kutilgan: %v", in[0]["client_id"])
+	}
+	if cls := w.Poster.Clients; len(cls) != 1 || cls[0]["phone"] != "" {
+		t.Fatalf("bitta telefonsiz umumiy mijoz bo'lishi kerak: %v", cls)
+	}
+	if gs := w.Poster.ClientGroups; len(gs) != 1 || gs[0]["loyalty_type"] != "2" {
+		t.Fatalf("0%% li chegirma guruhi kutilgan: %v", gs)
 	}
 	prods, _ := in[0]["products"].([]any)
 	if in[0]["spot_id"] != "1" || len(prods) != 1 {

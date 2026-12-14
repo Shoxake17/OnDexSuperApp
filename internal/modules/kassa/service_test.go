@@ -120,9 +120,16 @@ func (f *fakePoster) server(t *testing.T) string {
 				{"spot_id": "1", "spot_name": "Markaz"}, {"spot_id": "2", "spot_name": "Chilonzor"}}})
 		case "/menu.getProducts":
 			_ = json.NewEncoder(w).Encode(map[string]any{"response": f.products})
+		case "/clients.getGroups", "/clients.getClients":
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": []any{}})
+		case "/clients.createGroup":
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": 7})
+		case "/clients.createClient":
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": 42})
 		case "/incomingOrders.createIncomingOrder":
 			var req poster.IncomingOrderRequest
-			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil {
+			// Poster: phone yoki client_id majburiy (ONDEXECOSY-691).
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil || (req.ClientID == 0 && req.Phone == "") {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}

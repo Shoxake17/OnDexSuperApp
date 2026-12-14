@@ -483,6 +483,7 @@ type Payment struct {
 // IncomingOrderRequest — incomingOrders.createIncomingOrder tanasi.
 type IncomingOrderRequest struct {
 	SpotID        string            `json:"spot_id"`
+	ClientID      int               `json:"client_id,omitempty"` // umumiy "OnDex" mijozi (clients.go)
 	Phone         string            `json:"phone,omitempty"`
 	FirstName     string            `json:"first_name,omitempty"`
 	ClientAddress *ClientAddress    `json:"client_address,omitempty"`
