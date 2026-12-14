@@ -66,6 +66,13 @@ type Connection struct {
 	// yoki AcceptInOnDex. Faqat SetAcceptIn bilan o'zgaradi (qayta ulash
 	// tanlovni o'chirmaydi).
 	AcceptIn string `json:"accept_in"`
+	// AppLinked — ulanish OnDex Poster ilovasi orqali (OAuth): webhook'lar
+	// keladi, o'zgarishlar darhol. false - shaxsiy token, faqat davriy.
+	AppLinked bool `json:"app_linked"`
+	// AccountLogin — Poster akkaunt logini (OAuth'da keladi). Sir emas.
+	AccountLogin string `json:"account_login,omitempty"`
+	// LastWebhookAt — oxirgi webhook voqeasi ishlangan vaqt.
+	LastWebhookAt time.Time `json:"last_webhook_at,omitzero"`
 }
 
 // Menyu manbai (ONDEXECOSY-675).
@@ -223,6 +230,16 @@ type Store interface {
 	// OpenOrderPushes — yuborilgan, lekin Poster'da hali yakunlanmagan
 	// (yangi/noma'lum holatdagi) buyurtmalar, since dan keyin yaratilgan.
 	OpenOrderPushes(ctx context.Context, restaurantID, provider string, since time.Time) ([]OrderPush, error)
+
+	// SaveWebhookEvent — voqeani navbatga yozadi; takror bo'lsa false.
+	SaveWebhookEvent(ctx context.Context, ev WebhookEvent) (bool, error)
+	// PendingWebhookEvents — hali ishlanmagan voqealar (eskisi birinchi).
+	PendingWebhookEvents(ctx context.Context, limit int) ([]WebhookEvent, error)
+	MarkWebhookEvents(ctx context.Context, ids []int64, at time.Time) error
+	// PruneWebhookEvents — before dan oldin ishlangan voqealarni o'chiradi.
+	PruneWebhookEvents(ctx context.Context, before time.Time) error
+	// TouchWebhook — ulanishning oxirgi webhook vaqti.
+	TouchWebhook(ctx context.Context, restaurantID, provider string, at time.Time) error
 }
 
 var (

@@ -15,10 +15,14 @@ type MemStore struct {
 	photos map[string]map[string]Photo
 	pushes map[string]OrderPush // provider\x00orderID
 	pos    map[string]POSSale   // restaurant\x00provider\x00transaction
+	events []WebhookEvent
+	seenEv map[string]bool
+	evDone map[int64]time.Time
 }
 
 func NewMemStore() *MemStore {
-	return &MemStore{conns: map[string]Connection{}, maps: map[string]map[string]string{}, photos: map[string]map[string]Photo{}, pushes: map[string]OrderPush{}, pos: map[string]POSSale{}}
+	return &MemStore{conns: map[string]Connection{}, maps: map[string]map[string]string{}, photos: map[string]map[string]Photo{}, pushes: map[string]OrderPush{}, pos: map[string]POSSale{},
+		seenEv: map[string]bool{}, evDone: map[int64]time.Time{}}
 }
 
 func key(restaurantID, provider string) string { return restaurantID + "\x00" + provider }
@@ -49,6 +53,9 @@ func (m *MemStore) SaveConnection(_ context.Context, c Connection) error {
 	}
 	if old, ok := m.conns[k]; ok && !old.OrdersFrom.IsZero() {
 		c.OrdersFrom = old.OrdersFrom // bir marta yoziladi (pgstore bilan bir xil)
+	}
+	if old, ok := m.conns[k]; ok {
+		c.LastWebhookAt = old.LastWebhookAt // faqat TouchWebhook o'zgartiradi
 	}
 	m.conns[k] = c
 	return nil
@@ -230,4 +237,57 @@ func (m *MemStore) LatestPOSSale(_ context.Context, restaurantID, provider strin
 		}
 	}
 	return at, nil
+}
+
+// ── Poster webhook voqealari ────────────────────────────────────────────
+
+func (m *MemStore) SaveWebhookEvent(_ context.Context, ev WebhookEvent) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := ev.AccountNumber + "\x00" + ev.Object + "\x00" + ev.ObjectID + "\x00" + ev.Action + "\x00" + ev.SentAt.UTC().String()
+	if m.seenEv[k] {
+		return false, nil
+	}
+	m.seenEv[k] = true
+	ev.ID = int64(len(m.events) + 1)
+	m.events = append(m.events, ev)
+	return true, nil
+}
+
+func (m *MemStore) PendingWebhookEvents(_ context.Context, limit int) ([]WebhookEvent, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []WebhookEvent
+	for _, e := range m.events {
+		if _, done := m.evDone[e.ID]; done {
+			continue
+		}
+		out = append(out, e)
+		if len(out) >= limit {
+			break
+		}
+	}
+	return out, nil
+}
+
+func (m *MemStore) MarkWebhookEvents(_ context.Context, ids []int64, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, id := range ids {
+		m.evDone[id] = at
+	}
+	return nil
+}
+
+func (m *MemStore) PruneWebhookEvents(context.Context, time.Time) error { return nil }
+
+func (m *MemStore) TouchWebhook(_ context.Context, restaurantID, provider string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := key(restaurantID, provider)
+	if c, ok := m.conns[k]; ok {
+		c.LastWebhookAt = at
+		m.conns[k] = c
+	}
+	return nil
 }

@@ -48,6 +48,8 @@ type Deps struct {
 	// TZ — Poster akkaunti vaqt zonasi (sana filtrlari uchun). nil = UTC+5.
 	TZ  *time.Location
 	Now func() time.Time
+	// App — OnDex'ning Poster ilovasi (OAuth + webhook). nil = o'chiq.
+	App *PosterApp
 }
 
 // Service — kassa integratsiyasi mantiqi.
@@ -56,13 +58,17 @@ type Service struct {
 	// syncMu — bitta restoranda bir vaqtda faqat bitta import (ikki marta
 	// bosilsa taomlar ikki nusxada yaratilmasin).
 	syncMu sync.Map // restaurantID -> *sync.Mutex
+	// wake — yangi webhook voqeasi keldi (RunWebhooks'ni uyg'otadi).
+	wake chan struct{}
+	// webhookMenu — restaurantID -> webhook sababli oxirgi menyu sinxroni.
+	webhookMenu sync.Map
 }
 
 func New(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Service{d: d}
+	return &Service{d: d, wake: make(chan struct{}, 1)}
 }
 
 // Available — restoran ulana oladimi (shifrlash kaliti sozlanganmi).
