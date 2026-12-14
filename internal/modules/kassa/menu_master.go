@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sort"
 	"strings"
 
 	"chustapp/internal/modules/kassa/poster"
@@ -290,4 +291,32 @@ func ProductWriteFor(p CatalogProduct, spotID string, spots []string, prices map
 	}
 	w.Price[spotID], w.Visible[spotID] = p.PriceTiyin, p.Available
 	return w
+}
+
+// markUnlinked (ONDEXECOSY-682) — sotuvdagi, Poster'ga bog'lanmagan OnDex
+// taomlarini sanaydi (panelda ogohlantirish). Xato sinxronni to'xtatmaydi.
+func (s *Service) markUnlinked(ctx context.Context, restaurantID string, res *SyncResult) {
+	known, err := s.d.Store.ProductMap(ctx, restaurantID, ProviderPoster)
+	if err != nil {
+		return
+	}
+	linked := map[string]bool{}
+	for _, pid := range known {
+		linked[pid] = true
+	}
+	list, err := s.d.Menu.List(ctx, restaurantID)
+	if err != nil {
+		slog.Warn("kassa: OnDex menyusi o'qilmadi", "restaurant", restaurantID, "err", err)
+		return
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	for _, p := range list {
+		if !p.Available || linked[p.ID] {
+			continue
+		}
+		res.Unlinked++
+		if len(res.UnlinkedNames) < 20 {
+			res.UnlinkedNames = append(res.UnlinkedNames, p.Name)
+		}
+	}
 }

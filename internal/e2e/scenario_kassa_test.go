@@ -370,6 +370,12 @@ func kassaAcceptInOnDex(t *testing.T, w *World, base, productID string) {
 //   - "poster" ga qaytarilsa avvalgidek Poster asosiy.
 func kassaMenuMaster(t *testing.T, w *World, base string) {
 	t.Helper()
+	// ONDEXECOSY-682: Poster asosiy rejimida Poster'da yo'q OnDex taomlari sanaladi.
+	var pre kassa.SyncResult
+	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &pre)
+	if pre.Unlinked == 0 || len(pre.UnlinkedNames) == 0 {
+		t.Fatalf("bog'lanmagan OnDex taomlari ko'rsatilishi kerak: %+v", pre)
+	}
 	w.Do(t, w.Owner, "PUT", base+"/menu-master", map[string]any{"menu_master": "kassa"}).Expect(t, 400)
 	w.Do(t, w.OwnerB, "PUT", base+"/menu-master", map[string]any{"menu_master": "ondex"}).Expect(t, 409)
 	w.Do(t, w.Customer, "PUT", base+"/menu-master", map[string]any{"menu_master": "ondex"}).Expect(t, 403)
@@ -395,8 +401,8 @@ func kassaMenuMaster(t *testing.T, w *World, base string) {
 	var sr kassa.SyncResult
 	sr = kassa.SyncResult{} // omitempty maydonlar eski qiymatda qolmasin
 	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
-	if sr.PosterCreated == 0 || sr.PosterErrors != 0 {
-		t.Fatalf("OnDex taomlari Poster'da yaratilishi kerak: %+v", sr)
+	if sr.PosterCreated == 0 || sr.PosterErrors != 0 || sr.Unlinked != 0 {
+		t.Fatalf("OnDex taomlari Poster'da yaratilishi kerak (bog'lanmagani qolmasin): %+v", sr)
 	}
 	// Har mavjud OnDex taomi Poster'da shu narx bilan bor.
 	for name, p := range before {

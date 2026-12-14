@@ -520,6 +520,18 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
             style: TextStyle(color: theme.colorScheme.error),
           ),
         ],
+        if (((last['unlinked'] as num?) ?? 0) > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Poster\'da yo\'q ${last['unlinked']} ta taom: '
+            '${((last['unlinked_names'] as List?) ?? const []).join(', ')}'
+            '${((last['unlinked'] as num?) ?? 0) > 20 ? ' va boshqalar' : ''}. '
+            'Ularning buyurtmasi Poster chekiga tushmaydi (faqat izohda yoziladi). '
+            'Yechim: pastda "OnDex\'da" ni tanlang (taomlar Poster\'ga o\'zi qo\'shiladi), '
+            'yoki ularni Poster\'da qo\'shing, ortiqcha nusxasini OnDex\'da o\'chiring.',
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+        ],
         const SizedBox(height: 16),
         Wrap(
           spacing: 12,

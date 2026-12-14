@@ -105,6 +105,11 @@ type SyncResult struct {
 	PosterErrors  int `json:"poster_errors,omitempty"`
 	// Duplicates — OnDex'da bir xil nomli ikkinchi taom (Poster'ga yuborilmaydi).
 	Duplicates int `json:"duplicates,omitempty"`
+	// Unlinked — OnDex'da sotuvda turgan, lekin Poster'ga bog'lanmagan taomlar
+	// (ONDEXECOSY-682): ularning buyurtmasi Poster chekiga tushmaydi.
+	// UnlinkedNames - ko'pi bilan 20 ta nom.
+	Unlinked      int      `json:"unlinked,omitempty"`
+	UnlinkedNames []string `json:"unlinked_names,omitempty"`
 }
 
 // MenuItem — kassadan kelgan bitta taom (provayderdan mustaqil).

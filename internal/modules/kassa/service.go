@@ -187,6 +187,9 @@ func (s *Service) SyncMenu(ctx context.Context, restaurantID string) (*SyncResul
 	} else {
 		res, err = s.apply(ctx, restaurantID, conn.SpotID, products)
 	}
+	if err == nil {
+		s.markUnlinked(ctx, restaurantID, res)
+	}
 	s.recordSync(ctx, conn, res, err)
 	if err != nil {
 		return nil, err
