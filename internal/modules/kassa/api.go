@@ -59,11 +59,25 @@ type Connection struct {
 	// OrdersFrom — buyurtmalarni Poster'ga yuborish shu vaqtdan boshlangan
 	// (flag yoqilgan birinchi aylanish). Undan oldingi buyurtmalar yuborilmaydi.
 	OrdersFrom time.Time `json:"-"`
+	// MenuMaster — menyu qayerda boshqariladi: MenuMasterPoster (standart)
+	// yoki MenuMasterOnDex. Faqat SetMenuMaster bilan o'zgaradi.
+	MenuMaster string `json:"menu_master"`
 	// AcceptIn — buyurtma qayerda qabul qilinadi: AcceptInPoster (standart)
 	// yoki AcceptInOnDex. Faqat SetAcceptIn bilan o'zgaradi (qayta ulash
 	// tanlovni o'chirmaydi).
 	AcceptIn string `json:"accept_in"`
 }
+
+// Menyu manbai (ONDEXECOSY-675).
+const (
+	// MenuMasterPoster — Poster asosiy: menyu Poster'dan OnDex'ga ko'chadi
+	// (nom, narx, kategoriya, mavjudlik, rasm).
+	MenuMasterPoster = "poster"
+	// MenuMasterOnDex — OnDex asosiy: OnDex taomlari Poster'da yaratiladi va
+	// yangilanadi; Poster'dagi tahrir qaytariladi. Poster'da yangi qo'shilgan
+	// taom OnDex'ga BIR MARTA import qilinadi, keyin uni ham OnDex boshqaradi.
+	MenuMasterOnDex = "ondex"
+)
 
 // Buyurtma qabul qilinadigan joy (ONDEXECOSY-673).
 const (
@@ -84,6 +98,13 @@ type SyncResult struct {
 	Skipped     int `json:"skipped"`
 	// ImageErrors — rasmi ko'chirilmagan taomlar (keyingi sinxronda qayta urinadi).
 	ImageErrors int `json:"image_errors,omitempty"`
+	// OnDex asosiy rejimi: Poster'da yaratilgan / yangilangan taomlar va
+	// yozib bo'lmaganlari (sababi LastError emas - log va keyingi aylanish).
+	PosterCreated int `json:"poster_created,omitempty"`
+	PosterUpdated int `json:"poster_updated,omitempty"`
+	PosterErrors  int `json:"poster_errors,omitempty"`
+	// Duplicates — OnDex'da bir xil nomli ikkinchi taom (Poster'ga yuborilmaydi).
+	Duplicates int `json:"duplicates,omitempty"`
 }
 
 // MenuItem — kassadan kelgan bitta taom (provayderdan mustaqil).
@@ -113,6 +134,8 @@ type Menu interface {
 	Product(ctx context.Context, restaurantID, productID string) (*CatalogProduct, error)
 	// SaveProduct — yangi (ID bo'sh) yoki mavjud taomni saqlaydi, ID qaytaradi.
 	SaveProduct(ctx context.Context, restaurantID string, p CatalogProduct) (string, error)
+	// List — restoranning barcha taomlari (OnDex asosiy rejimi uchun).
+	List(ctx context.Context, restaurantID string) ([]CatalogProduct, error)
 	// FindByName — restoranning shu nomli taomi (katta-kichik harf va chetdagi
 	// bo'shliqlar farqsiz). Yo'q bo'lsa ErrNotFound. Birinchi importda
 	// mavjud taomni dublikat qilmasdan bog'lash uchun.
@@ -154,6 +177,8 @@ type Store interface {
 	Connections(ctx context.Context, provider string) ([]Connection, error)
 	// SetAcceptIn — buyurtma qabul qilinadigan joy (ulanish yo'q bo'lsa ErrNotFound).
 	SetAcceptIn(ctx context.Context, restaurantID, provider, acceptIn string) error
+	// SetMenuMaster — menyu manbai (ulanish yo'q bo'lsa ErrNotFound).
+	SetMenuMaster(ctx context.Context, restaurantID, provider, menuMaster string) error
 
 	// ClaimOrderPush — yangi yuborish yozuvini qo'shadi; allaqachon bo'lsa
 	// false (ikki aylanish bitta buyurtmani ikki marta yubormasin).

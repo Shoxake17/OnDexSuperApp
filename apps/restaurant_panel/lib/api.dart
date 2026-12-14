@@ -107,6 +107,11 @@ class RestaurantApi extends ApiClient {
         await send('GET', '/v2/kassa/poster/orders') as Map,
       );
 
+  /// Menyu qayerda boshqariladi: 'poster' (Poster asosiy) yoki 'ondex'
+  /// (OnDex taomlari Poster'da yaratiladi/yangilanadi, Poster tahriri qaytariladi).
+  Future<void> posterSetMenuMaster(String master) =>
+      send('PUT', '/v2/kassa/poster/menu-master', {'menu_master': master});
+
   /// Buyurtma qayerda qabul qilinadi: 'poster' (kassir Poster'da) yoki
   /// 'ondex' (OnDex panelida qabul qilinganda Poster'da tayyor chek ochiladi).
   Future<void> posterSetAcceptIn(String acceptIn) =>

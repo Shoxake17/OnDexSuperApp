@@ -256,6 +256,8 @@ type Product struct {
 	Spots        []SpotPrice `json:"spots"`
 	// Price — ba'zi mahsulotlarda filial -> narx xaritasi ham keladi.
 	Price map[string]flexString `json:"price"`
+	// Workshop — stansiya (sex) ID'si; tahrirda saqlanadi (kafe akkauntida majburiy).
+	Workshop flexString `json:"workshop"`
 }
 
 // Products — menu.getProducts (taomlar va mahsulotlar).
@@ -651,4 +653,128 @@ func (c *Client) RemoveTransaction(ctx context.Context, tabletID, transactionID 
 		return &APIError{Method: "transactions.removeTransaction", Message: "err_code " + string(out.ErrCode)}
 	}
 	return nil
+}
+
+// ── Menyuni yozish (OnDex asosiy rejimi, ONDEXECOSY-675) ───────────────
+// Hujjat: dev.joinposter.com/docs/v3/web/menu/{createProduct,updateProduct,
+// getCategories,createCategory,getWorkshops} (2026-12-14 da o'qilgan).
+// Narx - kichik birlikda (tiyin), getProducts bilan bir xil.
+
+// Category — menyu kategoriyasi.
+type Category struct {
+	ID   flexString `json:"category_id"`
+	Name string     `json:"category_name"`
+}
+
+// Categories — menu.getCategories.
+func (c *Client) Categories(ctx context.Context) ([]Category, error) {
+	var out []Category
+	if err := c.get(ctx, "menu.getCategories", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// CreateCategory — menu.createCategory, yangi kategoriya ID'si.
+func (c *Client) CreateCategory(ctx context.Context, name string) (string, error) {
+	form := url.Values{}
+	form.Set("category_name", name)
+	var out flexString
+	if err := c.postForm(ctx, "menu.createCategory", form, &out); err != nil {
+		return "", err
+	}
+	if out == "" || out == "0" {
+		return "", fmt.Errorf("%w: menu.createCategory: ID yo'q", ErrUpstream)
+	}
+	return string(out), nil
+}
+
+// Workshop — stansiya (sex).
+type Workshop struct {
+	ID      flexString `json:"workshop_id"`
+	Deleted flexString `json:"delete"`
+}
+
+// FirstWorkshop — o'chirilmagan birinchi stansiya ("" - yo'q).
+func (c *Client) FirstWorkshop(ctx context.Context) (string, error) {
+	var out []Workshop
+	if err := c.get(ctx, "menu.getWorkshops", nil, &out); err != nil {
+		return "", err
+	}
+	for _, w := range out {
+		if string(w.Deleted) != "1" && w.ID != "" {
+			return string(w.ID), nil
+		}
+	}
+	return "", nil
+}
+
+// ProductWrite — menu.createProduct / menu.updateProduct maydonlari.
+// Narx va ko'rinish HAR filial uchun alohida (different_spots_prices=1):
+// boshqa filiallarning qiymati chaqiruvchi tomonidan saqlab beriladi.
+type ProductWrite struct {
+	ID         string // bo'sh = yaratish
+	Name       string
+	CategoryID string
+	Workshop   string
+	Price      map[string]int64 // filial -> tiyin
+	Visible    map[string]bool  // filial -> kassada ko'rinadimi
+}
+
+func (w ProductWrite) form() url.Values {
+	f := url.Values{}
+	if w.ID != "" {
+		f.Set("id", w.ID)
+	}
+	f.Set("product_name", w.Name)
+	f.Set("menu_category_id", w.CategoryID)
+	if w.Workshop != "" {
+		f.Set("workshop", w.Workshop)
+	}
+	f.Set("weight_flag", "0")
+	f.Set("modifications", "0")
+	f.Set("different_spots_prices", "1")
+	for spot, price := range w.Price {
+		f.Set("price["+spot+"]", strconv.FormatInt(price, 10))
+		v := "0"
+		if w.Visible[spot] {
+			v = "1"
+		}
+		f.Set("visible["+spot+"]", v)
+	}
+	return f
+}
+
+// CreateProduct — menu.createProduct, yangi mahsulot ID'si.
+func (c *Client) CreateProduct(ctx context.Context, w ProductWrite) (string, error) {
+	var out flexString
+	if err := c.postForm(ctx, "menu.createProduct", w.form(), &out); err != nil {
+		return "", err
+	}
+	if out == "" || out == "0" {
+		return "", fmt.Errorf("%w: menu.createProduct: ID yo'q", ErrUpstream)
+	}
+	return string(out), nil
+}
+
+// UpdateProduct — menu.updateProduct.
+func (c *Client) UpdateProduct(ctx context.Context, w ProductWrite) error {
+	if w.ID == "" {
+		return errors.New("poster: updateProduct uchun ID shart")
+	}
+	return c.postForm(ctx, "menu.updateProduct", w.form(), nil)
+}
+
+// SpotState — mahsulotning hamma filiallardagi narx/ko'rinishi (tahrirda
+// boshqa filiallar o'zgarmasin).
+func (p Product) SpotState() (map[string]int64, map[string]bool) {
+	price, vis := map[string]int64{}, map[string]bool{}
+	for _, s := range p.Spots {
+		n, err := strconv.ParseInt(string(s.Price), 10, 64)
+		if err != nil {
+			continue
+		}
+		price[string(s.SpotID)], vis[string(s.SpotID)] = n, string(s.Visible) != "0"
+	}
+	return price, vis
 }

@@ -64,6 +64,21 @@ func (m kassaMenu) SaveProduct(ctx context.Context, restaurantID string, in kass
 	return p.ID, nil
 }
 
+func (m kassaMenu) List(ctx context.Context, restaurantID string) ([]kassa.CatalogProduct, error) {
+	list, err := m.s.CatalogRepo.ListProducts(ctx, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]kassa.CatalogProduct, 0, len(list))
+	for _, p := range list {
+		if p.RestaurantID == restaurantID {
+			out = append(out, kassa.CatalogProduct{ID: p.ID, Name: p.Name, Category: p.Category, PriceTiyin: p.PriceTiyin,
+				ImageURL: p.ImageURL, Available: p.Available})
+		}
+	}
+	return out, nil
+}
+
 func (m kassaMenu) FindByName(ctx context.Context, restaurantID, name string) (*kassa.CatalogProduct, error) {
 	list, err := m.s.CatalogRepo.ListProducts(ctx, restaurantID)
 	if err != nil {

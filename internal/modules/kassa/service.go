@@ -173,13 +173,19 @@ func (s *Service) SyncMenu(ctx context.Context, restaurantID string) (*SyncResul
 		slog.Error("kassa: tokenni ochib bo'lmadi", "restaurant", restaurantID, "err", err)
 		return nil, ErrUnavailable
 	}
-	products, err := poster.New(s.d.PosterBaseURL, token).Products(ctx)
+	cl := poster.New(s.d.PosterBaseURL, token)
+	products, err := cl.Products(ctx)
 	if err != nil {
 		perr := mapPosterErr(err)
 		s.recordSync(ctx, conn, nil, perr)
 		return nil, perr
 	}
-	res, err := s.apply(ctx, restaurantID, conn.SpotID, products)
+	var res *SyncResult
+	if conn.MenuMaster == MenuMasterOnDex {
+		res, err = s.applyOnDexMaster(ctx, cl, conn, products)
+	} else {
+		res, err = s.apply(ctx, restaurantID, conn.SpotID, products)
+	}
 	s.recordSync(ctx, conn, res, err)
 	if err != nil {
 		return nil, err

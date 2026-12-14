@@ -145,6 +145,21 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
     }
   }
 
+  Future<void> _setMenuMaster(String master) async {
+    setState(() => _busy = true);
+    try {
+      await api.posterSetMenuMaster(master);
+      _snack(master == 'ondex'
+          ? 'Menyu endi OnDex\'da boshqariladi - taomlar Poster\'ga o\'zi o\'tadi'
+          : 'Menyu endi Poster\'da boshqariladi');
+      await _load();
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _setAcceptIn(String mode) async {
     setState(() => _busy = true);
     try {
@@ -528,17 +543,69 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        Text(
-          'Menyu Poster\'dan avtomatik yangilanib turadi: narx, nom, turkum, rasm va '
-          'ko\'rinish Poster\'dan olinadi. Poster\'da yashirilgan yoki o\'chirilgan taom '
-          'OnDex\'da "mavjud emas" bo\'ladi. OnDex\'da o\'zingiz qo\'ygan rasmlar saqlanadi. '
-          '"Hozir yangilash" — kutmasdan darhol yangilash uchun.',
-          style: theme.textTheme.bodySmall,
+        const SizedBox(height: 16),
+        Text('Menyu qayerda boshqariladi?', style: theme.textTheme.labelLarge),
+        const SizedBox(height: 8),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(
+              value: 'ondex',
+              icon: Icon(Icons.storefront_rounded),
+              label: Text('OnDex\'da'),
+            ),
+            ButtonSegment(
+              value: 'poster',
+              icon: Icon(Icons.point_of_sale_rounded),
+              label: Text('Poster\'da'),
+            ),
+          ],
+          selected: {_menuMaster(c)},
+          onSelectionChanged: _busy
+              ? null
+              : (s) {
+                  if (s.first != _menuMaster(c)) _setMenuMaster(s.first);
+                },
         ),
+        const SizedBox(height: 8),
+        if (_menuMaster(c) == 'ondex') ...[
+          if (((last['poster_created'] as num?) ?? 0) > 0 ||
+              ((last['poster_updated'] as num?) ?? 0) > 0 ||
+              ((last['poster_errors'] as num?) ?? 0) > 0)
+            _row(
+              'Poster\'ga',
+              '${last['poster_created'] ?? 0} yaratildi, '
+                  '${last['poster_updated'] ?? 0} yangilandi'
+                  '${((last['poster_errors'] as num?) ?? 0) > 0 ? ', ${last['poster_errors']} ta yozilmadi (keyingi sinxronda qayta)' : ''}',
+            ),
+          if (((last['duplicates'] as num?) ?? 0) > 0)
+            Text(
+              'OnDex menyusida bir xil nomli ${last['duplicates']} ta taom bor - ular Poster\'ga '
+              'yuborilmadi. Ortiqcha nusxani o\'chiring yoki nomini o\'zgartiring.',
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          Text(
+            'Menyuni OnDex\'da boshqarasiz: yangi taom, narx, nom, turkum va mavjudlik har '
+            '$every daqiqada Poster\'ga o\'zi o\'tadi. Poster\'da qilingan o\'zgarish qaytariladi '
+            '(OnDex qiymati yoziladi). Poster\'da yangi qo\'shilgan taom OnDex\'ga bir marta '
+            'olinadi, keyin uni ham OnDex boshqaradi. Poster\'da hech narsa o\'chirilmaydi - '
+            'faqat yashiriladi. Rasmlar Poster\'ga o\'tmaydi.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ] else
+          Text(
+            'Menyu Poster\'dan avtomatik yangilanib turadi: narx, nom, turkum, rasm va '
+            'ko\'rinish Poster\'dan olinadi. Poster\'da yashirilgan yoki o\'chirilgan taom '
+            'OnDex\'da "mavjud emas" bo\'ladi. OnDex\'da o\'zingiz qo\'ygan rasmlar saqlanadi. '
+            '"Hozir yangilash" — kutmasdan darhol yangilash uchun.',
+            style: theme.textTheme.bodySmall,
+          ),
       ],
     );
   }
+
+  /// Ulanishdagi menyu manbai (server standarti - 'poster').
+  static String _menuMaster(Map<String, dynamic> c) =>
+      c['menu_master'] == 'ondex' ? 'ondex' : 'poster';
 
   Widget _row(String k, String v) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),

@@ -26,9 +26,47 @@ type FakePoster struct {
 	Calls    map[string]int
 	// Incoming — Poster'ga tushgan onlayn buyurtmalar (so'rov tanasi + holat).
 	Incoming []map[string]any
+	// Categories — menyu kategoriyalari (ID = indeks + 1).
+	Categories []string
+	// Writes — menyuga yozuvlar ("menu.createProduct Nom").
+	Writes []string
 	// Checks — POST /api/orders bilan to'g'ridan-to'g'ri ochilgan cheklar
 	// (OnDex panelida qabul qilish rejimi).
 	Checks []map[string]any
+}
+
+// ProductByName — Poster menyusidagi taom (nusxa; yo'q bo'lsa nil).
+func (f *FakePoster) ProductByName(name string) map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, p := range f.Products {
+		if p["product_name"] == name {
+			cp := map[string]any{}
+			for k, v := range p {
+				cp[k] = v
+			}
+			return cp
+		}
+	}
+	return nil
+}
+
+// SetPrice — Poster'da kimdir narxni o'zgartirdi (1-filial).
+func (f *FakePoster) SetPrice(name string, tiyin int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, p := range f.Products {
+		if p["product_name"] == name {
+			p["spots"] = []map[string]any{{"spot_id": "1", "price": json.Number(itoa(tiyin)), "visible": "1"}}
+		}
+	}
+}
+
+// AddProduct — Poster'da yangi taom qo'shildi.
+func (f *FakePoster) AddProduct(p map[string]any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Products = append(f.Products, p)
 }
 
 // CreatedChecks — to'g'ridan-to'g'ri ochilgan cheklar nusxasi.
@@ -163,7 +201,7 @@ func (w *World) posterURL(t *testing.T) string {
 			}
 			_ = json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"error_code": 0}})
 		default:
-			if !f.serveChecks(rw, r, method) {
+			if !f.serveChecks(rw, r, method) && !f.serveMenu(rw, r, method) {
 				rw.WriteHeader(http.StatusNotFound)
 			}
 		}
@@ -205,6 +243,62 @@ func (f *FakePoster) serveChecks(rw http.ResponseWriter, r *http.Request, method
 			}
 		}
 		_ = json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"err_code": 0}})
+	default:
+		return false
+	}
+	return true
+}
+
+// serveMenu — menyuni yozish (OnDex asosiy rejimi). Qulf ostida.
+func (f *FakePoster) serveMenu(rw http.ResponseWriter, r *http.Request, method string) bool {
+	enc := json.NewEncoder(rw)
+	switch method {
+	case "menu.getCategories":
+		out := []map[string]any{}
+		for i, c := range f.Categories {
+			out = append(out, map[string]any{"category_id": itoa(int64(i + 1)), "category_name": c})
+		}
+		_ = enc.Encode(map[string]any{"response": out})
+	case "menu.createCategory":
+		if r.ParseForm() != nil || r.PostForm.Get("category_name") == "" {
+			_ = enc.Encode(map[string]any{"error": 32, "message": "category_name is empty"})
+			return true
+		}
+		f.Categories = append(f.Categories, r.PostForm.Get("category_name"))
+		_ = enc.Encode(map[string]any{"response": len(f.Categories)})
+	case "menu.getWorkshops":
+		_ = enc.Encode(map[string]any{"response": []map[string]any{{"workshop_id": "1", "workshop_name": "Oshxona", "delete": "0"}}})
+	case "menu.createProduct", "menu.updateProduct":
+		if r.ParseForm() != nil || r.PostForm.Get("product_name") == "" || r.PostForm.Get("workshop") == "" ||
+			r.PostForm.Get("different_spots_prices") != "1" || r.PostForm.Get("price[1]") == "" {
+			_ = enc.Encode(map[string]any{"error": 32, "message": "bad product"})
+			return true
+		}
+		cat := ""
+		if n, _ := strconv.Atoi(r.PostForm.Get("menu_category_id")); n > 0 && n <= len(f.Categories) {
+			cat = f.Categories[n-1]
+		}
+		p := map[string]any{
+			"product_name": r.PostForm.Get("product_name"), "category_name": cat, "hidden": "0", "type": "2",
+			"workshop": r.PostForm.Get("workshop"),
+			"spots":    []map[string]any{{"spot_id": "1", "price": json.Number(r.PostForm.Get("price[1]")), "visible": r.PostForm.Get("visible[1]")}},
+		}
+		f.Writes = append(f.Writes, method+" "+r.PostForm.Get("product_name"))
+		if method == "menu.createProduct" {
+			id := itoa(int64(200 + len(f.Products)))
+			p["product_id"] = id
+			f.Products = append(f.Products, p)
+			n, _ := strconv.Atoi(id)
+			_ = enc.Encode(map[string]any{"response": n})
+			return true
+		}
+		for i, old := range f.Products {
+			if old["product_id"] == r.PostForm.Get("id") {
+				p["product_id"] = old["product_id"]
+				f.Products[i] = p
+			}
+		}
+		_ = enc.Encode(map[string]any{"response": map[string]any{"err_code": 0}})
 	default:
 		return false
 	}

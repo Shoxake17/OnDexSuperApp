@@ -16,14 +16,14 @@ type PGStore struct{ pool *pgxpool.Pool }
 func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
 
 const connCols = `restaurant_id, business_id, provider, account, token_enc, token_masked, spot_id, spot_name,
-	last_sync_at, last_error, last_sync, created_at, updated_at, orders_from, accept_in`
+	last_sync_at, last_error, last_sync, created_at, updated_at, orders_from, accept_in, menu_master`
 
 func scanConn(row pgx.Row) (*Connection, error) {
 	var c Connection
 	var last []byte
 	var lastAt, ordersFrom *time.Time
 	err := row.Scan(&c.RestaurantID, &c.BusinessID, &c.Provider, &c.Account, &c.TokenEnc, &c.TokenMasked,
-		&c.SpotID, &c.SpotName, &lastAt, &c.LastError, &last, &c.CreatedAt, &c.UpdatedAt, &ordersFrom, &c.AcceptIn)
+		&c.SpotID, &c.SpotName, &lastAt, &c.LastError, &last, &c.CreatedAt, &c.UpdatedAt, &ordersFrom, &c.AcceptIn, &c.MenuMaster)
 	if err != nil {
 		return nil, err
 	}
@@ -95,6 +95,18 @@ func (p *PGStore) SaveConnection(ctx context.Context, c Connection) error {
 func (p *PGStore) SetAcceptIn(ctx context.Context, restaurantID, provider, acceptIn string) error {
 	tag, err := p.pool.Exec(ctx, `UPDATE kassa.connection SET accept_in = $3, updated_at = now()
 		WHERE restaurant_id = $1 AND provider = $2`, restaurantID, provider, acceptIn)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (p *PGStore) SetMenuMaster(ctx context.Context, restaurantID, provider, menuMaster string) error {
+	tag, err := p.pool.Exec(ctx, `UPDATE kassa.connection SET menu_master = $3, updated_at = now()
+		WHERE restaurant_id = $1 AND provider = $2`, restaurantID, provider, menuMaster)
 	if err != nil {
 		return err
 	}

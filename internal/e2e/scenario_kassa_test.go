@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -116,6 +117,8 @@ func TestModuleKassa(t *testing.T) {
 	if sr.Updated != 1 || sr.Unavailable != 1 || sr.Created != 0 {
 		t.Fatalf("narx o'zgarishi va yo'qolgan taom: %+v", sr)
 	}
+
+	kassaMenuMaster(t, w, base)
 
 	w.Do(t, w.Owner, "DELETE", base+"/connect", nil).Expect(t, 204)
 	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 409)
@@ -319,4 +322,101 @@ func kassaAcceptInOnDex(t *testing.T, w *World, base, productID string) {
 		t.Fatalf("OnDex'da bekor bo'lgan buyurtma cheki o'chirilishi kerak: %+v", c)
 	}
 	w.Do(t, w.Owner, "PUT", base+"/accept-in", map[string]any{"accept_in": "poster"}).Expect(t, 204)
+}
+
+// kassaMenuMaster (ONDEXECOSY-675): "menyu OnDex'da boshqariladi".
+//   - noto'g'ri qiymat 400, ulanmagan 409, mijoz 403, A 204 va holatda ko'rinadi;
+//   - OnDex'dagi mavjud, Poster'da yo'q taomlar Poster'da yaratiladi (narx,
+//     kategoriya, stansiya); qayta sinxron - takror yaratmaydi;
+//   - Poster'da narx o'zgartirilsa OnDex narxi qaytarib yoziladi, OnDex o'zgarmaydi;
+//   - Poster'da yangi qo'shilgan taom OnDex'ga bir marta import qilinadi,
+//     keyingi Poster tahriri OnDex'ga o'tmaydi;
+//   - "poster" ga qaytarilsa avvalgidek Poster asosiy.
+func kassaMenuMaster(t *testing.T, w *World, base string) {
+	t.Helper()
+	w.Do(t, w.Owner, "PUT", base+"/menu-master", map[string]any{"menu_master": "kassa"}).Expect(t, 400)
+	w.Do(t, w.OwnerB, "PUT", base+"/menu-master", map[string]any{"menu_master": "ondex"}).Expect(t, 409)
+	w.Do(t, w.Customer, "PUT", base+"/menu-master", map[string]any{"menu_master": "ondex"}).Expect(t, 403)
+	w.Do(t, w.Owner, "PUT", base+"/menu-master", map[string]any{"menu_master": "ondex"}).Expect(t, 204)
+	var st struct {
+		Connection *kassa.Connection `json:"connection"`
+	}
+	w.Do(t, w.Owner, "GET", base, nil).Expect(t, 200).JSON(t, &st)
+	if st.Connection == nil || st.Connection.MenuMaster != kassa.MenuMasterOnDex {
+		t.Fatalf("menu_master holatda: %+v", st.Connection)
+	}
+
+	menu := func() map[string]map[string]any {
+		var list []map[string]any
+		w.Do(t, w.Owner, "GET", "/restaurants/"+RestA+"/products", nil).Expect(t, 200).JSON(t, &list)
+		out := map[string]map[string]any{}
+		for _, p := range list {
+			out[p["name"].(string)] = p
+		}
+		return out
+	}
+	before := menu()
+	var sr kassa.SyncResult
+	sr = kassa.SyncResult{} // omitempty maydonlar eski qiymatda qolmasin
+	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
+	if sr.PosterCreated == 0 || sr.PosterErrors != 0 {
+		t.Fatalf("OnDex taomlari Poster'da yaratilishi kerak: %+v", sr)
+	}
+	// Har mavjud OnDex taomi Poster'da shu narx bilan bor.
+	for name, p := range before {
+		if p["available"] != true {
+			continue
+		}
+		pp := w.Poster.ProductByName(name)
+		if pp == nil {
+			t.Fatalf("%q Poster'da yaratilmadi", name)
+		}
+		spots, _ := pp["spots"].([]map[string]any)
+		if len(spots) != 1 || spots[0]["price"] != json.Number(itoa(int64(p["price_tiyin"].(float64)))) || spots[0]["visible"] != "1" {
+			t.Fatalf("%q Poster narxi/ko'rinishi: %+v, OnDex %v", name, spots, p["price_tiyin"])
+		}
+		// Stansiya faqat OnDex yaratgan/yozgan taomda (Poster'niki o'zgarmagan bo'lsa tegilmaydi).
+		if pp["category_name"] != p["category"] || (pp["workshop"] != nil && pp["workshop"] != "1") {
+			t.Fatalf("%q kategoriya/stansiya: %+v", name, pp)
+		}
+	}
+	sr = kassa.SyncResult{} // omitempty maydonlar eski qiymatda qolmasin
+	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
+	if sr.PosterCreated != 0 || sr.PosterUpdated != 0 || sr.PosterErrors != 0 {
+		t.Fatalf("qayta sinxron hech narsa yozmasligi kerak: %+v %v", sr, w.Poster.Writes)
+	}
+
+	// Poster'da narx o'zgartirildi - OnDex narxi qaytariladi.
+	w.Poster.SetPrice("Kapuchino", 9900000)
+	sr = kassa.SyncResult{} // omitempty maydonlar eski qiymatda qolmasin
+	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
+	if sr.PosterUpdated != 1 {
+		t.Fatalf("Poster tahriri qaytarilishi kerak: %+v", sr)
+	}
+	if got := menu()["Kapuchino"]["price_tiyin"]; got != before["Kapuchino"]["price_tiyin"] {
+		t.Fatalf("OnDex narxi Poster'dan o'zgarmasligi kerak: %v", got)
+	}
+	spots, _ := w.Poster.ProductByName("Kapuchino")["spots"].([]map[string]any)
+	if spots[0]["price"] != json.Number(itoa(int64(before["Kapuchino"]["price_tiyin"].(float64)))) {
+		t.Fatalf("Poster narxi OnDex'ga qaytmadi: %+v", spots)
+	}
+
+	// Poster'da yangi taom - OnDex'ga bir marta import.
+	w.Poster.AddProduct(PosterProduct("150", "Lag'mon", "Taomlar", 3000000, true))
+	sr = kassa.SyncResult{} // omitempty maydonlar eski qiymatda qolmasin
+	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
+	if sr.Created != 1 {
+		t.Fatalf("Poster'dagi yangi taom import qilinishi kerak: %+v", sr)
+	}
+	if p := menu()["Lag'mon"]; p == nil || p["price_tiyin"].(float64) != 3000000 {
+		t.Fatalf("import: %+v", p)
+	}
+	w.Poster.SetPrice("Lag'mon", 3500000)
+	sr = kassa.SyncResult{} // omitempty maydonlar eski qiymatda qolmasin
+	w.Do(t, w.Owner, "POST", base+"/sync", nil).Expect(t, 200).JSON(t, &sr)
+	if p := menu()["Lag'mon"]; p["price_tiyin"].(float64) != 3000000 || sr.PosterUpdated != 1 {
+		t.Fatalf("import qilingan taomni ham OnDex boshqaradi: %+v %+v", p, sr)
+	}
+
+	w.Do(t, w.Owner, "PUT", base+"/menu-master", map[string]any{"menu_master": "poster"}).Expect(t, 204)
 }

@@ -124,6 +124,34 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 		httpx.WriteJSON(w, http.StatusOK, res)
 	}))
 
+	// ONDEXECOSY-675: menyu qayerda boshqariladi ("poster" / "ondex").
+	mux.HandleFunc("PUT /v2/kassa/poster/menu-master", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, _, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		var in struct {
+			MenuMaster string `json:"menu_master"`
+		}
+		dec := json.NewDecoder(io.LimitReader(r.Body, 1<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil {
+			httpx.Error(w, http.StatusBadRequest, errors.New("so'rov tanasi noto'g'ri"))
+			return
+		}
+		err := h.Svc.SetMenuMaster(r.Context(), rid, in.MenuMaster)
+		switch {
+		case errors.Is(err, kassa.ErrInvalid):
+			httpx.Error(w, http.StatusBadRequest, errors.New(`menu_master faqat "poster" yoki "ondex"`))
+		case err != nil:
+			writeErr(w, err)
+		default:
+			slog.Warn("kassa: menyu manbai o'zgardi", "restaurant", rid, "menu_master", in.MenuMaster,
+				"by", identity.ClaimsFrom(r).Subject)
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+
 	// ONDEXECOSY-673: buyurtma qayerda qabul qilinadi ("poster" / "ondex").
 	mux.HandleFunc("PUT /v2/kassa/poster/accept-in", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
 		rid, _, ok := h.gate(w, r)

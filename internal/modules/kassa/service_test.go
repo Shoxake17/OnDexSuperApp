@@ -453,3 +453,15 @@ func TestSyncAllRespectsFlagAndBusiness(t *testing.T) {
 		t.Fatalf("rad etilgan token o'tkazib yuborilishi kerak: %d", n)
 	}
 }
+
+func (m *fakeMenu) List(_ context.Context, restaurantID string) ([]CatalogProduct, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []CatalogProduct
+	for id, p := range m.byID {
+		if m.rest[id] == restaurantID {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
