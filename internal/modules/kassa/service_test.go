@@ -80,6 +80,8 @@ type fakePoster struct {
 	closed  []string         // "tx:naqd:karta" (so'mda)
 	removed []string         // transactions.removeTransaction
 	direct  []map[string]any // POST /api/orders (to'g'ridan-to'g'ri cheklar)
+	// reservations — incomingOrders.createReservation (ONDEXECOSY-695).
+	reservations []map[string]any
 }
 
 // accept — kassir onlayn buyurtmani qabul qildi: chek ochiladi (ochiq, 10).
@@ -120,6 +122,18 @@ func (f *fakePoster) server(t *testing.T) string {
 				{"spot_id": "1", "spot_name": "Markaz"}, {"spot_id": "2", "spot_name": "Chilonzor"}}})
 		case "/menu.getProducts":
 			_ = json.NewEncoder(w).Encode(map[string]any{"response": f.products})
+		case "/incomingOrders.getTablesForReservation":
+			// 11-stol (raqami 4) band, 12 (VIP) bo'sh.
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"freeTables": []map[string]any{
+				{"table_id": "12", "table_num": "5", "spot_id": "1"}}}})
+		case "/incomingOrders.createReservation":
+			var req map[string]any
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil || req["client_id"] == nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			f.reservations = append(f.reservations, req)
+			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"incoming_order_id": "77", "type": "2"}})
 		case "/clients.getGroups", "/clients.getClients":
 			_ = json.NewEncoder(w).Encode(map[string]any{"response": []any{}})
 		case "/clients.createGroup":

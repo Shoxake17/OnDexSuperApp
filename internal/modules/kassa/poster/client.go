@@ -885,21 +885,11 @@ func (c *Client) TableFor(ctx context.Context, spotID, label string) (int, error
 	if err := c.get(ctx, "spots.getTableHallTables", q, &out); err != nil {
 		return 0, err
 	}
-	// OnDex stol nomi "Zal · 4" ko'rinishida bo'lishi mumkin: avval to'liq nom,
-	// keyin zonadan keyingi qism.
-	wants := []string{strings.ToLower(strings.TrimSpace(label))}
-	if i := strings.LastIndex(label, "·"); i >= 0 {
-		wants = append(wants, strings.ToLower(strings.TrimSpace(label[i+len("·"):])))
-	}
-	for _, want := range wants {
-		for _, t := range out {
-			if string(t.Deleted) == "1" || want == "" {
-				continue
-			}
-			if strings.ToLower(strings.TrimSpace(string(t.Num))) == want || strings.ToLower(strings.TrimSpace(t.Title)) == want {
-				id, _ := strconv.Atoi(string(t.ID))
-				return id, nil
-			}
+	// OnDex stol nomi "Zal · 4" ko'rinishida bo'lishi mumkin (TableMatches).
+	for _, t := range out {
+		if string(t.Deleted) != "1" && TableMatches(t, label) {
+			id, _ := strconv.Atoi(string(t.ID))
+			return id, nil
 		}
 	}
 	return 0, nil

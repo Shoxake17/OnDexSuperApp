@@ -518,7 +518,7 @@ func NewWorldWith(t *testing.T, scenario string, opts Options) *World {
 	// Stol broni (RS-3): xotira ombori, xizmat soati w.now (Advance ishlaydi).
 	tbl, hours, pay, wal, note := api.ReservationDeps()
 	w.Rsv, err = reservation.New(reservation.Deps{Store: reservation.NewMemStore(), Tables: tbl, Hours: hours,
-		Payments: pay, Wallet: wal, Notifier: note, NewID: httpapi.NewID, Now: w.now})
+		Payments: pay, Wallet: wal, Notifier: note, Kassa: api.ReservationKassa(), NewID: httpapi.NewID, Now: w.now})
 	if err != nil {
 		t.Fatal(err)
 	}

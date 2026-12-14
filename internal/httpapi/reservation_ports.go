@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"chustapp/internal/modules/catalog"
+	"chustapp/internal/modules/kassa"
 	"chustapp/internal/modules/notify"
 	"chustapp/internal/modules/notify/alerts"
 	"chustapp/internal/modules/payments"
@@ -168,4 +169,27 @@ func (a rsvNotifier) Notify(ctx context.Context, e reservation.Event) {
 	}
 	a.s.Notifier.Notify(ctx, r.CustomerID, notify.Event{Module: notify.ModuleFood, Kind: e.Type,
 		Title: title, Body: body, Data: map[string]string{"type": e.Type, "reservation_id": r.ID}})
+}
+
+// ReservationKassa — bron <-> Poster (ONDEXECOSY-695). KassaSvc chaqiruv
+// paytida o'qiladi (main/e2e'da kassa bron modulidan keyin yaratiladi).
+func (s *Server) ReservationKassa() reservation.Kassa { return rsvKassa{s} }
+
+type rsvKassa struct{ s *Server }
+
+func (a rsvKassa) BusyTables(ctx context.Context, restaurantID string, labels []string, start, end time.Time) map[string]bool {
+	if a.s.KassaSvc == nil {
+		return nil
+	}
+	return a.s.KassaSvc.BusyTables(ctx, restaurantID, labels, start, end)
+}
+
+func (a rsvKassa) Booked(ctx context.Context, r reservation.Reservation) {
+	if a.s.KassaSvc == nil {
+		return
+	}
+	a.s.KassaSvc.PushReservation(ctx, kassa.ReservationInfo{
+		ID: r.ID, RestaurantID: r.RestaurantID, TableLabel: r.TableLabel, PartySize: r.PartySize,
+		StartsAt: r.StartsAt, EndsAt: r.EndsAt, DepositTiyin: r.DepositTiyin, Comment: r.Comment,
+	})
 }

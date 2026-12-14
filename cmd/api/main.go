@@ -1809,7 +1809,7 @@ func main() {
 		}
 		tbl, hours, pay, wal, note := api.ReservationDeps()
 		rsvSvc, err := reservation.New(reservation.Deps{Store: rsvStore, Tables: tbl, Hours: hours,
-			Payments: pay, Wallet: wal, Notifier: note, NewID: httpapi.NewID})
+			Payments: pay, Wallet: wal, Notifier: note, Kassa: api.ReservationKassa(), NewID: httpapi.NewID})
 		if err != nil {
 			slog.Error("bron moduli sozlanmadi", "err", err)
 			os.Exit(1)
