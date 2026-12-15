@@ -49,6 +49,16 @@ func (s *Service) SetStockSync(ctx context.Context, restaurantID string, on, tec
 	return err
 }
 
+// SetCashByCashier — panel: naqd buyurtma chekini kassir yopadi (fiskal chek
+// kassa terminalida), OnDex uni naqd to'lov bilan yopmaydi.
+func (s *Service) SetCashByCashier(ctx context.Context, restaurantID string, on bool) error {
+	err := s.d.Store.SetCashByCashier(ctx, restaurantID, ProviderPoster, on)
+	if errors.Is(err, ErrNotFound) {
+		return ErrNotConnected
+	}
+	return err
+}
+
 func normName(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 // menuWriter — bitta sinxron aylanishidagi Poster yozuvchisi (kategoriya va

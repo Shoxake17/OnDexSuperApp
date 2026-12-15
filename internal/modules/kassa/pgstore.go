@@ -17,7 +17,7 @@ func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
 
 const connCols = `restaurant_id, business_id, provider, account, token_enc, token_masked, spot_id, spot_name,
 	last_sync_at, last_error, last_sync, created_at, updated_at, orders_from, accept_in, menu_master,
-	app_linked, account_login, last_webhook_at, stock_sync, stock_tech_cards, activity`
+	app_linked, account_login, last_webhook_at, stock_sync, stock_tech_cards, activity, cash_by_cashier`
 
 func scanConn(row pgx.Row) (*Connection, error) {
 	var c Connection
@@ -26,7 +26,7 @@ func scanConn(row pgx.Row) (*Connection, error) {
 	var act []byte
 	err := row.Scan(&c.RestaurantID, &c.BusinessID, &c.Provider, &c.Account, &c.TokenEnc, &c.TokenMasked,
 		&c.SpotID, &c.SpotName, &lastAt, &c.LastError, &last, &c.CreatedAt, &c.UpdatedAt, &ordersFrom, &c.AcceptIn, &c.MenuMaster,
-		&c.AppLinked, &c.AccountLogin, &hookAt, &c.StockSync, &c.StockTechCards, &act)
+		&c.AppLinked, &c.AccountLogin, &hookAt, &c.StockSync, &c.StockTechCards, &act, &c.CashByCashier)
 	if err != nil {
 		return nil, err
 	}
@@ -191,6 +191,18 @@ func (p *PGStore) SetMenuMaster(ctx context.Context, restaurantID, provider, men
 func (p *PGStore) SetStockSync(ctx context.Context, restaurantID, provider string, on, techCards bool) error {
 	tag, err := p.pool.Exec(ctx, `UPDATE kassa.connection SET stock_sync = $3, stock_tech_cards = $4, updated_at = now()
 		WHERE restaurant_id = $1 AND provider = $2`, restaurantID, provider, on, techCards)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (p *PGStore) SetCashByCashier(ctx context.Context, restaurantID, provider string, on bool) error {
+	tag, err := p.pool.Exec(ctx, `UPDATE kassa.connection SET cash_by_cashier = $3, updated_at = now()
+		WHERE restaurant_id = $1 AND provider = $2`, restaurantID, provider, on)
 	if err != nil {
 		return err
 	}

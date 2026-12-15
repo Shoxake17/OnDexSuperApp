@@ -274,6 +274,54 @@ func TestCreateFailsWithoutFiscalDefaults(t *testing.T) {
 	}
 }
 
+// ONDEXECOSY-701: taomga o'z kodi kiritilgan bo'lsa chekda o'sha turadi,
+// kiritilmagan satr (masalan yetkazish) kassa standartini oladi.
+func TestCreateUsesPerItemFiscalCodes(t *testing.T) {
+	s := newStand(t)
+	p := s.provider(t, connected())
+
+	req := createReq()
+	req.Items[0].MXIK, req.Items[0].PackageCode = "10202001001000001", "1501146"
+	if _, err := p.Create(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	items, _ := s.lastBody["ofd"].([]any)
+	first, _ := items[0].(map[string]any)
+	second, _ := items[1].(map[string]any)
+	if first["mxik"] != "10202001001000001" || first["package_code"] != "1501146" {
+		t.Errorf("taomning o'z kodi: %v", first)
+	}
+	if second["mxik"] != "10204001001000000" || second["package_code"] != "1500169" {
+		t.Errorf("kodsiz satr kassa standartini olishi kerak: %v", second)
+	}
+}
+
+// Kassada standart yo'q, lekin HAMMA satrda o'z kodi bor - to'lov bo'ladi;
+// bitta satr kodsiz qolsa - yo'q (fiskal cheksiz satr bo'lmaydi).
+func TestCreatePerItemCodesWithoutDefaults(t *testing.T) {
+	creds := connected()
+	creds.TaxMXIK, creds.TaxPackageCode = "", ""
+
+	s := newStand(t)
+	req := createReq()
+	for i := range req.Items {
+		req.Items[i].MXIK, req.Items[i].PackageCode = "10202001001000001", "1501146"
+	}
+	if _, err := s.provider(t, creds).Create(context.Background(), req); err != nil {
+		t.Fatalf("hamma satrda kod bor: %v", err)
+	}
+
+	s2 := newStand(t)
+	req2 := createReq()
+	req2.Items[0].MXIK, req2.Items[0].PackageCode = "10202001001000001", "1501146"
+	if _, err := s2.provider(t, creds).Create(context.Background(), req2); !errors.Is(err, ErrNoFiscalDefaults) {
+		t.Fatalf("kodsiz satr bilan ErrNoFiscalDefaults kutildi: %v", err)
+	}
+	if s2.lastPath != "" {
+		t.Error("shlyuzga so'rov ketdi")
+	}
+}
+
 func TestStatusMapsGatewayStatuses(t *testing.T) {
 	cases := map[string]payments.Status{
 		"success":   payments.StatusPaid,

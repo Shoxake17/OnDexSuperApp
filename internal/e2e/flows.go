@@ -40,7 +40,8 @@ func (w *World) PayCard(t *testing.T, who *Actor, orderID string) string {
 	w.Gateway.mu.Unlock()
 	cb := multicard.Callback{
 		UUID: p.ProviderPaymentID, InvoiceID: p.ID, Amount: multicard.Tiyin(p.AmountTiyin), Status: "success",
-		Sign: Sign(p.ProviderPaymentID, p.ID, p.AmountTiyin, GatewaySecret),
+		Sign:       Sign(p.ProviderPaymentID, p.ID, p.AmountTiyin, GatewaySecret),
+		ReceiptURL: "https://dev-checkout.multicard.uz/check/" + p.ProviderPaymentID,
 	}
 	w.Do(t, nil, "POST", "/payments/multicard/callback", cb).Expect(t, 200)
 	o := w.Do(t, who, "GET", "/orders/"+orderID, nil).Expect(t, 200).Map(t)

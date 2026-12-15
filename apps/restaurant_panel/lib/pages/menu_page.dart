@@ -1477,6 +1477,21 @@ const _fallbackCategories = [
 // Tanlovda "Yangi turkum qo'shish" varianti uchun maxsus belgi.
 const _customCategorySentinel = '__custom__';
 
+/// Fiskal kodlarni tekshiradi (server `catalog.ValidateFiscalCodes` bilan
+/// bir xil qoida): ikkalasi bo'sh yoki MXIK 17 raqam + qadoq kodi 1-20
+/// raqam. Xato matni yoki `null`.
+String? fiscalCodesError(String mxik, String packageCode) {
+  if (mxik.isEmpty && packageCode.isEmpty) return null;
+  final digits = RegExp(r'^\d+$');
+  if (mxik.length != 17 || !digits.hasMatch(mxik)) {
+    return 'MXIK kodi aniq 17 ta raqamdan iborat bo\'lishi kerak';
+  }
+  if (packageCode.isEmpty || packageCode.length > 20 || !digits.hasMatch(packageCode)) {
+    return 'Qadoq kodini kiriting (faqat raqam) — u MXIK bilan birga kerak';
+  }
+  return null;
+}
+
 // Solishtirma birlik uchun ruxsat etilgan qiymatlar (backend'dagi
 // catalog.AllowedWeightUnits bilan bir xil bo'lishi kerak).
 const _weightUnits = ['g', 'kg', 'ml', 'l', 'dona', 'porsiya'];
@@ -1523,6 +1538,9 @@ class _ProductFormPageState extends State<_ProductFormPage> {
   late final TextEditingController _wholesalePrice;
   late final TextEditingController _prepTime;
   late final TextEditingController _description;
+  /// Fiskal chek kodlari (ONDEXECOSY-701): bo'sh = kassa standarti.
+  late final TextEditingController _mxik;
+  late final TextEditingController _packageCode;
   String _weightUnit = 'g';
   // Miqdor (Weight) maydoni endi formada ko'rsatilmaydi (foydalanuvchi
   // so'rovi bo'yicha olib tashlandi) — lekin tahrirlashda eski qiymat
@@ -1554,6 +1572,8 @@ class _ProductFormPageState extends State<_ProductFormPage> {
     _wholesalePrice = TextEditingController();
     _prepTime = TextEditingController();
     _description = TextEditingController();
+    _mxik = TextEditingController();
+    _packageCode = TextEditingController();
     _rebuildCategoryOptions();
     _loadFrom(widget.existing);
   }
@@ -1583,6 +1603,8 @@ class _ProductFormPageState extends State<_ProductFormPage> {
     _weightUnit = (e?['weight_unit'] as String?) ?? 'g';
     if (!_weightUnits.contains(_weightUnit)) _weightUnit = 'g';
     _description.text = e?['description'] as String? ?? '';
+    _mxik.text = e?['mxik'] as String? ?? '';
+    _packageCode.text = e?['package_code'] as String? ?? '';
     _existingImageUrl = e?['image_url'] as String? ?? '';
     _available = e == null ? true : e['available'] == true;
     _modifiers = copyModifierGroups(e?['modifiers']);
@@ -1613,6 +1635,8 @@ class _ProductFormPageState extends State<_ProductFormPage> {
     _wholesalePrice.clear();
     _prepTime.clear();
     _description.clear();
+    _mxik.clear();
+    _packageCode.clear();
     _modifiers = [];
     _existingWeight = 0;
     _pickedBytes = null;
@@ -1665,6 +1689,14 @@ class _ProductFormPageState extends State<_ProductFormPage> {
       setState(() => _error = 'Ulgurji narxni to\'g\'ri kiriting');
       return;
     }
+    // Fiskal kodlar: ikkalasi bo'sh (kassa standarti) yoki ikkalasi to'g'ri.
+    final mxik = _mxik.text.trim();
+    final packageCode = _packageCode.text.trim();
+    final fiscalError = fiscalCodesError(mxik, packageCode);
+    if (fiscalError != null) {
+      setState(() => _error = fiscalError);
+      return;
+    }
 
     setState(() {
       _saving = true;
@@ -1689,6 +1721,8 @@ class _ProductFormPageState extends State<_ProductFormPage> {
         imageUrl: imageUrl,
         available: _available,
         modifiers: _modifiers,
+        mxik: mxik,
+        packageCode: packageCode,
       );
       if (!mounted) return;
 
@@ -1891,6 +1925,45 @@ class _ProductFormPageState extends State<_ProductFormPage> {
                               hint: '0',
                               suffix: 'so\'m',
                               helper: 'Ixtiyoriy, faqat siz ko\'rasiz'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                // Fiskal chek kodlari (ONDEXECOSY-701). Bo'sh qolsa onlayn
+                // to'lov chekiga kassaning standart kodi tushadi.
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _LabeledField(
+                        label: 'MXIK (IKPU) kodi',
+                        child: TextField(
+                          key: const ValueKey('product-mxik'),
+                          controller: _mxik,
+                          maxLength: 17,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setState(() {}),
+                          decoration: _formDec(
+                              hint: '17 raqam, tasnif.soliq.uz',
+                              helper: 'Fiskal chek uchun. Bo\'sh — kassa standarti'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: _LabeledField(
+                        label: 'Qadoq (o\'lchov) kodi',
+                        child: TextField(
+                          key: const ValueKey('product-package-code'),
+                          controller: _packageCode,
+                          maxLength: 20,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setState(() {}),
+                          decoration: _formDec(
+                              hint: 'Masalan: 1501146',
+                              helper: 'MXIK bilan birga kiritiladi'),
                         ),
                       ),
                     ),

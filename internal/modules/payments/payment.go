@@ -196,6 +196,10 @@ type Item struct {
 	Qty            int
 	UnitPriceTiyin int64
 	TotalTiyin     int64
+	// MXIK / PackageCode - satrning o'z fiskal kodlari (ONDEXECOSY-701).
+	// Bo'sh = provayder kassaning standart kodini qo'yadi.
+	MXIK        string
+	PackageCode string
 }
 
 // Provider — to'lov provayderi.

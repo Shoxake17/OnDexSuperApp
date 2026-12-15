@@ -36,6 +36,9 @@ type Payment struct {
 	AmountTiyin       int64  `json:"amount_tiyin"`
 	Status            Status `json:"status"`
 	PayURL            string `json:"pay_url,omitempty"`
+	// ReceiptURL — fiskal chek havolasi (ONDEXECOSY-702). Provayder to'lov
+	// yechilgach yuboradi; faqat ruxsat etilgan hostlar (`ValidReceiptURL`).
+	ReceiptURL string `json:"receipt_url,omitempty"`
 
 	// NeedsReview — to'lov haqida xabar keldi, lekin uni ISHONCHLI
 	// tasdiqlab bo'lmadi (imzo kaliti yo'q va status API ishlamadi).
@@ -429,6 +432,8 @@ type CallbackData struct {
 	SignatureValid   bool
 	SignatureChecked bool
 	Raw              []byte
+	// ReceiptURL — fiskal chek havolasi (bo'sh bo'lishi mumkin).
+	ReceiptURL string
 }
 
 // HandleCallback — provayder xabarini qayta ishlaydi.
@@ -517,7 +522,45 @@ func (s *Service) HandleCallback(ctx context.Context, cb CallbackData) error {
 		return nil
 	}
 
+	// Fiskal chek havolasi (ONDEXECOSY-702). Imzo havolani QAMRAMAYDI
+	// (formulada yo'q), shuning uchun u faqat dalil topilgandan keyin va
+	// faqat ruxsat etilgan hostdan olinadi: aks holda soxta xabar mijozga
+	// fishing havolani "chek" deb ko'rsattirardi. Birinchisi qoladi.
+	if p.ReceiptURL == "" && cb.ReceiptURL != "" && (status == StatusHeld || status == StatusPaid) {
+		if ValidReceiptURL(cb.ReceiptURL) {
+			p.ReceiptURL = cb.ReceiptURL
+			p.UpdatedAt = s.now()
+			if err := s.repo.Update(ctx, p); err != nil {
+				return err
+			}
+		} else {
+			slog.Warn("to'lov: chek havolasi rad etildi (host ruxsat etilmagan)", "payment", p.ID)
+		}
+	}
+
 	return s.applyStatus(ctx, p, status, cb.Raw, proof)
+}
+
+// receiptHosts — fiskal chek havolasi kelishi mumkin bo'lgan domenlar
+// (shlyuz cheki va soliq OFD sahifasi) va ularning subdomenlari.
+var receiptHosts = []string{"multicard.uz", "rhmt.uz", "soliq.uz"}
+
+// ValidReceiptURL — https, foydalanuvchi ma'lumotisiz, ruxsat etilgan host.
+func ValidReceiptURL(raw string) bool {
+	if len(raw) > 2048 {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	for _, a := range receiptHosts {
+		if h == a || strings.HasSuffix(h, "."+a) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) findPayment(ctx context.Context, cb CallbackData) (*Payment, error) {

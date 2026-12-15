@@ -333,6 +333,14 @@ type PaymentOptions struct {
 // Connected — restoran to'lov shlyuzida kassaga ulanganmi.
 func (r *Restaurant) Connected() bool { return r != nil && r.MulticardStoreID != "" }
 
+// FiscalReady — kassada fiskal chek standartlari (MXIK + qadoq kodi) bor
+// (ONDEXECOSY-703). Busiz shlyuz onlayn to'lov yaratmaydi
+// (`multicardpay.ErrNoFiscalDefaults`), shuning uchun mijozga onlayn usul
+// KO'RSATILMAYDI - aks holda u tanlab, to'lashda xatoga uchrardi.
+func (r *Restaurant) FiscalReady() bool {
+	return r != nil && r.MulticardTaxMXIK != "" && r.MulticardTaxPackageCode != ""
+}
+
 // WithPaymentOptions — mijozga beriladigan nusxaga `PaymentOptions` ni
 // qo'shadi.
 func (r Restaurant) WithPaymentOptions() Restaurant {
@@ -340,7 +348,7 @@ func (r Restaurant) WithPaymentOptions() Restaurant {
 		return r // keshga yozishdan oldin hisoblangan (`PaymentOptions` izohi)
 	}
 	p := r.EffectivePaymentMethods()
-	online := r.Connected()
+	online := r.Connected() && r.FiscalReady()
 	r.PaymentOptions = &PaymentOptions{
 		Cash:  p.Cash || p.CardTerminal,
 		Card:  p.CardOnline && online,

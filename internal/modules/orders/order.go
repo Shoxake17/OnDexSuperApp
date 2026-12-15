@@ -111,6 +111,11 @@ type Item struct {
 	// kerak — nom va narx bilan bir xil mantiq.
 	// └───────────────────────────────────────────────────────────┘
 	Model3DURL string `json:"model_3d_url,omitempty"`
+	// MXIK / PackageCode - taomning fiskal kodlari, buyurtma vaqtidagi
+	// nusxa (ONDEXECOSY-701). Bo'sh = kassa standarti. JSONB'da saqlanishi
+	// uchun teg bor (`-` bo'lsa yo'qolardi); kod sir emas - chekda ham bosiladi.
+	MXIK        string `json:"mxik,omitempty"`
+	PackageCode string `json:"package_code,omitempty"`
 }
 
 type StatusChange struct {

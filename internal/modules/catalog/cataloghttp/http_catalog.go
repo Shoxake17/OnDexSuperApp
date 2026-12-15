@@ -3,6 +3,7 @@ package cataloghttp
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -246,9 +247,30 @@ func (h *HTTP) RegisterCatalogRoutes(mux *http.ServeMux) {
 				return
 			}
 			var p catalog.Product
-			if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+			body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+			if err != nil {
 				httpx.Error(w, http.StatusBadRequest, err)
 				return
+			}
+			if err := json.Unmarshal(body, &p); err != nil {
+				httpx.Error(w, http.StatusBadRequest, err)
+				return
+			}
+			// Fiskal kodlar so'rovda umuman bo'lmasa (eski panel, admin)
+			// mavjudlari saqlanadi - aks holda har tahrir ularni o'chirardi.
+			var fiscalIn struct {
+				MXIK        *string `json:"mxik"`
+				PackageCode *string `json:"package_code"`
+			}
+			_ = json.Unmarshal(body, &fiscalIn)
+			keepFiscal := fiscalIn.MXIK == nil && fiscalIn.PackageCode == nil
+			if !keepFiscal {
+				if p.MXIK, p.PackageCode, err = catalog.ValidateFiscalCodes(p.MXIK, p.PackageCode); err != nil {
+					httpx.Error(w, http.StatusBadRequest, err)
+					return
+				}
+			} else {
+				p.MXIK, p.PackageCode = "", ""
 			}
 			if p.Name == "" || p.PriceTiyin <= 0 {
 				httpx.Error(w, http.StatusBadRequest, errors.New("name va musbat price_tiyin majburiy"))
@@ -357,6 +379,9 @@ func (h *HTTP) RegisterCatalogRoutes(mux *http.ServeMux) {
 					}
 					p.Model3DStatus = cur.Model3DStatus
 					p.Model3DTaskID = cur.Model3DTaskID
+					if keepFiscal {
+						p.MXIK, p.PackageCode = cur.MXIK, cur.PackageCode
+					}
 				}
 			}
 			if err := h.CatalogRepo.SaveProduct(r.Context(), &p); err != nil {

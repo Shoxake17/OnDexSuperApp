@@ -160,6 +160,12 @@ func (s *Service) syncDineIn(ctx context.Context, cl *poster.Client, conn *Conne
 	if !pay.Paid {
 		return // hisob hali to'lanmagan - keyingi aylanishda
 	}
+	if pay.CashTiyin > 0 && conn.CashByCashier {
+		// ONDEXECOSY-704: naqd ulushli stol hisobini kassir yopadi (fiskal chek kassada).
+		slog.Info("kassa: naqd stol cheki kassirga qoldirildi", "order", p.OrderID, "check", p.TransactionID)
+		p.Done = true
+		return
+	}
 	p.Done = s.closeCheck(ctx, cl, conn, p, func(sum int64) (int64, int64) {
 		all := pay.CashTiyin + pay.CashlessTiyin
 		if all <= 0 {
@@ -275,6 +281,11 @@ func (s *Service) syncDelivery(ctx context.Context, cl *poster.Client, conn *Con
 	}
 	switch {
 	case !checkOpen || p.TransactionID == "":
+		p.Done = true
+	case p.PushedStage >= poster.StageDelivered && !p.Prepaid && conn.CashByCashier:
+		// ONDEXECOSY-704: naqd chekni kassir terminalda yopadi (fiskal chek
+		// kassada chiqadi) - OnDex uni yopmaydi, kuzatish tugaydi.
+		slog.Info("kassa: naqd chek kassirga qoldirildi", "order", p.OrderID, "check", p.TransactionID)
 		p.Done = true
 	case p.PushedStage >= poster.StageDelivered:
 		// ONDEXECOSY-677: yetkazildi - chek to'lov bilan yopiladi (eski yozuvda

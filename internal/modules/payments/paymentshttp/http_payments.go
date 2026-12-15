@@ -162,6 +162,7 @@ func (h *HTTP) RegisterPayments(mux *http.ServeMux) {
 			// Faqat mijozga kerakli maydonlar: provayderning xom javobi
 			// va ichki izohlar (`review_reason`) chiqarilmaydi.
 			out := make([]map[string]any, 0, len(list))
+			receipt := "" // fiskal chek (ONDEXECOSY-702): pul yechilgan urinishniki
 			for _, p := range list {
 				out = append(out, map[string]any{
 					"id":           p.ID,
@@ -170,12 +171,17 @@ func (h *HTTP) RegisterPayments(mux *http.ServeMux) {
 					"pay_url":      p.PayURL,
 					"expires_at":   p.ExpiresAt,
 					"created_at":   p.CreatedAt,
+					"receipt_url":  p.ReceiptURL,
 				})
+				if p.ReceiptURL != "" && (p.Status == payments.StatusPaid || p.Status == payments.StatusHeld) {
+					receipt = p.ReceiptURL
+				}
 			}
 			httpx.WriteJSON(w, http.StatusOK, map[string]any{
 				"order_id":      o.ID,
 				"payment_state": o.PaymentState,
 				"attempts":      out,
+				"receipt_url":   receipt,
 			})
 		}))
 
@@ -298,6 +304,7 @@ func (h *HTTP) RegisterPayments(mux *http.ServeMux) {
 			SignatureValid:    valid,
 			SignatureChecked:  checked,
 			Raw:               raw,
+			ReceiptURL:        cb.ReceiptURL,
 		}); err != nil {
 			slog.Error("multicard callback qayta ishlanmadi",
 				"invoice", cb.InvoiceID, "uuid", cb.UUID, "error", err)

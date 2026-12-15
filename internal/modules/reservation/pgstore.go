@@ -83,13 +83,29 @@ func scanRsv(row pgx.Row) (*Reservation, error) {
 	return &r, err
 }
 
+// Insert — bitta stol/vaqtga bir vaqtda ko'p bron kelsa, EXCLUDE tekshiruvi
+// bir-birini kutib Postgres deadlock (40P01) bilan bittasini to'xtatishi
+// mumkin. Bu "joy band" emas, poyga: so'rov qayta yuboriladi va natija
+// (o'tdi yoki 23P01 -> ErrSlotTaken) aniq bo'ladi. Mijozga 500 ketmaydi.
 func (p *PGStore) Insert(ctx context.Context, r *Reservation) error {
-	_, err := p.pool.Exec(ctx, `INSERT INTO reservation.reservations (`+rsvColumns+`)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
-		r.ID, r.RestaurantID, r.TableID, r.TableLabel, r.CustomerID, r.PartySize, r.StartsAt, r.EndsAt,
-		r.Status, r.DepositTiyin, r.DepositMethod, r.DepositState, r.Comment, r.HoldExpiresAt,
-		r.CancelReason, r.CancelledBy, r.RemindedAt, r.CreatedAt, r.UpdatedAt)
+	var err error
+	for attempt := 0; attempt < 5; attempt++ {
+		_, err = p.pool.Exec(ctx, `INSERT INTO reservation.reservations (`+rsvColumns+`)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+			r.ID, r.RestaurantID, r.TableID, r.TableLabel, r.CustomerID, r.PartySize, r.StartsAt, r.EndsAt,
+			r.Status, r.DepositTiyin, r.DepositMethod, r.DepositState, r.Comment, r.HoldExpiresAt,
+			r.CancelReason, r.CancelledBy, r.RemindedAt, r.CreatedAt, r.UpdatedAt)
+		if !isDeadlock(err) || ctx.Err() != nil {
+			break
+		}
+		time.Sleep(time.Duration(attempt+1) * 10 * time.Millisecond)
+	}
 	return mapErr(err)
+}
+
+func isDeadlock(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "40P01"
 }
 
 func (p *PGStore) Get(ctx context.Context, id string) (*Reservation, error) {

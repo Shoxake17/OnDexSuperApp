@@ -32,6 +32,7 @@ Map<String, dynamic> _settings({
   bool payme = true,
   bool click = false,
   bool uzum = false,
+  bool? fiscal,
 }) =>
     {
       'id': 'rest-a',
@@ -48,10 +49,14 @@ Map<String, dynamic> _settings({
       'online_payments_available': storeId.isNotEmpty,
       'multicard_store_id': storeId,
       'multicard_app_id': appId,
+      'fiscal_ready': fiscal ?? storeId.isNotEmpty,
     };
 
-Map<String, dynamic> _finance({bool connected = true}) => {
+Map<String, dynamic> _finance({bool connected = true, bool fiscal = true}) => {
       'connected': connected,
+      'fiscal_ready': connected && fiscal,
+      'fiscal_mxik': connected && fiscal ? '10204001001000000' : '',
+      'fiscal_package_code': connected && fiscal ? '1500169' : '',
       'available': true,
       'store_id': connected ? '6' : '',
       'own_credentials': connected,
@@ -112,7 +117,9 @@ http.Response Function(http.Request) _server({
       return _json({'available': true, 'connected': posterConnected});
     }
     if (p == '/restaurants/rest-a/finance') {
-      return _json(_finance(connected: (s['multicard_store_id'] as String).isNotEmpty));
+      return _json(_finance(
+          connected: (s['multicard_store_id'] as String).isNotEmpty,
+          fiscal: s['fiscal_ready'] == true));
     }
     return _json({'error': 'kutilmagan so\'rov $p'}, 404);
   };
@@ -164,6 +171,42 @@ void main() {
         expect(_chipIn('payme', 'Ulanmagan'), findsOneWidget);
       },
     );
+  });
+
+  // ONDEXECOSY-703: kassa ulangan, lekin fiskal kodlar yo'q — onlayn to'lov
+  // mijozga ko'rinmaydi, shuning uchun "Ulangan" deyish yolg'on bo'lardi.
+  testWidgets('fiskal kodlarsiz: Rahmat va Payme "Sozlash kerak", tafsilotda ko\'rsatma', (tester) async {
+    await _run(
+      tester,
+      respond: _server(settings: _settings(fiscal: false)),
+      body: () async {
+        expect(_chipIn('rahmat', 'Sozlash kerak'), findsOneWidget);
+        expect(_chipIn('payme', 'Sozlash kerak'), findsOneWidget);
+        expect(_chipIn('click', 'Ulanmagan'), findsOneWidget);
+
+        await tester.tap(_tile('payme'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('fiskal chek kodlari yo\'q'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('open-rahmat-fiscal')));
+        await tester.pumpAndSettle();
+
+        final fiscal = find.byKey(const ValueKey('rahmat-fiscal'));
+        expect(fiscal, findsOneWidget);
+        expect(find.descendant(of: fiscal, matching: find.text('Sozlash kerak')), findsOneWidget);
+        expect(find.byKey(const ValueKey('fiscal-recheck')), findsOneWidget);
+      },
+    );
+  });
+
+  testWidgets('fiskal tayyor: Rahmat tafsilotida standart kodlar', (tester) async {
+    await _run(tester, respond: _server(), body: () async {
+      await tester.tap(_tile('rahmat'));
+      await tester.pumpAndSettle();
+      final fiscal = find.byKey(const ValueKey('rahmat-fiscal'));
+      expect(find.descendant(of: fiscal, matching: find.text('Ulangan')), findsOneWidget);
+      expect(find.text('10204001001000000'), findsOneWidget);
+      expect(find.byKey(const ValueKey('fiscal-recheck')), findsNothing);
+    });
   });
 
   testWidgets('kassa integratsiyasi yoqilmagan (404): sahifa baribir ishlaydi', (tester) async {

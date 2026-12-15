@@ -69,6 +69,10 @@ type Connection struct {
 	// "mavjud emas". Faqat StockSync bilan birga; standart o'chiq (inventarizatsiya
 	// yuritilmasa ingredient qoldig'i minusga ketadi va butun menyu yashirinadi).
 	StockTechCards bool `json:"stock_tech_cards"`
+	// CashByCashier (ONDEXECOSY-704) — naqd buyurtma cheki OnDex tomonidan
+	// yopilmaydi: kassir terminalda yopadi va fiskal chek o'sha yerda
+	// chiqadi. Faqat SetCashByCashier bilan o'zgaradi; standart o'chiq.
+	CashByCashier bool `json:"cash_by_cashier"`
 	// AcceptIn — buyurtma qayerda qabul qilinadi: AcceptInPoster (standart)
 	// yoki AcceptInOnDex. Faqat SetAcceptIn bilan o'zgaradi (qayta ulash
 	// tanlovni o'chirmaydi).
@@ -246,6 +250,8 @@ type Store interface {
 	SetMenuMaster(ctx context.Context, restaurantID, provider, menuMaster string) error
 	// SetStockSync — ombor qoldig'i bo'yicha mavjudlik (ulanish yo'q bo'lsa ErrNotFound).
 	SetStockSync(ctx context.Context, restaurantID, provider string, on, techCards bool) error
+	// SetCashByCashier — naqd chekni kassir yopadi (ulanish yo'q bo'lsa ErrNotFound).
+	SetCashByCashier(ctx context.Context, restaurantID, provider string, on bool) error
 
 	// ClaimOrderPush — yangi yuborish yozuvini qo'shadi; allaqachon bo'lsa
 	// false (ikki aylanish bitta buyurtmani ikki marta yubormasin).
