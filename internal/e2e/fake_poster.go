@@ -374,6 +374,11 @@ func (f *FakePoster) serveMenu(rw http.ResponseWriter, r *http.Request, method s
 			_ = enc.Encode(map[string]any{"error": 32, "message": "category_name is empty"})
 			return true
 		}
+		// Haqiqiy Poster (prod, 2026-12-15): ota kategoriyasiz rad etadi.
+		if _, ok := r.PostForm["parent_category"]; !ok {
+			_ = enc.Encode(map[string]any{"error": 34, "message": "parent_category is empty"})
+			return true
+		}
 		f.Categories = append(f.Categories, r.PostForm.Get("category_name"))
 		_ = enc.Encode(map[string]any{"response": len(f.Categories)})
 	case "menu.getWorkshops":
@@ -382,6 +387,18 @@ func (f *FakePoster) serveMenu(rw http.ResponseWriter, r *http.Request, method s
 		if r.ParseForm() != nil || r.PostForm.Get("product_name") == "" || r.PostForm.Get("workshop") == "" ||
 			r.PostForm.Get("different_spots_prices") != "1" || r.PostForm.Get("price[1]") == "" {
 			_ = enc.Encode(map[string]any{"error": 32, "message": "bad product"})
+			return true
+		}
+		// Haqiqiy Poster (prod, 2026-12-15): yaratishda tannarxsiz rad etadi.
+		// Yangilashda tannarx YUBORILMASLIGI kerak - Poster'dagi qiymat
+		// har sinxronda 0 ga qaytmasin.
+		_, hasCost := r.PostForm["cost"]
+		if method == "menu.createProduct" && !hasCost {
+			_ = enc.Encode(map[string]any{"error": 34, "message": "cost is empty"})
+			return true
+		}
+		if method == "menu.updateProduct" && hasCost {
+			_ = enc.Encode(map[string]any{"error": 32, "message": "update tannarxni o'zgartirmasin"})
 			return true
 		}
 		cat := ""
