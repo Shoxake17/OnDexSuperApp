@@ -127,6 +127,9 @@ func (s *Service) PriceOrder(ctx context.Context, reqs []ItemRequest) (restauran
 			// 3D model — AR ko'rinishi uchun (buyurtma vaqtidagi
 			// nusxa, `Item.Model3DURL` izohiga qarang).
 			Model3DURL: p.Model3DURL,
+			// Fiskal kodlar - chek uchun (ONDEXECOSY-701).
+			MXIK:        p.MXIK,
+			PackageCode: p.PackageCode,
 		})
 	}
 

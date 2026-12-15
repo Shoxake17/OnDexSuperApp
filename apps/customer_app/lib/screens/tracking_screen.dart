@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../payment_nav_policy.dart' show isAcceptablePayUrl;
@@ -321,6 +322,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
       // Holat o'zgarsa (kuryer oldi / yetkazildi) — darhol, kutmasdan.
       _refreshTracking(force: o['status'] != _trackedStatus);
       _maybeLoadRating(o);
+      _maybeLoadReceipt(o);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -342,6 +344,40 @@ class _TrackingScreenState extends State<TrackingScreen> {
     final method = (o['payment_method'] as String?) ?? '';
     final state = (o['payment_state'] as String?) ?? '';
     return method == 'card' && state != 'held' && state != 'paid';
+  }
+
+  /// Fiskal chek havolasi (ONDEXECOSY-702). Server uni faqat pul yechilgan
+  /// onlayn to'lovda beradi; bitta urinishdan keyin yana so'ralmaydi.
+  String? _receiptUrl;
+  bool _receiptFetched = false;
+
+  void _maybeLoadReceipt(Map<String, dynamic> o) {
+    if (_receiptFetched) return;
+    final method = (o['payment_method'] as String?) ?? '';
+    final state = (o['payment_state'] as String?) ?? '';
+    if (method != 'card' || (state != 'held' && state != 'paid')) return;
+    _receiptFetched = true;
+    api
+        .paymentStatus((o['id'] as String?) ?? widget.orderId)
+        .then((p) {
+          final url = (p['receipt_url'] as String?) ?? '';
+          if (!mounted || !isReceiptUrl(url)) {
+            // Chek hali kelmagan bo'lishi mumkin (shlyuz kechiktiradi) -
+            // keyingi yangilanishda yana so'raladi.
+            if (url.isEmpty) _receiptFetched = false;
+            return;
+          }
+          setState(() => _receiptUrl = url);
+        })
+        .catchError((_) {
+          _receiptFetched = false;
+        });
+  }
+
+  Future<void> _openReceipt() async {
+    final url = _receiptUrl;
+    if (url == null) return;
+    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 
   bool _ratingFetched = false;
@@ -526,6 +562,10 @@ class _TrackingScreenState extends State<TrackingScreen> {
                       _Timeline(order: o),
                       const SizedBox(height: 22),
                       _ItemsCard(order: o),
+                      if (_receiptUrl != null) ...[
+                        const SizedBox(height: 14),
+                        _ReceiptCard(onOpen: _openReceipt),
+                      ],
                       const SizedBox(height: 14),
                       _WhereCard(order: o),
                       // Kuryer biriktirilgach — xarita, "Yetkazib berish"
@@ -1712,6 +1752,47 @@ class _ItemImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       RemoteImage(url: url, placeholder: _placeholder);
+}
+
+/// Fiskal chek havolasi ishonchlimi: faqat https va shlyuz/soliq domenlari
+/// (server `payments.ValidReceiptURL` bilan bir xil ro'yxat). Server allaqachon
+/// tekshiradi — bu ikkinchi qatlam: ilova begona sahifani "chek" deb ochmaydi.
+bool isReceiptUrl(String raw) {
+  final u = Uri.tryParse(raw);
+  if (u == null || u.scheme != 'https' || u.userInfo.isNotEmpty) return false;
+  final h = u.host.toLowerCase();
+  const hosts = ['multicard.uz', 'rhmt.uz', 'soliq.uz'];
+  return hosts.any((a) => h == a || h.endsWith('.$a'));
+}
+
+/// "Fiskal chek" — soliq idorasida ro'yxatdan o'tgan elektron chek.
+class _ReceiptCard extends StatelessWidget {
+  final VoidCallback onOpen;
+  const _ReceiptCard({required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    return _Panel(
+      title: 'Fiskal chek',
+      child: Row(
+        children: [
+          const Icon(Icons.receipt_long_outlined, color: AppPalette.textMuted),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'To\'lov uchun elektron chek (soliq QR kodi bilan)',
+              style: TextStyle(fontSize: 14),
+            ),
+          ),
+          TextButton(
+            key: const ValueKey('open-receipt'),
+            onPressed: onOpen,
+            child: const Text('Ochish'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Panel extends StatelessWidget {

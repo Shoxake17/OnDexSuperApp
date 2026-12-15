@@ -256,6 +256,13 @@ type Product struct {
 	// umuman bo'lmasa (nil) saqlashda mavjudlari o'zgarmaydi.
 	Modifiers []ModifierGroup `json:"modifiers,omitempty"`
 
+	// MXIK / PackageCode — taomning fiskal chek kodlari (ONDEXECOSY-701):
+	// IKPU (17 raqam, tasnif.soliq.uz) va qadoq (o'lchov) kodi. Bo'sh =
+	// to'lov kassasining standart kodi ishlatiladi. Ikkalasi birga
+	// kiritiladi yoki ikkalasi bo'sh qoladi (`ValidateFiscalCodes`).
+	MXIK        string `json:"mxik"`
+	PackageCode string `json:"package_code"`
+
 	// ┌─ 3D MODEL (AI orqali rasmdan generatsiya) ────────────────────┐
 	// Model3DURL — R2 dagi tayyor GLB fayl. Mijozga FAQAT shu maydon
 	// ko'rsatiladi (`PublicView`), qolgan ikkitasi restoran panelining
@@ -294,7 +301,37 @@ func (p Product) PublicView() Product {
 	// qanday sababi yo'q ("eng kam ma'lumot" prinsipi).
 	p.Model3DStatus = ""
 	p.Model3DTaskID = ""
+	// Fiskal kodlar - restoranning ichki sozlamasi, menyuga kerak emas.
+	p.MXIK = ""
+	p.PackageCode = ""
 	return p
+}
+
+// ErrFiscalCodes — taomning fiskal kodlari yaroqsiz.
+var ErrFiscalCodes = errors.New("fiskal kodlar: MXIK 17 raqam, qadoq kodi 1-20 raqam bo'lishi va ikkalasi birga kiritilishi kerak")
+
+// ValidateFiscalCodes — bo'sh joylarni olib tashlaydi va tekshiradi:
+// ikkalasi bo'sh (kassa standarti) yoki MXIK aniq 17 raqam va qadoq kodi
+// 1-20 raqam. Noto'g'ri kod soliqqa ketgan chekni buzadi - shuning uchun
+// saqlashda rad etiladi, to'lov paytida emas.
+func ValidateFiscalCodes(mxik, pkg string) (string, string, error) {
+	mxik, pkg = strings.TrimSpace(mxik), strings.TrimSpace(pkg)
+	if mxik == "" && pkg == "" {
+		return "", "", nil
+	}
+	if len(mxik) != 17 || !allDigits(mxik) || len(pkg) == 0 || len(pkg) > 20 || !allDigits(pkg) {
+		return "", "", ErrFiscalCodes
+	}
+	return mxik, pkg, nil
+}
+
+func allDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // MaxPrepTimeTextLength — PrepTimeText uchun maksimal uzunlik (erkin matn,

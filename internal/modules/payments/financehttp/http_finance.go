@@ -103,6 +103,14 @@ type FinanceResponse struct {
 	StoreTitle    string `json:"store_title,omitempty"`
 	AccountMasked string `json:"account_masked,omitempty"`
 
+	// FiscalReady — kassada fiskal chek standartlari (MXIK + qadoq kodi)
+	// bor (ONDEXECOSY-703). `false` + ulangan: onlayn to'lov YARATILMAYDI,
+	// restoran ularni to'lov provayderi kabinetida kiritishi kerak. Kodlar
+	// sir emas (chekda bosiladi), panel ularni ko'rsatadi.
+	FiscalReady       bool   `json:"fiscal_ready"`
+	FiscalMXIK        string `json:"fiscal_mxik,omitempty"`
+	FiscalPackageCode string `json:"fiscal_package_code,omitempty"`
+
 	From string `json:"from"`
 	To   string `json:"to"`
 
@@ -310,6 +318,13 @@ type FinanceConnectResponse struct {
 	// FeePercent — shlyuz komissiyasi (shartnomaga bog'liq, kodda
 	// qadalmaydi). Bo'sh bo'lishi mumkin.
 	FeePercent string `json:"fee_percent"`
+	// FiscalReady — kassada fiskal standartlar bor (ONDEXECOSY-703).
+	FiscalReady bool `json:"fiscal_ready"`
+}
+
+// fiscalReady — restoran kassasida fiskal chek standartlari bormi.
+func fiscalReady(rest *catalog.Restaurant) bool {
+	return rest != nil && rest.MulticardTaxMXIK != "" && rest.MulticardTaxPackageCode != ""
 }
 
 func (h *HTTP) RegisterFinanceRoutes(mux *http.ServeMux) {
@@ -420,6 +435,7 @@ func (h *HTTP) RegisterFinanceRoutes(mux *http.ServeMux) {
 				AccountMasked: rest.MulticardAccountMasked,
 				ContractNum:   info.Contract.Num.String(),
 				FeePercent:    info.Contract.Fee.Down.String(),
+				FiscalReady:   fiscalReady(rest),
 			})
 		}))
 
@@ -509,6 +525,25 @@ func (h *HTTP) RegisterFinanceRoutes(mux *http.ServeMux) {
 				httpx.WriteJSON(w, http.StatusOK, out)
 				return
 			}
+
+			// Fiskal standartlar ulash paytida o'qiladi. Restoran ularni
+			// keyinroq provayder kabinetida kiritsa, OnDex bilmay qolardi -
+			// shuning uchun tayyor bo'lmaguncha har ochilishda kassadan qayta
+			// o'qiladi (tayyor bo'lgach qo'shimcha so'rov yo'q). Xato jim:
+			// hisobot baribir ko'rsatiladi.
+			if !fiscalReady(rest) {
+				if info, ierr := mc.Store(r.Context(), rest.MulticardStoreID); ierr == nil &&
+					info.TaxMXIK != "" && info.TaxPackageCode != "" {
+					rest.MulticardTaxMXIK, rest.MulticardTaxPackageCode = info.TaxMXIK, info.TaxPackageCode
+					if serr := h.CatalogRepo.SaveRestaurant(r.Context(), rest); serr != nil {
+						slog.Error("fiskal standartlar saqlanmadi", "restaurant", rest.ID, "err", serr)
+					} else {
+						h.DropRestaurantsCache(r.Context())
+					}
+				}
+			}
+			out.FiscalReady = fiscalReady(rest)
+			out.FiscalMXIK, out.FiscalPackageCode = rest.MulticardTaxMXIK, rest.MulticardTaxPackageCode
 
 			// ┌─ KESH (30 soniya) ──────────────────────────────────────┐
 			// Ma'lumot TASHQI shlyuzdan keladi (bizning bazadan emas):

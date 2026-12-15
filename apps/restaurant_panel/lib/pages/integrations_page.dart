@@ -32,8 +32,9 @@ class IntegrationsPage extends StatefulWidget {
   State<IntegrationsPage> createState() => _IntegrationsPageState();
 }
 
-/// Kartadagi holat belgisi.
-enum IntegrationState { connected, notConnected, soon }
+/// Kartadagi holat belgisi. `attention` — ulangan, lekin ishlashi uchun
+/// yana bir sozlama kerak (masalan kassada fiskal chek kodlari yo'q).
+enum IntegrationState { connected, attention, notConnected, soon }
 
 class _Integration {
   const _Integration({
@@ -126,6 +127,17 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
   /// Onlayn usulni YOQISH mumkinmi (server ham tekshiradi).
   bool get _onlineAvailable => _settings?['online_payments_available'] == true;
 
+  /// Kassada fiskal chek kodlari bor (ONDEXECOSY-703). Busiz yoqilgan
+  /// onlayn usullar mijozga ko'rinmaydi.
+  bool get _fiscalReady => _settings?['fiscal_ready'] == true;
+
+  /// Rahmat: ulangan + fiskal tayyor = ishlaydi; fiskalsiz — sozlash kerak.
+  IntegrationState get _rahmatState => !_rahmatConnected
+      ? IntegrationState.notConnected
+      : _fiscalReady
+          ? IntegrationState.connected
+          : IntegrationState.attention;
+
   /// Bitta to'lov usulini yoqadi/o'chiradi. Server butun `payment_methods`
   /// ni kutadi — qolganlari joriy qiymati bilan yuboriladi.
   Future<void> _setMethod(String key, bool on) async {
@@ -159,9 +171,11 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
 
   List<_Integration> _items() {
     final pm = _pm;
-    IntegrationState pay(String k) => pm[k] == true && _rahmatConnected
-        ? IntegrationState.connected
-        : IntegrationState.notConnected;
+    IntegrationState pay(String k) => pm[k] != true || !_rahmatConnected
+        ? IntegrationState.notConnected
+        : _fiscalReady
+            ? IntegrationState.connected
+            : IntegrationState.attention;
     return [
       _Integration(
         id: 'poster',
@@ -184,9 +198,7 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
             icon: Icons.account_balance_rounded,
             color: OnDexColors.teal,
             bg: OnDexColors.tealBg),
-        state: _rahmatConnected
-            ? IntegrationState.connected
-            : IntegrationState.notConnected,
+        state: _rahmatState,
       ),
       for (final e in _payMethods.entries)
         _Integration(
@@ -326,6 +338,7 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
           name: name,
           enabled: _pm[id] == true,
           rahmatConnected: _rahmatConnected,
+          fiscalReady: _fiscalReady,
           canEnable: _onlineAvailable,
           busy: _busy,
           onChanged: (v) => _setMethod(id, v),
@@ -442,6 +455,12 @@ class IntegrationStatusChip extends StatelessWidget {
           OnDexColors.success,
           OnDexColors.successBg,
           Icons.check_circle_rounded
+        ),
+      IntegrationState.attention => (
+          'Sozlash kerak',
+          OnDexColors.warning,
+          OnDexColors.warningBg,
+          Icons.error_outline_rounded
         ),
       IntegrationState.notConnected => (
           'Ulanmagan',
@@ -815,6 +834,16 @@ class _RahmatDetailState extends State<_RahmatDetail> {
           ),
         ),
         const SizedBox(height: 14),
+        _FiscalPanel(
+          // Moliya javobi yangiroq (server kassadan qayta o'qiydi); u yo'q
+          // bo'lsa — sozlamalardagi qiymat.
+          ready: f == null ? s['fiscal_ready'] == true : f['fiscal_ready'] == true,
+          mxik: fs('fiscal_mxik'),
+          packageCode: fs('fiscal_package_code'),
+          loading: _loading,
+          onRecheck: _changed,
+        ),
+        const SizedBox(height: 14),
         _Panel(
           child: SwitchListTile(
             key: const ValueKey('rahmat-card-online'),
@@ -838,6 +867,83 @@ class _RahmatDetailState extends State<_RahmatDetail> {
   }
 }
 
+/// Fiskal chek holati (ONDEXECOSY-703): kassada MXIK va qadoq kodi bormi.
+/// Ular Multicard kabinetida kassa sozlamasiga kiritiladi; OnDex ularni
+/// o'qiydi. Yo'q bo'lsa onlayn to'lov mijozga ko'rsatilmaydi.
+class _FiscalPanel extends StatelessWidget {
+  const _FiscalPanel({
+    required this.ready,
+    required this.mxik,
+    required this.packageCode,
+    required this.loading,
+    required this.onRecheck,
+  });
+
+  final bool ready;
+  final String mxik;
+  final String packageCode;
+  final bool loading;
+  final VoidCallback onRecheck;
+
+  @override
+  Widget build(BuildContext context) => _Panel(
+        child: Column(
+          key: const ValueKey('rahmat-fiscal'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Fiskal chek',
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: OnDexColors.ink)),
+                ),
+                IntegrationStatusChip(
+                    state: ready
+                        ? IntegrationState.connected
+                        : IntegrationState.attention),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (ready) ...[
+              if (mxik.isNotEmpty) _infoRow('Standart MXIK', mxik),
+              if (packageCode.isNotEmpty) _infoRow('Qadoq kodi', packageCode),
+              const SizedBox(height: 6),
+              const Text(
+                'Har onlayn to\'lovga soliq cheki avtomatik chiqadi va mijozga '
+                'ko\'rsatiladi. Taomga o\'z MXIK kodini Menyu bo\'limida, taom '
+                'formasida kiritish mumkin — kiritilmasa shu standart kod '
+                'ishlatiladi.',
+                style: TextStyle(fontSize: 12.5, color: OnDexColors.inkDim),
+              ),
+            ] else ...[
+              const RahmatWarning(
+                'Kassada fiskal chek kodlari (MXIK va qadoq kodi) kiritilmagan. '
+                'Ularsiz onlayn to\'lov yaratilmaydi, shuning uchun mijozlar '
+                'Payme, Click, Uzum va kartani ko\'rmaydi.',
+              ),
+              const SizedBox(height: 8),
+              const RahmatStep(1,
+                  'Multicard kabinetida kassangizga virtual kassa ulang.'),
+              const RahmatStep(2,
+                  'Kassa sozlamasida standart MXIK (tasnif.soliq.uz) va qadoq '
+                  'kodini kiriting.'),
+              const RahmatStep(3, '"Qayta tekshirish" ni bosing.'),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: const ValueKey('fiscal-recheck'),
+                onPressed: loading ? null : onRecheck,
+                icon: const Icon(Icons.refresh_rounded, size: 17),
+                label: const Text('Qayta tekshirish'),
+              ),
+            ],
+          ],
+        ),
+      );
+}
+
 /// Payme / Click / Uzum: Rahmat to'lov oynasi ichida ishlaydi — yoqish
 /// uchun Rahmat ulangan bo'lishi kerak (server ham rad etadi). O'chirish
 /// har doim mumkin.
@@ -846,6 +952,7 @@ class _PayMethodDetail extends StatelessWidget {
     required this.name,
     required this.enabled,
     required this.rahmatConnected,
+    required this.fiscalReady,
     required this.canEnable,
     required this.busy,
     required this.onChanged,
@@ -855,6 +962,7 @@ class _PayMethodDetail extends StatelessWidget {
   final String name;
   final bool enabled;
   final bool rahmatConnected;
+  final bool fiscalReady;
   final bool canEnable;
   final bool busy;
   final ValueChanged<bool> onChanged;
@@ -897,6 +1005,18 @@ class _PayMethodDetail extends StatelessWidget {
               onPressed: onOpenRahmat,
               icon: const Icon(Icons.account_balance_rounded, size: 18),
               label: const Text('Rahmat\'ni ulash'),
+            ),
+          ] else if (!fiscalReady) ...[
+            const SizedBox(height: 10),
+            RahmatWarning(
+                'Kassada fiskal chek kodlari yo\'q — $name mijozga ko\'rinmaydi. '
+                'Rahmat bo\'limida "Fiskal chek" ni sozlang.'),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              key: const ValueKey('open-rahmat-fiscal'),
+              onPressed: onOpenRahmat,
+              icon: const Icon(Icons.receipt_long_outlined, size: 18),
+              label: const Text('Fiskal chekni sozlash'),
             ),
           ],
         ],

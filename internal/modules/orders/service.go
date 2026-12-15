@@ -712,6 +712,8 @@ func fiscalLines(o *Order) []payments.Item {
 			Qty:            it.Qty,
 			UnitPriceTiyin: lineTotal / int64(it.Qty),
 			TotalTiyin:     lineTotal,
+			MXIK:           it.MXIK,
+			PackageCode:    it.PackageCode,
 		})
 		last = len(lines) - 1
 	}

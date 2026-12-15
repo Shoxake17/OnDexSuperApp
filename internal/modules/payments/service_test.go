@@ -266,6 +266,50 @@ func TestCallbackWithBadSignatureRejected(t *testing.T) {
 	}
 }
 
+// ONDEXECOSY-702: fiskal chek havolasi dalil bilan tasdiqlangan xabardan
+// saqlanadi; begona host yoki noto'g'ri imzo bilan - yo'q; birinchisi qoladi.
+func TestCallbackStoresReceiptURL(t *testing.T) {
+	ctx := context.Background()
+	newPay := func() (*Service, Repository, *Payment) {
+		prov := &fakeProvider{statusErr: errors.New("status API buzuq")}
+		svc, repo := newTestService(t, prov, &fakeOrders{amount: 1000}, Options{})
+		p, _ := svc.StartForOrder(ctx, "order-1", "c", "r", "d", "", false)
+		return svc, repo, p
+	}
+	signed := func(p *Payment, receipt string) CallbackData {
+		return CallbackData{PaymentID: p.ID, ProviderPaymentID: p.ProviderPaymentID, Status: StatusPaid,
+			AmountTiyin: 1000, SignatureChecked: true, SignatureValid: true, ReceiptURL: receipt}
+	}
+
+	svc, repo, p := newPay()
+	if err := svc.HandleCallback(ctx, signed(p, "https://checkout.multicard.uz/check/abc")); err != nil {
+		t.Fatal(err)
+	}
+	// Takroriy xabar boshqa havola bilan - birinchisi o'zgarmaydi.
+	_ = svc.HandleCallback(ctx, signed(p, "https://ofd.soliq.uz/check?t=1"))
+	got, _ := repo.GetByID(ctx, p.ID)
+	if got.ReceiptURL != "https://checkout.multicard.uz/check/abc" {
+		t.Fatalf("chek havolasi: %q", got.ReceiptURL)
+	}
+
+	for _, bad := range []string{"https://evil.example/check", "http://checkout.multicard.uz/x",
+		"https://multicard.uz.evil.com/x", "https://user@checkout.multicard.uz/x"} {
+		svc, repo, p := newPay()
+		_ = svc.HandleCallback(ctx, signed(p, bad))
+		if got, _ := repo.GetByID(ctx, p.ID); got.ReceiptURL != "" {
+			t.Errorf("ruxsat etilmagan havola saqlandi: %q", bad)
+		}
+	}
+
+	svc, repo, p = newPay()
+	cb := signed(p, "https://checkout.multicard.uz/check/abc")
+	cb.SignatureValid = false
+	_ = svc.HandleCallback(ctx, cb)
+	if got, _ := repo.GetByID(ctx, p.ID); got.ReceiptURL != "" {
+		t.Error("noto'g'ri imzoli xabardan chek havolasi saqlandi")
+	}
+}
+
 // To'g'ri imzo — tasdiqlanadi (provayder API'si kerak emas).
 //
 // `ProviderPaymentID` ATAYLAB berilgan: imzo AYNAN shu qiymat ustidan

@@ -198,6 +198,30 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
+	// ONDEXECOSY-704: naqd buyurtma chekini kassir yopadi (fiskal chek kassada).
+	mux.HandleFunc("PUT /v2/kassa/poster/cash-by-cashier", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
+		rid, _, ok := h.gate(w, r)
+		if !ok {
+			return
+		}
+		var in struct {
+			Enabled *bool `json:"enabled"`
+		}
+		dec := json.NewDecoder(io.LimitReader(r.Body, 1<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil || in.Enabled == nil {
+			httpx.Error(w, http.StatusBadRequest, errors.New(`{"enabled": true|false} kerak`))
+			return
+		}
+		if err := h.Svc.SetCashByCashier(r.Context(), rid, *in.Enabled); err != nil {
+			writeErr(w, err)
+			return
+		}
+		slog.Warn("kassa: naqd chekni kassir yopadi", "restaurant", rid, "enabled", *in.Enabled,
+			"by", identity.ClaimsFrom(r).Subject)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
 	// ONDEXECOSY-673: buyurtma qayerda qabul qilinadi ("poster" / "ondex").
 	mux.HandleFunc("PUT /v2/kassa/poster/accept-in", h.Auth([]identity.Role{identity.RoleRestaurant}, func(w http.ResponseWriter, r *http.Request) {
 		rid, _, ok := h.gate(w, r)

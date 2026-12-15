@@ -237,11 +237,16 @@ func MapStatus(s string) payments.Status {
 // fiscal — chek satrlarini shlyuz shakliga o'giradi.
 //
 // Satrlar berilmagan bo'lsa (qaytarish) bitta umumiy satr yasaladi.
+//
+// Satrning o'z kodlari (taomga kiritilgan, ONDEXECOSY-701) bo'lsa o'shalar,
+// aks holda kassaning standart kodlari. Standart yo'q va satrda ham kod
+// yo'q bo'lsa - `ErrNoFiscalDefaults` (fiskal cheksiz to'lov bo'lmaydi).
 func fiscal(items []payments.Item, amountTiyin int64, creds mcconnect.Credentials, fallbackName string) ([]multicard.OFDItem, error) {
-	if creds.TaxMXIK == "" || creds.TaxPackageCode == "" {
-		return nil, ErrNoFiscalDefaults
-	}
+	hasDefaults := creds.TaxMXIK != "" && creds.TaxPackageCode != ""
 	if len(items) == 0 {
+		if !hasDefaults {
+			return nil, ErrNoFiscalDefaults
+		}
 		name := strings.TrimSpace(fallbackName)
 		if name == "" {
 			name = "Buyurtma"
@@ -261,10 +266,17 @@ func fiscal(items []payments.Item, amountTiyin int64, creds mcconnect.Credential
 		if qty <= 0 {
 			qty = 1
 		}
+		mxik, pkg := it.MXIK, it.PackageCode
+		if mxik == "" || pkg == "" {
+			if !hasDefaults {
+				return nil, ErrNoFiscalDefaults
+			}
+			mxik, pkg = creds.TaxMXIK, creds.TaxPackageCode
+		}
 		out = append(out, multicard.OFDItem{
 			Name: name, Qty: qty,
 			Price: it.UnitPriceTiyin, Total: it.TotalTiyin,
-			MXIK: creds.TaxMXIK, PackageCode: creds.TaxPackageCode,
+			MXIK: mxik, PackageCode: pkg,
 		})
 	}
 	return out, nil

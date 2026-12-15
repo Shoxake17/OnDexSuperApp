@@ -89,6 +89,9 @@ type restaurantSettingsView struct {
 	PaymentMethods          catalog.PaymentMethods `json:"payment_methods"`
 	Pickup                  catalog.PickupSettings `json:"pickup"`
 	OnlinePaymentsAvailable bool                   `json:"online_payments_available"`
+	// FiscalReady — kassada fiskal chek standartlari bor (ONDEXECOSY-703).
+	// `false` bo'lsa yoqilgan onlayn usullar mijozga KO'RSATILMAYDI.
+	FiscalReady bool `json:"fiscal_ready"`
 	// To'lov ulanishi — FAQAT ko'rish uchun. O'zgartirish
 	// `POST /restaurants/{id}/finance/connect` orqali (u kalitlarni
 	// shlyuzda tekshiradi). `secret` bu yerda ham, boshqa hech qayerda
@@ -122,6 +125,7 @@ func (h *HTTP) restaurantSettings(ctx context.Context, rest *catalog.Restaurant)
 		// restoran Uzum'ni yoqib qo'ysa, mijozga baribir ko'rinmasdi
 		// (`PaymentOptions`) va restoran "nega chiqmayapti?" deb qolardi.
 		OnlinePaymentsAvailable: h.Payments != nil && rest.Connected(),
+		FiscalReady:             rest.FiscalReady(),
 		MulticardStoreID:        rest.MulticardStoreID,
 		MulticardAppID:          rest.MulticardAppID,
 		Timezone:                "Asia/Tashkent",

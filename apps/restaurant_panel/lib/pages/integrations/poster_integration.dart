@@ -210,6 +210,21 @@ class _PosterIntegrationState extends State<PosterIntegration> {
     }
   }
 
+  Future<void> _setCashByCashier(bool on) async {
+    setState(() => _busy = true);
+    try {
+      await api.posterSetCashByCashier(on);
+      _snack(on
+          ? 'Naqd buyurtma chekini endi kassir yopadi - fiskal chek kassada chiqadi'
+          : 'Naqd buyurtma cheki yetkazilganda OnDex tomonidan yopiladi');
+      await _load();
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _setAcceptIn(String mode) async {
     setState(() => _busy = true);
     try {
@@ -643,6 +658,18 @@ class _PosterIntegrationState extends State<PosterIntegration> {
               'muntazam to\'ldirilsa yoqing - aks holda ko\'p taom yashirinadi.',
             ),
           ),
+        SwitchListTile(
+          key: const Key('poster-cash-by-cashier'),
+          contentPadding: EdgeInsets.zero,
+          value: c['cash_by_cashier'] == true,
+          onChanged: _busy ? null : _setCashByCashier,
+          title: const Text('Naqd chekni kassir yopadi'),
+          subtitle: const Text(
+            'Naqd buyurtma yetkazilgach chek Poster\'da ochiq qoladi: kassir pulni '
+            'qabul qilib terminalda yopadi va fiskal chek kassada chiqadi. '
+            'O\'chiq bo\'lsa OnDex chekni naqd to\'lov bilan o\'zi yopadi.',
+          ),
+        ),
         if (_appAvailable && c['app_linked'] != true) ...[
           const SizedBox(height: 8),
           _appButton('Real vaqtni yoqish (Poster ilovasi)'),

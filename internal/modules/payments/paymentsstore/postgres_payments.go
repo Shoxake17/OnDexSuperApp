@@ -24,11 +24,11 @@ func NewPostgresPaymentRepo(pool *pgxpool.Pool) *PostgresPaymentRepo {
 // Go tomonida bo'sh satr = NULL.
 const paymentColumns = `id, order_id, customer_id, restaurant_id, provider,
 	provider_payment_id, amount_tiyin, status, pay_url, needs_review, review_reason,
-	created_at, updated_at, paid_at, expires_at, raw, reservation_id, bill_share_id`
+	created_at, updated_at, paid_at, expires_at, raw, reservation_id, bill_share_id, receipt_url`
 
 const paymentSelect = `id, COALESCE(order_id, ''), customer_id, restaurant_id, provider,
 	provider_payment_id, amount_tiyin, status, pay_url, needs_review, review_reason,
-	created_at, updated_at, paid_at, expires_at, raw, COALESCE(reservation_id, ''), COALESCE(bill_share_id, '')`
+	created_at, updated_at, paid_at, expires_at, raw, COALESCE(reservation_id, ''), COALESCE(bill_share_id, ''), receipt_url`
 
 func scanPayment(row interface{ Scan(...any) error }) (*payments.Payment, error) {
 	var p payments.Payment
@@ -36,7 +36,7 @@ func scanPayment(row interface{ Scan(...any) error }) (*payments.Payment, error)
 	var raw []byte
 	err := row.Scan(&p.ID, &p.OrderID, &p.CustomerID, &p.RestaurantID, &p.Provider,
 		&p.ProviderPaymentID, &p.AmountTiyin, &p.Status, &p.PayURL, &p.NeedsReview,
-		&p.ReviewReason, &p.CreatedAt, &p.UpdatedAt, &paidAt, &p.ExpiresAt, &raw, &p.ReservationID, &p.BillShareID)
+		&p.ReviewReason, &p.CreatedAt, &p.UpdatedAt, &paidAt, &p.ExpiresAt, &raw, &p.ReservationID, &p.BillShareID, &p.ReceiptURL)
 	if err != nil {
 		return nil, err
 	}
@@ -48,10 +48,10 @@ func scanPayment(row interface{ Scan(...any) error }) (*payments.Payment, error)
 func (r *PostgresPaymentRepo) Create(ctx context.Context, p *payments.Payment) error {
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO payments (`+paymentColumns+`)
-		VALUES ($1,NULLIF($2,''),$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NULLIF($17,''),NULLIF($18,''))`,
+		VALUES ($1,NULLIF($2,''),$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NULLIF($17,''),NULLIF($18,''),$19)`,
 		p.ID, p.OrderID, p.CustomerID, p.RestaurantID, p.Provider,
 		p.ProviderPaymentID, p.AmountTiyin, p.Status, p.PayURL, p.NeedsReview,
-		p.ReviewReason, p.CreatedAt, p.UpdatedAt, p.PaidAt, p.ExpiresAt, rawOrNil(p.Raw), p.ReservationID, p.BillShareID)
+		p.ReviewReason, p.CreatedAt, p.UpdatedAt, p.PaidAt, p.ExpiresAt, rawOrNil(p.Raw), p.ReservationID, p.BillShareID, p.ReceiptURL)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		// Bir xil provayder to'lovi ikkinchi yozuvga bog'lanmaydi
@@ -80,10 +80,10 @@ func (r *PostgresPaymentRepo) update(ctx context.Context, q outbox.Execer, p *pa
 		UPDATE payments SET
 			provider_payment_id = $2, amount_tiyin = $3, status = $4, pay_url = $5,
 			needs_review = $6, review_reason = $7, updated_at = $8, paid_at = $9,
-			expires_at = $10, raw = COALESCE($11, raw)
+			expires_at = $10, raw = COALESCE($11, raw), receipt_url = $12
 		WHERE id = $1`,
 		p.ID, p.ProviderPaymentID, p.AmountTiyin, p.Status, p.PayURL,
-		p.NeedsReview, p.ReviewReason, p.UpdatedAt, p.PaidAt, p.ExpiresAt, rawOrNil(p.Raw))
+		p.NeedsReview, p.ReviewReason, p.UpdatedAt, p.PaidAt, p.ExpiresAt, rawOrNil(p.Raw), p.ReceiptURL)
 	return err
 }
 

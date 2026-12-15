@@ -110,6 +110,11 @@ class RestaurantApi extends ApiClient {
       send('PUT', '/v2/kassa/poster/stock-sync',
           {'enabled': enabled, 'tech_cards': enabled && techCards});
 
+  /// Naqd buyurtma chekini kassir terminalda yopadi - fiskal chek kassada
+  /// chiqadi, OnDex chekni naqd to'lov bilan yopmaydi (ONDEXECOSY-704).
+  Future<void> posterSetCashByCashier(bool enabled) =>
+      send('PUT', '/v2/kassa/poster/cash-by-cashier', {'enabled': enabled});
+
   /// OnDex Poster ilovasi (OAuth): brauzerda ochiladigan ruxsat havolasi.
   /// Egasi Poster'da ruxsat bergach token serverga to'g'ridan-to'g'ri keladi.
   Future<String> posterOAuthStart() async =>
@@ -420,6 +425,10 @@ class RestaurantApi extends ApiClient {
     // Qo'shimcha guruhlari (ONDEXECOSY-683). `null` — yuborilmaydi va
     // server mavjudini saqlaydi (masalan faol/nofaol tugmasi).
     List<Map<String, dynamic>>? modifiers,
+    // Fiskal kodlar (ONDEXECOSY-701). `null` — yuborilmaydi, server
+    // mavjudini saqlaydi; bo'sh satr — kassa standartiga qaytaradi.
+    String? mxik,
+    String? packageCode,
   }) async => Map<String, dynamic>.from(
     await send('POST', '/restaurants/$rid/products', {
       if (id != null) 'id': id,
@@ -435,6 +444,8 @@ class RestaurantApi extends ApiClient {
       'prep_time_text': prepTimeText,
       'image_url': imageUrl,
       if (modifiers != null) 'modifiers': modifiers,
+      if (mxik != null) 'mxik': mxik,
+      if (packageCode != null) 'package_code': packageCode,
     }) as Map,
   );
 

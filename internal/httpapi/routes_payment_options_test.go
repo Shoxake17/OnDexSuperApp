@@ -61,7 +61,8 @@ func TestPublicRestaurantShowsOnlyEnabledPaymentOptions(t *testing.T) {
 // qoladi.
 func TestPaymentOptionsSurviveCacheRoundTrip(t *testing.T) {
 	pm := catalog.PaymentMethods{Cash: true, CardOnline: true, Uzum: true}
-	connected := &catalog.Restaurant{ID: "a", MulticardStoreID: "6", PaymentMethods: &pm}
+	connected := &catalog.Restaurant{ID: "a", MulticardStoreID: "6", PaymentMethods: &pm,
+		MulticardTaxMXIK: "10204001001000000", MulticardTaxPackageCode: "1500169"}
 	notConnected := &catalog.Restaurant{ID: "b", PaymentMethods: &pm}
 	list := []*catalog.Restaurant{connected, notConnected}
 

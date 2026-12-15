@@ -7,7 +7,23 @@ import (
 )
 
 func connected(pm *PaymentMethods) Restaurant {
-	return Restaurant{ID: "r", MulticardStoreID: "6", PaymentMethods: pm}
+	return Restaurant{ID: "r", MulticardStoreID: "6", PaymentMethods: pm,
+		MulticardTaxMXIK: "10204001001000000", MulticardTaxPackageCode: "1500169"}
+}
+
+// ONDEXECOSY-703: kassa ulangan, lekin fiskal standartlar yo'q - shlyuz
+// to'lovni rad etadi, shuning uchun mijozga onlayn usul ko'rsatilmaydi.
+func TestPaymentOptionsHideOnlineWithoutFiscalDefaults(t *testing.T) {
+	pm := PaymentMethods{Cash: true, CardOnline: true, Payme: true}
+	r := connected(&pm)
+	r.MulticardTaxPackageCode = ""
+	if r.FiscalReady() {
+		t.Fatal("qadoq kodisiz fiskal tayyor deb hisoblandi")
+	}
+	got := r.WithPaymentOptions().PaymentOptions
+	if got.Card || got.Payme || !got.Cash {
+		t.Errorf("fiskalsiz onlayn usul ko'rindi: %+v", got)
+	}
 }
 
 // Mijozga faqat restoran YOQQAN usullar ko'rinadi.

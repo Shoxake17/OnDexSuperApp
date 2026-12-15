@@ -125,6 +125,7 @@ func TestModuleKassa(t *testing.T) {
 	kassaMenuMaster(t, w, base)
 	kassaPosterApp(t, w, base)
 	kassaStock(t, w, base)
+	kassaCashByCashier(t, w, base)
 	kassaPromotionsAndStructure(t, w, base)
 	kassaPromoApply(t, w, base)
 
