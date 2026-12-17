@@ -147,6 +147,17 @@ func (f *FakePoster) SetIncomingStatus(i, status int) {
 	}
 }
 
+// SetIncomingPending — haqiqiy Poster kabi: onlayn buyurtma hali "yangi" (0),
+// lekin chek allaqachon ochilgan (prod #8/#9, ONDEXECOSY-706).
+func (f *FakePoster) SetIncomingPending(i int) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	tx := itoa(int64(7500 + i))
+	f.Incoming[i]["transaction_id"] = tx
+	f.Incoming[i]["check_status"], f.Incoming[i]["stage"] = 1, 10
+	return tx
+}
+
 // SetCheck — chek holati (1 ochiq, 2 yopildi, 3 o'chirildi) va bosqichi (20, 30, ...).
 func (f *FakePoster) SetCheck(i, status, stage int) {
 	f.mu.Lock()
@@ -350,6 +361,11 @@ func (f *FakePoster) serveChecks(rw http.ResponseWriter, r *http.Request, method
 		for _, c := range f.all() {
 			if c["transaction_id"] == r.PostForm.Get("transaction_id") {
 				c["check_status"], c["stage"] = 3, 70
+				// Prod tajriba (2026-12-17): qabul qilinmagan onlayn buyurtma
+				// cheki o'chirilsa u "yangi" navbatdan chiqadi (0 -> 1).
+				if c["status"] == 0 {
+					c["status"] = 1
+				}
 			}
 		}
 		_ = json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"err_code": 0}})

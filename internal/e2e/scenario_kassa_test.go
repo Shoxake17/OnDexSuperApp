@@ -263,6 +263,46 @@ func kassaOrders(t *testing.T, w *World, base, productID string) {
 			t.Fatalf("panelda Poster bosqichi: %+v", it)
 		}
 	}
+	kassaRejectAutoCancels(t, w, base, productID)
+}
+
+// kassaRejectAutoCancels (ONDEXECOSY-706): "Poster'da qabul qilish" rejimi.
+// Mijoz buyurtmasi Poster'ga onlayn buyurtma bo'lib tushadi (Poster chek
+// ham ochadi); restoran OnDex panelida rad etsa chek o'chiriladi, onlayn
+// buyurtma "yangi" navbatdan chiqadi, panelda "qo'lda bekor" yo'q.
+func kassaRejectAutoCancels(t *testing.T, w *World, base, productID string) {
+	t.Helper()
+	ctx := context.Background()
+	svc := w.api.KassaSvc
+	w.Advance(time.Second)
+	rj := w.PlaceOrder(t, w.Customer, Cart(productID, 1), "cash", "e2e-kassa-706")
+	rjID, _ := rj["id"].(string)
+	svc.SyncOrdersAll(ctx)
+	idx := -1
+	for i, io := range w.Poster.IncomingOrders() {
+		if c, _ := io["comment"].(string); strings.Contains(c, "OnDex #"+rj["order_number"].(string)) {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		t.Fatal("buyurtma Poster'ga onlayn buyurtma bo'lib tushmadi")
+	}
+	tx := w.Poster.SetIncomingPending(idx)
+	w.Transition(t, w.Owner, rjID, "rejected")
+	svc.SyncOrdersAll(ctx)
+	io := w.Poster.IncomingOrders()[idx]
+	if io["check_status"] != 3 || io["status"] != 1 {
+		t.Fatalf("rad etilgan buyurtma cheki (%s) Poster'da o'chirilishi kerak: %+v", tx, io)
+	}
+	var ol struct {
+		Items []kassa.OrderPush `json:"items"`
+	}
+	w.Do(t, w.Owner, "GET", base+"/orders", nil).Expect(t, 200).JSON(t, &ol)
+	for _, it := range ol.Items {
+		if it.OrderID == rjID && (strings.Contains(it.Warning, "qo'lda") || it.CheckStatus != 3) {
+			t.Fatalf("panelda avtomatik bekor ko'rinishi kerak: %+v", it)
+		}
+	}
 }
 
 // kassaAcceptInOnDex (ONDEXECOSY-673): "OnDex panelida qabul qilish" rejimi.

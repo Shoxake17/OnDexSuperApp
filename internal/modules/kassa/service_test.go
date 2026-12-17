@@ -98,6 +98,20 @@ func (f *fakePoster) accept(i int) string {
 	return id
 }
 
+// pending — haqiqiy Poster kabi: onlayn buyurtma hali "yangi" (0), lekin
+// chek allaqachon ochilgan (prod #8/#9: transaction_id bor, status 0).
+func (f *fakePoster) pending(i int) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.tx == nil {
+		f.tx = map[string][2]int{}
+	}
+	id := strconv.Itoa(9500 + i)
+	f.incoming[i]["transaction_id"] = id
+	f.tx[id] = [2]int{1, 10}
+	return id
+}
+
 func (f *fakePoster) setTx(id string, status, stage int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -224,6 +238,13 @@ func (f *fakePoster) server(t *testing.T) string {
 			f.removed = append(f.removed, id)
 			if v, ok := f.tx[id]; ok {
 				f.tx[id] = [2]int{3, v[1]}
+			}
+			// Prod (2026-12-17, ONDEXECOSY-706): qabul qilinmagan onlayn
+			// buyurtmaning cheki o'chirilsa u "yangi" navbatdan chiqadi (0 -> 1).
+			for _, io := range f.incoming {
+				if io["transaction_id"] == id && io["status"] == 0 {
+					io["status"] = 1
+				}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"response": map[string]any{"err_code": 0}})
 		case "/incomingOrders.getIncomingOrder":
