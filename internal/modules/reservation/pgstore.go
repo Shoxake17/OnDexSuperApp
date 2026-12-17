@@ -83,29 +83,30 @@ func scanRsv(row pgx.Row) (*Reservation, error) {
 	return &r, err
 }
 
-// Insert — bitta stol/vaqtga bir vaqtda ko'p bron kelsa, EXCLUDE tekshiruvi
-// bir-birini kutib Postgres deadlock (40P01) bilan bittasini to'xtatishi
-// mumkin. Bu "joy band" emas, poyga: so'rov qayta yuboriladi va natija
-// (o'tdi yoki 23P01 -> ErrSlotTaken) aniq bo'ladi. Mijozga 500 ketmaydi.
+// Insert — bitta stolga bir vaqtda ko'p bron kelsa, EXCLUDE tekshiruvi
+// bir-birini kutib Postgres deadlock (40P01) berardi (CI'da 30 parallel
+// INSERT; qayta urinish ham yordam bermadi - mijozga 500). Endi bir stolning
+// bronlari tranzaksiya ichida advisory lock bilan NAVBATGA turadi: deadlock
+// bo'lmaydi, natija aniq - o'tdi yoki 23P01 -> ErrSlotTaken. Boshqa stollar
+// bir-birini kutmaydi.
 func (p *PGStore) Insert(ctx context.Context, r *Reservation) error {
-	var err error
-	for attempt := 0; attempt < 5; attempt++ {
-		_, err = p.pool.Exec(ctx, `INSERT INTO reservation.reservations (`+rsvColumns+`)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
-			r.ID, r.RestaurantID, r.TableID, r.TableLabel, r.CustomerID, r.PartySize, r.StartsAt, r.EndsAt,
-			r.Status, r.DepositTiyin, r.DepositMethod, r.DepositState, r.Comment, r.HoldExpiresAt,
-			r.CancelReason, r.CancelledBy, r.RemindedAt, r.CreatedAt, r.UpdatedAt)
-		if !isDeadlock(err) || ctx.Err() != nil {
-			break
-		}
-		time.Sleep(time.Duration(attempt+1) * 10 * time.Millisecond)
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
 	}
-	return mapErr(err)
-}
-
-func isDeadlock(err error) bool {
-	var pg *pgconn.PgError
-	return errors.As(err, &pg) && pg.Code == "40P01"
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+		"reservation:"+r.RestaurantID+":"+r.TableID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO reservation.reservations (`+rsvColumns+`)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+		r.ID, r.RestaurantID, r.TableID, r.TableLabel, r.CustomerID, r.PartySize, r.StartsAt, r.EndsAt,
+		r.Status, r.DepositTiyin, r.DepositMethod, r.DepositState, r.Comment, r.HoldExpiresAt,
+		r.CancelReason, r.CancelledBy, r.RemindedAt, r.CreatedAt, r.UpdatedAt); err != nil {
+		return mapErr(err)
+	}
+	return mapErr(tx.Commit(ctx))
 }
 
 func (p *PGStore) Get(ctx context.Context, id string) (*Reservation, error) {
