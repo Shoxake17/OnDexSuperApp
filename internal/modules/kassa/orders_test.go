@@ -394,6 +394,7 @@ func TestRejectedInOnDexKeepsWatchingUntilPoster(t *testing.T) {
 		t.Fatalf("Poster'da bekor qilingach kuzatuv tugashi kerak: %+v", p2)
 	}
 }
+
 // ONDEXECOSY-706: Poster qabul qilinmagan onlayn buyurtmaga ham chek ochadi.
 // OnDex'da rad etilsa shu chek o'chiriladi - onlayn buyurtma "yangi"
 // navbatdan chiqadi, kassirga qo'lda ish va ogohlantirish qolmaydi.
