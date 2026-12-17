@@ -394,6 +394,35 @@ func TestRejectedInOnDexKeepsWatchingUntilPoster(t *testing.T) {
 		t.Fatalf("Poster'da bekor qilingach kuzatuv tugashi kerak: %+v", p2)
 	}
 }
+// ONDEXECOSY-706: Poster qabul qilinmagan onlayn buyurtmaga ham chek ochadi.
+// OnDex'da rad etilsa shu chek o'chiriladi - onlayn buyurtma "yangi"
+// navbatdan chiqadi, kassirga qo'lda ish va ogohlantirish qolmaydi.
+func TestRejectedInOnDexRemovesPendingCheck(t *testing.T) {
+	e := newOrderEnv(t, true)
+	e.addOrder(t, "15", nil)
+	e.tick(5 * time.Second)
+	tx := e.fp.pending(0)
+	e.orders.SetStatus("o-15", "rejected")
+	e.tick(5 * time.Second)
+	p, _ := e.st.GetOrderPush(context.Background(), ProviderPoster, "o-15")
+	if !p.Done || p.CheckStatus != poster.CheckRemoved || strings.Join(e.fp.removed, ",") != tx {
+		t.Fatalf("kutilmagan chek avtomatik o'chirilishi kerak: %+v, o'chirilgan: %v", p, e.fp.removed)
+	}
+	if strings.Contains(p.Warning, "qo'lda") {
+		t.Fatalf("avtomatik bekor qilinganda qo'lda ogohlantirish bo'lmasligi kerak: %q", p.Warning)
+	}
+	e.fp.mu.Lock()
+	st := e.fp.incoming[0]["status"]
+	e.fp.mu.Unlock()
+	if st != 1 {
+		t.Fatalf("onlayn buyurtma 'yangi' navbatda qoldi: %v", st)
+	}
+	e.tick(5 * time.Second) // tugagan - qayta o'chirmaydi
+	if len(e.fp.removed) != 1 {
+		t.Fatalf("chek ikki marta o'chirildi: %v", e.fp.removed)
+	}
+}
+
 func TestHasMarkerExact(t *testing.T) {
 	if hasMarker("OnDex #12 | Naqd", "OnDex #123") || !hasMarker("x | OnDex #123 | Naqd", "OnDex #123") ||
 		hasMarker("OnDex #123-4", "OnDex #123") || !hasMarker("OnDex #12-1 OnDex #12", "OnDex #12") {

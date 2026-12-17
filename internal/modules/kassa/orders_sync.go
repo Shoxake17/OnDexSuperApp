@@ -114,10 +114,19 @@ func (s *Service) syncOne(ctx context.Context, cl *poster.Client, conn *Connecti
 	// OnDex buyurtmasi Poster'dan tashqari yakunlangan (OnDex'da rad etildi va h.k.).
 	if ondexTerminal(st) && st != "delivered" && (st != "served" || !p.DineIn) {
 		switch {
+		case p.PosterStatus <= 0 && p.TransactionID != "" &&
+			p.CheckStatus != poster.CheckClosed && p.CheckStatus != poster.CheckRemoved:
+			// ONDEXECOSY-706: Poster qabul qilinmagan onlayn buyurtmaga ham chek
+			// ochib qo'yadi. Uni o'chirsak onlayn buyurtma "yangi" navbatdan
+			// chiqadi (prod tajriba 2026-12-17: status 0->1, chek 3/70) - kassirga
+			// qo'lda ish qolmaydi.
+			if !s.removeCheck(ctx, cl, conn, p, st) {
+				return // tarmoq xatosi - keyingi aylanishda qayta
+			}
 		case p.PosterStatus <= 0:
-			// Poster API onlayn buyurtmani bekor qila olmaydi (ONDEXECOSY-685):
-			// kassir ko'radi, kuzatuv davom etadi - keyin qabul qilsa chek
-			// o'chiriladi (pastdagi holat), bekor qilsa syncIncoming tugatadi.
+			// Chek raqami hali ma'lum emas: Poster API onlayn buyurtmani
+			// bekor qila olmaydi (ONDEXECOSY-685) - kassir ko'radi, kuzatuv
+			// davom etadi; chek paydo bo'lsa yuqoridagi holat o'chiradi.
 			if !strings.Contains(p.Warning, "qo'lda bekor") {
 				p.Warning = appendNote(p.Warning, "OnDex'da yakunlandi ("+st+") — Poster'dagi onlayn buyurtmani qo'lda bekor qiling")
 			}
