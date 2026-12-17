@@ -1,9 +1,39 @@
 package e2e
 
 import (
+	"context"
+	"fmt"
 	"strings"
 	"testing"
 )
+
+// kassaLineDiscountOrder (ONDEXECOSY-705): "Desert -10%" faqat Cheesecake'ga -
+// Poster onlayn buyurtmasida Kapuchino TO'LIQ narxda, chegirma faqat
+// Cheesecake qatorida (avval hamma qatorga mutanosib taqsimlanardi).
+func kassaLineDiscountOrder(t *testing.T, w *World, kapuchino, cheesecake string) {
+	t.Helper()
+	before := len(w.Poster.IncomingOrders())
+	o := w.PlaceOrder(t, w.Customer, []map[string]any{
+		{"product_id": kapuchino, "qty": 1}, {"product_id": cheesecake, "qty": 1},
+	}, "cash", "e2e-kassa-line-discount")
+	if o["discount_tiyin"] != float64(320000) {
+		t.Fatalf("buyurtma chegirmasi: %v", o["discount_tiyin"])
+	}
+	w.api.KassaSvc.SyncOrdersAll(context.Background())
+	in := w.Poster.IncomingOrders()
+	if len(in) != before+1 {
+		t.Fatalf("buyurtma Poster'ga bir marta tushishi kerak: %d -> %d", before, len(in))
+	}
+	prods, _ := in[len(in)-1]["products"].([]any)
+	price := map[string]float64{}
+	for _, p := range prods {
+		line, _ := p.(map[string]any)
+		price[fmt.Sprint(line["product_id"])] += line["price"].(float64) * line["count"].(float64)
+	}
+	if len(prods) != 2 || price["101"] != 2500000 || price["102"] != 2880000 {
+		t.Fatalf("Kapuchino to'liq (25 000), Cheesecake -10%% (28 800) kutilgan: %v", prods)
+	}
+}
 
 // kassaPromoApply (ONDEXECOSY-690): Poster aksiyasi OnDex buyurtmasiga.
 //   - menyu sinxronidan keyin Poster aksiyalari OnDex aksiyasi bo'ladi;
@@ -86,6 +116,8 @@ func kassaPromoApply(t *testing.T, w *World, base string) {
 	if len(q.Lines) != 2 || q.Lines[1].Gift || q.DiscountTiyin != 320000 || q.Lines[1].DiscountTiyin != 320000 || q.PromotionName != "Desert -10%" {
 		t.Fatalf("1 kapuchino - sovg'a yo'q, desertga -10%%: %+v", q)
 	}
+
+	kassaLineDiscountOrder(t, w, ids["Kapuchino"], ids["Cheesecake"])
 
 	w.Do(t, w.Owner, "DELETE", "/restaurants/"+RestA+"/promotions/"+kassaIDs[0], nil).Expect(t, 409)
 

@@ -527,6 +527,11 @@ func (s *Service) CreateExpecting(ctx context.Context, o *Order,
 	if err != nil {
 		return nil, err
 	}
+	// Qator chegirmalari (yig'indisi = discount) - kassa chekida aynan shu
+	// qatorlarga tushadi (ONDEXECOSY-705). Klient yuborgan qiymat ustidan yoziladi.
+	for i := range o.Items {
+		o.Items[i].LineDiscountTiyin = lineDiscounts[i]
+	}
 	o.SubtotalTiyin = subtotal
 	o.DiscountTiyin = discount
 	o.DeliveryFeeTiyin = fee
