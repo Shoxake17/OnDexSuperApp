@@ -122,8 +122,11 @@ type OrderLine struct {
 	ProductID  string
 	Name       string
 	Qty        int
-	PriceTiyin int64 // bir dona, chegirma bilan (mijoz to'lagan narx), qo'shimchalar ichida
-	Mods       []LineMod
+	PriceTiyin int64 // bir dona, qo'shimchalar ichida; LineDiscounts bo'lsa TO'LIQ narx, aks holda mahsulot chegirmasi bilan
+	// DiscountTiyin (ONDEXECOSY-705) — shu qatorning JAMI chegirmasi
+	// (faqat OrderInfo.LineDiscounts bo'lganda).
+	DiscountTiyin int64
+	Mods          []LineMod
 }
 
 // OrderInfo — Poster'ga yuborish uchun kerakli buyurtma ma'lumoti.
@@ -148,6 +151,10 @@ type OrderInfo struct {
 	// AwaitingPayment — onlayn to'lov hali o'tmagan: yuborilmaydi (to'langach yuboriladi).
 	AwaitingPayment bool
 	CreatedAt       time.Time
+	// LineDiscounts (ONDEXECOSY-705) — qator chegirmalari ma'lum: Lines narxi
+	// TO'LIQ, chegirma OrderLine.DiscountTiyin da va Poster chekida faqat
+	// o'sha qatorlarga tushadi. false (eski buyurtma) - mutanosib taqsimot.
+	LineDiscounts bool
 }
 
 // Orders — buyurtmalar porti (kompozitsiya ildizi orders moduli ustida).
@@ -368,6 +375,7 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 
 	var prods []poster.IncomingProduct
 	var unmapped, extras []string
+	var leftover int64
 	for _, l := range o.Lines {
 		ext := rev[l.ProductID]
 		if ext == "" || l.Qty <= 0 {
@@ -375,12 +383,28 @@ func (s *Service) pushOrder(ctx context.Context, cl *poster.Client, conn *Connec
 			continue
 		}
 		pp, other := posterLine(ext, l)
-		prods = append(prods, pp)
+		if o.LineDiscounts {
+			// Chegirma faqat shu qatorga (aksiyaga kirmagan taom to'liq narxda).
+			// Qatorga sig'masa (bepul taom - narx 0 ga tushadi) qoldiq
+			// pastda qolgan qatorlarga mutanosib taqsimlanadi.
+			one := SpreadDiscount([]poster.IncomingProduct{pp}, l.DiscountTiyin)
+			if l.DiscountTiyin > 0 && len(one) == 1 && one[0].Price == pp.Price {
+				leftover += l.DiscountTiyin
+			}
+			prods = append(prods, one...)
+		} else {
+			prods = append(prods, pp)
+		}
 		if len(other) > 0 {
 			extras = append(extras, fmt.Sprintf("%s: %s", l.Name, strings.Join(other, ", ")))
 		}
 	}
-	prods = SpreadDiscount(prods, orderDiscount(o))
+	switch {
+	case !o.LineDiscounts:
+		prods = SpreadDiscount(prods, orderDiscount(o))
+	case leftover > 0:
+		prods = SpreadDiscount(prods, leftover)
+	}
 	p.Prepaid, p.TotalTiyin, p.DineIn = o.Prepaid, o.TotalTiyin, o.Type == "dine_in"
 	note := ""
 	if len(unmapped) > 0 {

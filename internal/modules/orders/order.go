@@ -85,6 +85,11 @@ type Item struct {
 	// (`priceCart`) ikkalasidan mijozga foydaliroq BITTASINI tanlaydi.
 	// Avval ular stack bo'lib, jami nolga tushib ketardi.
 	DiscountPriceTiyin int64 `json:"discount_price_tiyin,omitempty"`
+	// LineDiscountTiyin (ONDEXECOSY-705) — shu qatorga tushgan JAMI chegirma
+	// (aksiya yoki mahsulot chegirmasi + olib ketish), `priceCart` taqsimoti.
+	// Faqat server yozadi (Create klient qiymatini ustidan yozadi). Kassa chekida
+	// chegirma aynan shu qatorlarga tushadi - fiskal satr narxi to'g'ri bo'ladi.
+	LineDiscountTiyin int64 `json:"line_discount_tiyin,omitempty"`
 	// ImageURL — buyurtma vaqtidagi taom rasmi, Name/PriceTiyin kabi
 	// "suratga olinadi" (snapshot): taom keyinchalik o'chirilsa/rasmi
 	// almashtirilsa ham, eski buyurtma tarixida asl rasm saqlanib qoladi.

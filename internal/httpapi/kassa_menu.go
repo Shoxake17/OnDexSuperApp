@@ -140,13 +140,23 @@ func (k kassaOrders) Recent(ctx context.Context, restaurantID string, since time
 		if info.Type == "" {
 			info.Type = string(orders.TypeDelivery)
 		}
+		// ONDEXECOSY-705: qator chegirmalari saqlangan (yig'indisi buyurtma
+		// chegirmasiga teng) - Poster'ga to'liq narx + aynan shu qator chegirmasi.
+		var lineSum int64
 		for _, it := range o.Items {
-			price := it.PriceTiyin
-			if it.DiscountPriceTiyin > 0 && it.DiscountPriceTiyin < price {
+			lineSum += it.LineDiscountTiyin
+		}
+		info.LineDiscounts = o.DiscountTiyin > 0 && lineSum == o.DiscountTiyin
+		for _, it := range o.Items {
+			price, disc := it.PriceTiyin, int64(0)
+			switch {
+			case info.LineDiscounts:
+				disc = it.LineDiscountTiyin
+			case it.DiscountPriceTiyin > 0 && it.DiscountPriceTiyin < price:
 				price = it.DiscountPriceTiyin
 			}
 			info.Lines = append(info.Lines, kassa.OrderLine{ProductID: it.ProductID, Name: it.Name, Qty: it.Qty, PriceTiyin: price,
-				Mods: toLineMods(it.Modifiers)})
+				DiscountTiyin: disc, Mods: toLineMods(it.Modifiers)})
 		}
 		// Mijoz ismi/telefoni Poster'ga YUBORILMAYDI (egasi qarori,
 		// ONDEXECOSY-691): shaxsiy ma'lumot OnDex'da qoladi, Poster bonusi
