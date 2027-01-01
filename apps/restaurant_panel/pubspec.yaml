@@ -14,7 +14,7 @@ dependencies:
     path: ../../packages/ondex_support
   flutter:
     sdk: flutter
-  http: ^1.2.0
+  http: ^1.7.0
   shared_preferences: ^2.5.6
   # Telegram bot havolasini ochish uchun (kirish oqimi). Kod SMS emas,
   # bot orqali keladi — `api.telegramStart` izohiga qarang.
@@ -25,11 +25,11 @@ dependencies:
   # (OnDexMap, Google kalitisiz).
   webview_windows: ^0.4.0
   web: ^1.1.2
-  file_picker: ^13.3.3
+  file_picker: ^13.6.3
   audioplayers: ^6.1.0
   qr_flutter: ^4.1.0
-  pdf: ^3.11.1
-  printing: ^5.14.2
+  pdf: ^3.14.0
+  printing: ^6.0.0
 
 dev_dependencies:
   flutter_lints: ^6.0.0
