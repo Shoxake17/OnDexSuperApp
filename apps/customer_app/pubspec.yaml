@@ -24,7 +24,7 @@ dependencies:
     path: ../../packages/ondex_maplibre
   flutter:
     sdk: flutter
-  http: ^1.2.0
+  http: ^1.7.0
   web_socket_channel: ^3.0.0
 
   # Ovozli rejim (Gemini Live): mikrofondan XOM PCM16 oqimi va
@@ -35,8 +35,8 @@ dependencies:
   record: ^7.2.0
   flutter_pcm_sound: ^3.3.3
   shared_preferences: ^2.5.6
-  geolocator: ^14.1.2
-  google_maps_flutter: ^2.19.0
+  geolocator: ^14.2.0
+  google_maps_flutter: ^2.20.1
   # OnDexMap xaritasi (`lib/map/`). Google Maps'ning O'RNIGA emas,
   # YONIDA: qaysi biri ishlashini serverdagi `GOOGLE_MAP` bayrog'i hal qiladi
   # (`lib/map/map_backend.dart` izohiga qarang).
@@ -50,15 +50,15 @@ dependencies:
   webview_flutter: ^4.9.0
   webview_flutter_android: ^4.0.0
   flutter_secure_storage: ^11.2.0
-  firebase_core: ^5.2.0
-  firebase_auth: ^7.1.0
+  firebase_core: ^5.3.0
+  firebase_auth: ^7.2.0
   url_launcher: ^6.3.3
   google_sign_in: ^7.2.0
   app_links: ^7.2.2
-  local_auth: ^3.0.2
-  local_auth_android: ^2.3.0
+  local_auth: ^3.0.4
+  local_auth_android: ^2.4.0
   crypto: ^3.0.8
-  firebase_messaging: ^17.1.0
+  firebase_messaging: ^17.2.0
   # Stol QR kodini ILOVA ICHIDA skanerlash uchun (`qr_scan_screen.dart`).
   #
   # NEGA KERAK: Telegram Mini App'da kamerani Telegram beradi
@@ -66,7 +66,7 @@ dependencies:
   # yerda QR tugmasi faqat "telefon kamerasi bilan skanerlang" degan
   # tushuntirishni ko'rsatardi, ya'ni stol oqimi ilovada amalda
   # ishlamasdi.
-  mobile_scanner: ^7.5.0
+  mobile_scanner: ^7.5.1
   # Taomni kamera tasviri ustida ko'rsatish (`ar/ar_camera_screen.dart`).
   #
   # `mobile_scanner` ham kamera oynasini bera olardi, lekin u HAR
@@ -75,7 +75,7 @@ dependencies:
   # rasmiy `camera` plagini.
   camera: ^0.12.2
   posthog_flutter: ^5.39.0
-  lucide_icons_flutter: ^3.1.20
+  lucide_icons_flutter: ^3.1.25
   image_picker: ^1.2.4
 
 dev_dependencies:
